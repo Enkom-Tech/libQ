@@ -33,19 +33,32 @@ the ≥256-bit digest / ≥128-bit-collision requirement of unlinkable-membershi
 
 ---
 
-## 2. Public statement — `PUBLIC_STATEMENT_BYTES = 96` (FROZEN)
+## 2. Public statement — `PUBLIC_STATEMENT_BYTES = 136` (FROZEN)
 
-The verifier-visible statement is `root ‖ ctx ‖ N`:
+The verifier-visible statement is `root ‖ ctx ‖ N ‖ signal`:
 
 | Offset | Width | Field | Elements | Meaning |
 |-------:|------:|-------|---------:|---------|
-| `0`    | `40`  | `root` | 5 × `GF(p²)` | Published group commitment root `R_zk` (canonical Merkle root). |
-| `40`   | `16`  | `ctx`  | 2 × `GF(p²)` | Context string (linkage domain); public input to the nullifier. |
-| `56`   | `40`  | `N`    | 5 × `GF(p²)` | Nullifier `N = H(domain ‖ t ‖ ctx)`. |
-| —      | `96`  | total  | 12 × `GF(p²)` | `root(40) ‖ ctx(16) ‖ N(40)`. |
+| `0`    | `40`  | `root`   | 5 × `GF(p²)` | Published group commitment root `R_zk` (canonical Merkle root). |
+| `40`   | `16`  | `ctx`    | 2 × `GF(p²)` | Context string (linkage domain); public input to the nullifier. |
+| `56`   | `40`  | `N`      | 5 × `GF(p²)` | Nullifier `N = H(domain ‖ t ‖ ctx)`. |
+| `96`   | `40`  | `signal` | 5 × `GF(p²)` | Digest of the payload the proof accompanies (§2.2). NOT a nullifier input. |
+| —      | `136` | total    | 17 × `GF(p²)` | `root(40) ‖ ctx(16) ‖ N(40) ‖ signal(40)`. |
 
-Built/parsed by `membership::public_statement_bytes` / the byte decoders. This matches the
-freeze-gate review's "Public values = `[root(5) ‖ ctx(2) ‖ N(5)]` (12 elements)".
+Built/parsed by `membership::public_statement_bytes` / `membership::decode_public_statement`.
+The decoder requires **exactly** 136 bytes: any other length is an error (`InvalidState`,
+operation `decode_public_statement`) from the `Result` API and `false` from the FFI verifier.
+There is no fallback to a statement without `signal`. This matches the freeze-gate review's
+"Public values = `[root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5)]` (17 elements)".
+
+> **In-place change before launch.** An earlier revision of this wire froze a 96-byte
+> `root ‖ ctx ‖ N` statement with no `signal`. That statement did not bind the payload, so a
+> captured `(N, proof)` could be re-posted next to any other payload (for e-voting: any other
+> ballot ciphertext, overwriting the voter's ballot under a "last one per nullifier wins" rule)
+> without the secret `t`. The 96-byte statement is **retired, not versioned**: the wire version
+> string and envelope version byte are unchanged, the signal-less statement is rejected, and a
+> proof produced for it does not verify under the current AIR (its trace width differs, and the
+> width is absorbed into the transcript). Consumers that pinned 96 bytes must move to 136.
 
 ### 2.1 `ctx` reconciliation with the consumer (consumer-side decision)
 
@@ -83,6 +96,35 @@ reducing a fresh ≥40-bit K12 word mod `2³¹−1` (negligible ~`2⁻³³` bias
 collision target like the Merkle nodes, which are 5 elements / ≥128-bit by §9). If the consumer later needs
 full 256-bit in-circuit `ctx` separation, that requires a **wider `CTX_ELEMS`** at a future wire
 revision (`v1`).
+
+### 2.2 `signal` — the bound payload digest (normative)
+
+`signal` binds the proof to one payload (e.g. one ballot ciphertext). It is a separate public
+input from `N` on purpose: `N = H(domain ‖ t ‖ ctx)` must stay stable across one member's
+re-submissions under the same `ctx` (so they collide and the latest counts), while every
+submission binds a different payload — the split Semaphore makes between `externalNullifier`
+and `signalHash`.
+
+- **Derivation** (`membership::membership_signal(payload)`):
+  `X = cSHAKE256(payload, N = "", S = "libq.zkfri.membership.v0.signal")` (NIST SP 800-185),
+  read as consecutive little-endian `u32` words; each word is masked to 31 bits and the value
+  `2³¹−1` is skipped (rejection sampling), giving 10 canonical `Mersenne31` limbs; limbs pair up
+  as `(real, imag)` of the 5 `GF(p²)` elements in order. Every limb is uniform on `[0, 2³¹−2]`,
+  so `signal` always passes the canonical-checked decoder (§1). cSHAKE256 is used, not the
+  in-circuit Poseidon-256, so payload binding does not rest on obligation O1.
+- **Known answer:** `membership_signal(b"libq membership signal KAT")` =
+  `2a9e1a19b63a4511ea4ca25978e970116cbe2a34c87f1b4cc601f123f5b5064cb39563609705f05e`
+  (40 wire bytes, hex), pinned by `membership::signal::tests::known_answer_vector` and
+  reproduced by an independent cSHAKE256 implementation.
+- **Verifier rule:** the verifier MUST compute `signal` itself from the payload it received (for
+  e-voting: the `kem_ciphertext` posted at that board leaf) and verify against that. A `signal`
+  supplied by the submitter proves nothing.
+- **In-circuit:** `signal` is bound to 5 committed trace columns on every row
+  (`signal_col == public signal`, degree 1) and, like every public value, absorbed into the
+  Fiat–Shamir transcript before any challenge is drawn. A proof for one `signal` does not verify
+  for another (tested: `substituted_ballot_is_rejected`,
+  `revote_nullifier_collides_and_each_ballot_binds`). The non-malleability argument and its
+  open obligation are in the freeze-gate review (§5, O8).
 
 ---
 
@@ -122,15 +164,17 @@ Codec: `membership::encode_membership_envelope` / `decode_membership_envelope`.
 ## 5. Byte-oriented FFI verify (the consumer seam)
 
 ```rust
-// returns true iff the proof verifies against the canonical root in the statement.
-// never panics; any malformed input → false. uses the PRODUCTION STARK config.
+// returns true iff the proof verifies against the canonical root and signal in the statement.
+// never panics; any malformed input (including any length other than 136) → false.
+// uses the PRODUCTION STARK config.
 pub fn verify_membership_envelope(
-    public_statement_bytes: &[u8],   // 96-byte root‖ctx‖N (§2)
+    public_statement_bytes: &[u8],   // 136-byte root‖ctx‖N‖signal (§2)
     proof_envelope_bytes: &[u8],     // MembershipProofEnvelopeV0 (§4)
 ) -> bool
 ```
 
-This is the single entry point a consumer `Verify(root, ctx, nullifier, proof) → bool` FFI seam needs.
+This is the single entry point a consumer `Verify(root, ctx, nullifier, signal, proof) → bool` FFI
+seam needs. The consumer builds `signal` from the payload it received (§2.2).
 Internally: `decode_membership_envelope` → `verify_unlinkable_membership_bytes` →
 transparent/hiding verifier (selected by the `zk` flag) on the production config.
 
@@ -141,12 +185,15 @@ Provers emit the wire with `prove_unlinkable_membership` (transparent) or
 
 ## 6. What is frozen vs. not
 
-- **FROZEN (`v0`):** element encoding (§1), the 96-byte public statement (§2), the domain
-  constant string (§3), the 8-byte envelope header + field semantics (§4), `verify_*` byte
-  contract (§5). `WIDE_DIGEST_ELEMS = 5`, `CTX_ELEMS = 2`, `MAX_DEPTH = 64`.
+- **FROZEN (`v0`):** element encoding (§1), the 136-byte public statement (§2) and the `signal`
+  derivation (§2.2), the domain constant string (§3), the 8-byte envelope header + field
+  semantics (§4), `verify_*` byte contract (§5). `WIDE_DIGEST_ELEMS = 5`, `CTX_ELEMS = 2`,
+  `SIGNAL_ELEMS = 5`, `MAX_DEPTH = 64`.
 - **NOT frozen:** the opaque FRI/STARK proof body bytes and their length; the Poseidon-256
   parameters (round counts) pending O1; the concrete FRI parameters (a `lib-q-zk-fri` parameter
-  row per §7 "suite agility"). A change to any frozen item requires a new wire version byte.
+  row per §7 "suite agility"). A change to any frozen item requires a new wire version byte,
+  with the one recorded exception in §2: the pre-launch in-place replacement of the 96-byte
+  signal-less statement.
 
 ## 7. Tier / sign-off status
 

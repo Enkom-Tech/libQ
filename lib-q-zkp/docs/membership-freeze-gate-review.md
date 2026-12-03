@@ -17,13 +17,23 @@ This packet covers the soundness of the in-circuit (AIR/STARK) proof of the unli
 ∃ (secret t, path):
     MerkleVerify(root, L = H(t), path) = true
   ∧ N = H(domain ‖ t ‖ ctx)
-reveal only (root, ctx, N);  L and t stay private.
+  ∧ signal bound as a public input (payload digest, not a nullifier input)
+reveal only (root, ctx, N, signal);  L and t stay private.
 ```
+
+> **Statement change after this audit (pre-launch, in place).** The audit below (2026-06-22)
+> covered the 12-element statement `[root ‖ ctx ‖ N]`. That statement did not bind the payload a
+> proof accompanies: in the e-voting design (GIP `sdk/adr/234`, §3), combined with "highest leaf
+> index per nullifier wins", anyone could re-post a captured `(N, proof)` next to a different
+> `kem_ciphertext` and overwrite that voter's ballot without knowing `t`. The statement now also
+> reveals a 5-element `signal` (§3a, obligation O8). The change is NOT covered by the automated
+> audit's "0 surviving findings" and needs its own human sign-off.
 
 - `H` = truncated-output Poseidon-256 wide sponge (state width 7, rate 2, capacity 5; digest = first 5 state cells) over `Complex<Mersenne31>` = GF(p²), p = 2³¹−1.
 - `domain` is a **baked circuit constant** (`membership_domain()` from `MEMBERSHIP_DOMAIN_STR = "libq.zkfri.membership.v0"`), not a witness or public input.
-- Public values = `[ root(5) ‖ ctx(2) ‖ N(5) ]` (12 elements). `L` and `t` stay private.
-- Trace = one row per Merkle level; row 0 additionally carries the leaf and nullifier sponge blocks.
+- Public values = `[ root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5) ]` (17 elements). `L` and `t` stay private.
+- Trace = one row per Merkle level; row 0 additionally carries the leaf and nullifier sponge
+  blocks; every row carries the 5 `signal` columns (row width 17157).
 
 **Files audited:**
 - `lib-q-zkp/src/air/unlinkable_membership.rs` — the membership AIR, trace gen, nullifier.
@@ -69,6 +79,43 @@ Two **non-blocking** defects were confirmed and are carried as sign-off obligati
 
 ---
 
+## 3a. Payload binding (`signal`) — added after the audit
+
+**Why.** `N = H(domain ‖ t ‖ ctx)` is deliberately independent of the payload, so a member's
+re-submissions under one `ctx` collide on `N`. Folding the ballot hash into `ctx` would break that.
+The payload is therefore bound by a separate public input, `signal` — Semaphore's
+`signalHash` / `externalNullifier` split.
+
+**What the circuit enforces.** `signal_col[i] == public_signal[i]` for `i < 5` on **every** row
+(ungated, degree 1, so max constraint degree stays 5 and no row leaves the columns free).
+`signal` is not hashed in-circuit: prover and verifier each compute
+`signal = membership_signal(payload)` (cSHAKE256, customization
+`"libq.zkfri.membership.v0.signal"`, rejection-sampled to canonical limbs) outside the proof, and
+the verifier uses the digest of the payload it actually received.
+
+**Why a proof cannot be moved to another payload.** Like `root`, `ctx` and `N`, `signal` is in the
+public-value vector the prover and verifier absorb into the Fiat–Shamir challenger
+(`lib-q-stark` `prover.rs` / `verifier.rs`: `observe_slice(public_values)`, after the trace
+commitment and before `alpha`, `zeta` and every FRI challenge). Changing `signal` changes every
+challenge, so the proof's committed openings no longer satisfy the quotient identity at the new
+`zeta`. Producing a proof for a new `signal` requires running the prover again, which requires
+the witness `t`. The column binding makes the AIR statement mention `signal` explicitly (every
+public value is referenced by a constraint), the analogue of Semaphore's `signalHash²` constraint.
+It adds nothing to non-malleability by itself; that comes from the transcript (O8).
+
+**Tests.** AIR: `rejects_wrong_public_signal`, `rejects_tampered_signal_cell_on_padding_row`,
+`same_member_two_signals_share_nullifier_and_both_satisfy`, real-prover and hiding-PCS signal
+negatives; fuzz: `ballot_substitution_trips_a_constraint` (all 5 slots plus a whole-digest swap);
+API: `substituted_ballot_is_rejected`, `statement_without_ballot_digest_is_a_typed_error`,
+`wrong_election_is_rejected`, `revote_nullifier_collides_and_each_ballot_binds`,
+`kat_proof_with_bound_ballot_digest`.
+
+**Soundness-parameter effect.** Width +5 columns ⇒ batched openings `34316 → 34326`
+(zk `34431 → 34441`); the BCGM batching term moves by `log₂(34326/34316) ≈ 0.0004` bits, and the
+`tools/fri_soundness.py` table is unchanged at one decimal (`membership-arm-a-soundness-params.md`).
+
+---
+
 ## 4. Notable Dismissed Concerns (and why they are NOT bugs)
 
 These were raised by the finders, survived to refutation in some cases, and were dismissed after exploit-construction analysis. They are documented so the cryptographer sees the reasoning rather than re-deriving it.
@@ -110,6 +157,19 @@ A hiding (zero-knowledge) prover path is wired: `membership::prove_unlinkable_me
 **O6 — Canonical byte decode (hardening, LOW).** *(Addressed in code 2026-06-22 — see below.)* The membership byte decoders (`wide_digest_from_bytes`, `ctx_from_bytes`) now reject non-canonical words (`int >= 2³¹−1`) instead of silently reducing, so the byte encoding of the public statement is injective. **Cryptographer to confirm** the canonical-decode contract is sufficient for any external nullifier/double-spend set keyed on serialized bytes.
 
 **O7 — Confirmed circuit findings.** None. There are no confirmed circuit-soundness findings to re-verify; this item is recorded as empty for completeness.
+
+**O8 — Payload (`signal`) non-malleability. [BLOCKING for any use that relies on payload binding, e.g. e-voting]**
+Confirm that a proof for `(root, ctx, N, signal)` cannot be turned into an accepting proof for
+`(root, ctx, N, signal′)`, `signal′ ≠ signal`, without the witness: i.e. that the Fiat–Shamir
+STARK as instantiated here (`ComplexFieldChallenger<Shake256Challenger32>` transcript; public values observed after
+the trace commitment, before any challenge; transparent and hiding PCS) is simulation-extractable
+— or at least weakly non-malleable — in the statement, including under the hiding PCS whose
+salts the prover chooses. Also confirm (a) the `signal` derivation's domain separation
+(cSHAKE256 customization string distinct from every other libQ cSHAKE use) and its 310-bit
+canonical output (≈155-bit collision resistance, same as the other wide digests, O2), and (b)
+the consumer rule that the verifier recomputes `signal` from the received payload. Engineering
+view: the transcript absorbs `signal` before every challenge and the tests show substitution
+fails; this is the standard strong-Fiat–Shamir argument, NOT a proof.
 
 ---
 
@@ -350,6 +410,7 @@ confirmation are not self-certifiable.
 | O4 | ZK simulator? | Hiding PCS + Kt128Rng wired; L1/L2 fixed; simulator structure given | Close masking-degree-vs-opening-count budget; formal simulator write-up |
 | O5 | Depth-confusion guard | **Closed in code** (`1<<degree_bits == padded depth`) | Confirm cross-check correctness |
 | O6 | Canonical byte decode | **Closed in code** (all 3 decoders incl. `merkle_root_from_bytes` reject `≥2³¹−1`) | Confirm injective-encoding contract sufficiency |
+| O8 | Payload (`signal`) non-malleability | `signal` is a public value absorbed before every challenge + column-bound on every row; substitution / re-vote / wrong-election / missing-digest tests pass | Confirm strong-FS / simulation-extractability for this instantiation (transparent and hiding); confirm cSHAKE256 domain separation |
 
 **None of the above flips the tier. The tier is RED and remains RED until a human cryptographer
 signs off O1–O4. An automated pass is not a sign-off.**

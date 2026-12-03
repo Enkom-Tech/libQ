@@ -29,8 +29,8 @@ on:
 # Cancel superseded runs on pull-request branches only: a new push obsoletes the previous
 # run. Pushes to main/develop and scheduled runs are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.head_ref != '' && !startsWith(github.head_ref, 'mq/') && !startsWith(github.base_ref, 'mq/') }}
 
 env:
   CARGO_TERM_COLOR: always

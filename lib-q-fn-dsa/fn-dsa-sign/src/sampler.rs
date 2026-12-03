@@ -434,7 +434,14 @@ impl<T: PRNG> Sampler<T> {
         tmp: &mut [Flr],
     ) {
         // When logn = 1, arrays have length 2; we unroll the last steps.
-        #[cfg(all(target_arch = "x86", target_feature = "sse2"))]
+        // The 32-bit x86 SSE2 leaf uses the hardware divsd/sqrtsd directly; with
+        // div_emu or sqrt_emu the portable leaf below (which goes through
+        // Flr::set_div / Flr::sqrt) is used instead.
+        #[cfg(all(
+            target_arch = "x86",
+            target_feature = "sse2",
+            not(any(feature = "div_emu", feature = "sqrt_emu"))
+        ))]
         if logn == 1 {
             unsafe {
                 use core::mem::transmute;
@@ -500,7 +507,11 @@ impl<T: PRNG> Sampler<T> {
             }
         }
 
-        #[cfg(not(all(target_arch = "x86", target_feature = "sse2")))]
+        #[cfg(not(all(
+            target_arch = "x86",
+            target_feature = "sse2",
+            not(any(feature = "div_emu", feature = "sqrt_emu"))
+        )))]
         if logn == 1 {
             // Decompose G into LDL. g00 and g11 are self-adjoint and thus
             // use one coefficient each.

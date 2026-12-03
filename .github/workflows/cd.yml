@@ -1,5 +1,9 @@
 name: CD
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     tags:

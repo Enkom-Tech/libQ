@@ -82,6 +82,7 @@ use lib_q_zkp::air::unlinkable_membership_baby_bear::{
 };
 use lib_q_zkp::air::wide_hash::WideDigest;
 use lib_q_zkp::air::wide_merkle_path_baby_bear::WideDigestBb;
+use lib_q_zkp::membership::membership_signal;
 use lib_q_zkp::merkle::WidePoseidonMerkleTree;
 use lib_q_zkp::merkle_baby_bear::WidePoseidonMerkleTreeBb;
 
@@ -90,12 +91,15 @@ type F = PoseidonField;
 
 // --- Public-value layout, mirrored from the (private) constants in
 //     `lib-q-zkp/src/air/unlinkable_membership.rs`:
-//         `[ root(5) ‖ ctx(2) ‖ N(5) ]`
+//         `[ root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5) ]`
 //     These are asserted by that module's `layout_constants_are_consistent` test, so pinning
 //     them here is safe; if the layout ever changes, this file will fail loudly. ---
 const PUB_ROOT_START: usize = 0;
 const PUB_CTX_START: usize = 5;
 const PUB_NULL_START: usize = 7;
+const PUB_SIGNAL_START: usize = PUB_NULL_START + 5;
+/// One past the last public slot (`MEMBERSHIP_NUM_PUBLIC`).
+const PUB_END: usize = PUB_SIGNAL_START + 5;
 
 // =====================================================================================
 // RecordingBuilder — a concrete AirBuilder that records residuals instead of asserting.
@@ -252,10 +256,16 @@ fn honest_case(
     let t = secrets[index];
     let ctx = ctx_of(index as u32);
     let (path_bits, siblings) = tree.path(index).expect("path");
-    let trace = generate_membership_trace::<F>(&t, &ctx, &path_bits, &siblings);
+    let signal = signal_of(index as u32);
+    let trace = generate_membership_trace::<F>(&t, &ctx, &signal, &path_bits, &siblings);
     let n = membership_nullifier(&t, &ctx);
-    let pubs = membership_public_values::<F>(&tree.root(), &ctx, &n);
+    let pubs = membership_public_values::<F>(&tree.root(), &ctx, &n, &signal);
     (trace, pubs)
+}
+
+/// A stand-in payload digest for member `index`'s submission.
+fn signal_of(index: u32) -> WideDigest {
+    membership_signal(format!("fuzz ballot {index}").as_bytes())
 }
 
 // =====================================================================================
@@ -349,7 +359,7 @@ fn honest_trace_all_residuals_zero() {
 // Property 2 — Under-constraint / sensitivity.
 // =====================================================================================
 
-/// Mutating the public statement (root / ctx / N) must trip at least one constraint.
+/// Mutating the public statement (root / ctx / N / signal) must trip at least one constraint.
 ///
 /// We sweep a deterministic pseudo-random schedule of single-slot public-value mutations. For
 /// each: the honest trace is left intact but one public-statement element is perturbed by a
@@ -368,9 +378,9 @@ fn statement_changing_mutation_trips_a_constraint() {
     let (tree, secrets) = build_tree();
     let air = UnlinkableMembershipAir;
 
-    // The public slots that are load-bearing (the entire statement `[root ‖ ctx ‖ N]`).
-    let statement_slots: Vec<usize> = (PUB_ROOT_START..PUB_NULL_START + 5).collect();
-    debug_assert_eq!(statement_slots.len(), 12);
+    // The public slots that are load-bearing (the entire statement `[root ‖ ctx ‖ N ‖ signal]`).
+    let statement_slots: Vec<usize> = (PUB_ROOT_START..PUB_END).collect();
+    debug_assert_eq!(statement_slots.len(), 17);
     debug_assert!(statement_slots.contains(&PUB_CTX_START));
 
     let mut rng = XorShift64::new(0x5EED_1234_C0FF_EE01);
@@ -426,7 +436,7 @@ fn statement_changing_mutation_trips_a_constraint() {
 fn deep_statement_sweep() {
     let (tree, secrets) = build_tree();
     let air = UnlinkableMembershipAir;
-    let statement_slots: Vec<usize> = (PUB_ROOT_START..PUB_NULL_START + 5).collect();
+    let statement_slots: Vec<usize> = (PUB_ROOT_START..PUB_END).collect();
     let members = [0usize, 3, 7, 9, 11, 15];
     let mut rng = XorShift64::new(0x5EED_1234_C0FF_EE01);
     let mut missed: Vec<(usize, usize)> = Vec::new();
@@ -477,6 +487,36 @@ fn tampered_secret_trips_a_constraint() {
             !rec.is_all_zero(),
             "index {index}: tampering row-0 secret cell {col} left all residuals zero \
              (under-constraint: t is not bound)",
+        );
+    }
+}
+
+/// Ballot substitution (Arm A): a member's honest trace for one payload, checked against the
+/// same member's statement with ANOTHER payload's signal (same root, ctx and N, so only the
+/// signal differs). Every one of the 5 signal slots must be bound, and a whole-digest swap must
+/// trip the signal binding.
+#[test]
+#[cfg_attr(tarpaulin, ignore)]
+fn ballot_substitution_trips_a_constraint() {
+    let (tree, secrets) = build_tree();
+    let air = UnlinkableMembershipAir;
+    let (trace, pubs) = honest_case(&tree, &secrets, 6);
+
+    let mut substituted = pubs.clone();
+    substituted[PUB_SIGNAL_START..PUB_END].copy_from_slice(&signal_of(99));
+    assert_eq!(substituted[..PUB_SIGNAL_START], pubs[..PUB_SIGNAL_START]);
+    assert!(
+        !record_constraints(&air, &trace, &substituted).is_all_zero(),
+        "UNDER-CONSTRAINT FINDING: a substituted signal left all residuals zero"
+    );
+
+    let mut rng = XorShift64::new(0x0BA1_107C_0FFE_E002);
+    for slot in PUB_SIGNAL_START..PUB_END {
+        let mut mutated = pubs.clone();
+        mutated[slot] += rng.nonzero_fe();
+        assert!(
+            !record_constraints(&air, &trace, &mutated).is_all_zero(),
+            "UNDER-CONSTRAINT FINDING: signal slot {slot} is not bound"
         );
     }
 }

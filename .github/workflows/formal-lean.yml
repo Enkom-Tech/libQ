@@ -23,8 +23,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.head_ref != '' && !startsWith(github.head_ref, 'mq/') && !startsWith(github.base_ref, 'mq/') }}
 
 permissions:
   contents: read

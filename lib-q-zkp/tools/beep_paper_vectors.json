@@ -1,0 +1,114 @@
+{
+  "source": {
+    "repository": "https://github.com/worldfnd/BEEP",
+    "commit": "037da80d7d2cfa97912abf2c04e2d8ff8eff9d18",
+    "file": "paper/tables/tables128.json",
+    "sha256": "74e8f8d09ff856b309aec83a2792ec62512947c14f8be5caf41c5a93c25390e5",
+    "key": "errors_info",
+    "what": "Table 'errors' of the paper's experiments section: the first fold round of BEEP-Ligerito over a field of 2^128 elements, rate 1/2, slack eta = 0.001, target 128 bits; queries with 16 bits of grinding, also at the baseline slack 0.02.",
+    "evader_degree": "message_log2 - 1: the multilinear evader of the first fold acts on half of the message; with it the authors' beep_params.beep_level reproduces every row."
+  },
+  "setting": {
+    "field_bits": 128,
+    "log_inv_rate": 1,
+    "eta": "0.001",
+    "baseline_eta": "0.02",
+    "target_bits": 128,
+    "query_grinding_bits": 16,
+    "max_samples": 8,
+    "max_fold_grinding_bits": 40
+  },
+  "rows": [
+    {
+      "message_log2": 14,
+      "log_n": 9,
+      "evader_degree": 13,
+      "list_size": 707,
+      "line_bound": 150,
+      "samples": 5,
+      "threshold": 151,
+      "kappa1_bits": 223.56832562468728,
+      "kappa2_bits": 117.38897520269265,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 16,
+      "log_n": 11,
+      "evader_degree": 15,
+      "list_size": 707,
+      "line_bound": 598,
+      "samples": 5,
+      "threshold": 599,
+      "kappa1_bits": 226.51926167451603,
+      "kappa2_bits": 117.02558541019448,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 18,
+      "log_n": 13,
+      "evader_degree": 17,
+      "list_size": 707,
+      "line_bound": 2392,
+      "samples": 5,
+      "threshold": 2393,
+      "kappa1_bits": 229.61459293505666,
+      "kappa2_bits": 116.10594015372598,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 20,
+      "log_n": 15,
+      "evader_degree": 19,
+      "list_size": 707,
+      "line_bound": 9565,
+      "samples": 5,
+      "threshold": 9566,
+      "kappa1_bits": 232.81091254757368,
+      "kappa2_bits": 114.57754096508206,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 22,
+      "log_n": 18,
+      "evader_degree": 21,
+      "list_size": 707,
+      "line_bound": 76519,
+      "samples": 4,
+      "threshold": 85846,
+      "kappa1_bits": 128.0001382765493,
+      "kappa2_bits": 111.58698368012266,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 24,
+      "log_n": 19,
+      "evader_degree": 23,
+      "list_size": 707,
+      "line_bound": 153037,
+      "samples": 4,
+      "threshold": 157047,
+      "kappa1_bits": 128.00010401330434,
+      "kappa2_bits": 110.7262408182244,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    },
+    {
+      "message_log2": 26,
+      "log_n": 21,
+      "evader_degree": 25,
+      "list_size": 707,
+      "line_bound": 612145,
+      "samples": 4,
+      "threshold": 612513,
+      "kappa1_bits": 128.000197504544,
+      "kappa2_bits": 108.7722947557445,
+      "queries": 225,
+      "queries_baseline_eta": 244
+    }
+  ]
+}

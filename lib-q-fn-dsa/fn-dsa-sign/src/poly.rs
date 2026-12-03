@@ -1083,7 +1083,17 @@ pub(crate) fn poly_LDL_fft(logn: u32, g00: &[Flr], g01: &mut [Flr], g11: &mut [F
                 let g01_re = _mm_loadu_pd(gg01.wrapping_add(i << 1));
                 let g01_im = _mm_loadu_pd(gg01.wrapping_add((i << 1) + hn));
                 let g11_re = _mm_loadu_pd(gg11.wrapping_add(i << 1));
+                // div_emu: see poly_avx2::poly_LDL_fft -- no hardware divide on
+                // the secret g00 lanes; per-lane emulated Flr division instead.
+                #[cfg(not(feature = "div_emu"))]
                 let inv_g00_re = _mm_div_pd(one, g00_re);
+                #[cfg(feature = "div_emu")]
+                let inv_g00_re = {
+                    let _ = (one, g00_re);
+                    let b = i << 1;
+                    let inv = [Flr::ONE / g00[b], Flr::ONE / g00[b + 1]];
+                    _mm_loadu_pd(transmute::<*const Flr, *const f64>(inv.as_ptr()))
+                };
                 let mu_re = _mm_mul_pd(g01_re, inv_g00_re);
                 let mu_im = _mm_mul_pd(g01_im, inv_g00_re);
                 let zo_re = _mm_add_pd(_mm_mul_pd(mu_re, g01_re), _mm_mul_pd(mu_im, g01_im));
@@ -1096,7 +1106,14 @@ pub(crate) fn poly_LDL_fft(logn: u32, g00: &[Flr], g01: &mut [Flr], g11: &mut [F
             let g01_re = _mm_load_sd(gg01);
             let g01_im = _mm_load_sd(gg01.wrapping_add(1));
             let g11_re = _mm_load_sd(gg11);
+            #[cfg(not(feature = "div_emu"))]
             let inv_g00_re = _mm_div_sd(one, g00_re);
+            #[cfg(feature = "div_emu")]
+            let inv_g00_re = {
+                let _ = (one, g00_re);
+                let inv = Flr::ONE / g00[0];
+                _mm_load_sd(transmute::<*const Flr, *const f64>(&inv))
+            };
             let mu_re = _mm_mul_sd(g01_re, inv_g00_re);
             let mu_im = _mm_mul_sd(g01_im, inv_g00_re);
             let zo_re = _mm_add_sd(_mm_mul_sd(mu_re, g01_re), _mm_mul_sd(mu_im, g01_im));
@@ -1122,7 +1139,15 @@ pub(crate) fn poly_LDL_fft(logn: u32, g00: &[Flr], g01: &mut [Flr], g11: &mut [F
                 let g01_re = vld1q_f64(gg01.wrapping_add(i << 1));
                 let g01_im = vld1q_f64(gg01.wrapping_add((i << 1) + hn));
                 let g11_re = vld1q_f64(gg11.wrapping_add(i << 1));
+                #[cfg(not(feature = "div_emu"))]
                 let inv_g00_re = vdivq_f64(one, g00_re);
+                #[cfg(feature = "div_emu")]
+                let inv_g00_re = {
+                    let _ = (one, g00_re);
+                    let b = i << 1;
+                    let inv = [Flr::ONE / g00[b], Flr::ONE / g00[b + 1]];
+                    vld1q_f64(transmute::<*const Flr, *const f64>(inv.as_ptr()))
+                };
                 let mu_re = vmulq_f64(g01_re, inv_g00_re);
                 let mu_im = vmulq_f64(g01_im, inv_g00_re);
                 let zo_re = vaddq_f64(vmulq_f64(mu_re, g01_re), vmulq_f64(mu_im, g01_im));
@@ -1136,7 +1161,14 @@ pub(crate) fn poly_LDL_fft(logn: u32, g00: &[Flr], g01: &mut [Flr], g11: &mut [F
             let g01_re = vld1_f64(gg01);
             let g01_im = vld1_f64(gg01.wrapping_add(1));
             let g11_re = vld1_f64(gg11);
+            #[cfg(not(feature = "div_emu"))]
             let inv_g00_re = vdiv_f64(one, g00_re);
+            #[cfg(feature = "div_emu")]
+            let inv_g00_re = {
+                let _ = (one, g00_re);
+                let inv = Flr::ONE / g00[0];
+                vld1_f64(transmute::<*const Flr, *const f64>(&inv))
+            };
             let mu_re = vmul_f64(g01_re, inv_g00_re);
             let mu_im = vmul_f64(g01_im, inv_g00_re);
             let zo_re = vadd_f64(vmul_f64(mu_re, g01_re), vmul_f64(mu_im, g01_im));

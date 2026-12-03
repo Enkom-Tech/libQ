@@ -3,6 +3,10 @@
 
 name: ZKP fuzz (scheduled)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
 on:
   schedule:
     - cron: "0 6 * * 0"

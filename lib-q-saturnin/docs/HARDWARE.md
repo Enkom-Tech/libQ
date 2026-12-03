@@ -266,7 +266,8 @@ Concretely, the checks that would have caught all four:
   (656 faults on the block cipher, 1 097 on Saturnin-Short), both simulation-only, neither
   proposing a countermeasure. If fault resistance is in scope it must cover the last four *single*
   rounds, not the last one or two, and detection/redundancy alone is not enough because one of the
-  two attacks is a SIFA. See §8.6 and `SECURITY.md` (*Fault injection*).
+  two attacks is a SIFA. The countermeasure class proposed for that case, unsigned, is in §8.6.1.
+  See §8.6 and `SECURITY.md` (*Fault injection*).
 
 ---
 
@@ -777,8 +778,11 @@ returned an error without doing any work. **UNVERIFIED**, but do not quote the r
   repeated either. (Re-checkers: a case-**insensitive** grep for "asic" in 2020/1207 is useless —
   it matches "Basic iterative" hundreds of times. Case-sensitive "ASIC" hits only pp. 3 and 5, both
   prior work, and p.56 on Vivado's clock gating.)
-- **No fault-*resistance* work exists for Saturnin**, masked or otherwise — no published
-  countermeasure, so there is no area, power or latency figure to scale from. **Fault *analysis*
+- **No fault-*resistance* work is published for Saturnin**, masked or otherwise, and none is
+  implemented here — so there is no measured area, power or latency figure to scale from. **The
+  class we intend is named in §8.6.1: masking built from Toffoli gates with an output redundancy
+  check. It is a proposal of 2026-12-01 and is not signed.** Cost it from §8.6.1's table and from
+  nothing else. **Fault *analysis*
   does exist, and until 2026-08-15 this bullet denied it.** Two ciphertext-only attacks recover the
   full 256-bit key: Li et al., IEEE TIFS **18** (2023) 1487–1496, using 656 faults at the
   fourth-to-last single round on the block cipher ("It is recommended that the fault injection
@@ -786,8 +790,8 @@ returned an error without doing any work. **UNVERIFIED**, but do not quote the r
   Communications* **44**(4) (2023) 167–175, using 1 097 ineffective faults on Saturnin-Short. Both
   are simulation-only and neither proposes a countermeasure. They **size** the requirement — a
   protected datapath must cover the last four single rounds, and SIFA specifically defeats
-  detection/redundancy — they do not supply one. Full scope and caveats, including that both papers
-  model Saturnin with half its S-box layers: `SECURITY.md` (*Fault injection*).
+  detection/redundancy used alone — they do not supply one. Full scope and caveats, including that
+  both papers model Saturnin with half its S-box layers: `SECURITY.md` (*Fault injection*).
 - **No third party has measured the configuration this crate actually ships.** The ASIC and FPGA
   numbers are for the specification's CTR-Cascade. This crate's QCB tweak encoding is unconfirmed
   by the designers — it is our reading of Algorithm 1's padding rule (§6) — and no published
@@ -797,3 +801,155 @@ returned an error without doing any work. **UNVERIFIED**, but do not quote the r
 - **The masked-versus-energy conflict in §8.1 is unresolved.** The unmasked energy optimum is a
   4-round unrolled datapath; TI requires a round-based one. Nobody has published the cost of
   that trade for Saturnin, and this document does not estimate it.
+
+#### 8.6.1 Fault-resistance position (obligation F-2) — proposed 2026-12-01, **not signed**
+
+**Status.** Drafted by an agent from the sources cited below, not by a cryptographer. Obligation F-2
+(`src/commit.rs`) asks a cryptographer to choose the class; this section is the proposal put in
+front of that cryptographer, not their answer. Until it is signed, read it as "the class a hardware
+budget must be costed against", and as nothing more. No Saturnin implementation, here or anywhere,
+implements it, and nothing in this section is a claim that this crate resists faults.
+
+**Position.** If fault resistance is in scope for a Saturnin datapath, build the whole datapath as
+**masking on Toffoli-gate building blocks, duplicated, with one comparison at the cipher
+output** — the first strategy of Daemen, Dobraunig, Eichlseder, Gross, Mendel and Primas,
+"Protecting against Statistical Ineffective Fault Attacks", TCHES 2020(3) 508–543 (doi
+`10.13154/tches.v2020.i3.508-543`; read in full). Their claim, from the abstract: "by basing the
+masked implementation on permutations as building blocks, we can build circuits that withstand
+single-fault SIFA and DPA attacks."
+
+That is narrower than "masking plus detection", and the difference is the whole point. The generic
+combination is the one that was broken: "the combination of masking plus error detection alone may
+not provide sufficient protection against implementation attacks" (Dobraunig, Eichlseder, Gross,
+Mangard, Mendel, Primas, ASIACRYPT 2018, ePrint 2018/357, abstract). A specification that says
+"masked, with redundancy" and stops there buys the broken design.
+
+| class | what it does to the ineffective-fault oracle | verdict |
+|---|---|---|
+| detection or redundancy on an unmasked datapath | supplies it: the released ciphertexts are exactly the ineffective ones (SIFA, TCHES 2018(3) 547–572, §3.2) | rejected |
+| infective computation | leaves it: the attacker filters "by comparing the obtained ciphertexts with a second, unfaulted encryption (or decryption)" (same paper, §3.2; demonstrated in its §4.2), and for Saturnin-Short the receiver's reject verdict does that comparison for them | rejected |
+| masking plus detection, ordinary masked AND gates | supplies it: a fault on one share is ineffective or not according to an unmasked bit (2020 paper §2.6; negative control B below) | rejected |
+| **masking on Toffoli gates plus an output check** | **the oracle still answers, and its answer no longer depends on key or data — for one fault per execution** | **proposed** |
+| error correction (majority voting, correcting codes) | removes it for up to the corrected number of faults, since every output is then correct | fallback, see below |
+| re-keying mode (the ISAP approach) | nothing claimed: its authors say SFA or SIFA "might still be applicable in this setting" (ISAP v2.0, ToSC 2020(S1) 390–416, §5.3.3) | not an answer alone |
+
+**Why the proposed class survives an ineffective-fault oracle.** The oracle is one bit per faulted
+execution: was the output released, or accepted, or equal to an unfaulted run. SIFA works when that
+bit correlates with an unmasked intermediate value. The argument that it does not, here:
+
+1. Every building block ("basic circuit") is a permutation of the wires it touches, so the whole
+   shared computation is a permutation (2020 paper, Lemma 1) and "any fault at the output of a
+   sub-circuit will propagate to the output of the super-circuit" (Corollary 1). A fault is
+   therefore ineffective at the cipher output exactly when it was ineffective inside the one
+   building block it hit.
+2. Every building block is *incomplete*: it reads at most one share of any variable. Whether a
+   fault inside it changes anything is a function of the wires it reads, and those are
+   independent of every unmasked value. In the paper's words (p.517): "since the basic circuit is
+   incomplete, the effectiveness of a fault never depends on a native value."
+3. So the oracle's bit is independent of key and data. The ciphertexts it selects are an unbiased
+   sample, and the SEI or chi-squared statistic SIFA ranks key guesses with has nothing to rank.
+   This does not depend on where the oracle sits — a comparator in the sender, the receiver's
+   reject verdict, or the attacker's own second encryption — so it applies to the Saturnin-Short
+   attack, whose oracle is the mode's own verdict, and not only to the comparator case.
+
+The construction protects every round alike, so there is no coverage window to size. That matters
+at both ends: the block-cipher attack reaches the fourth-to-last single round (§8.6), and SIFA "can
+also be mounted on the input of block ciphers" (2020 paper, §2.2), where CTR-Cascade's block inputs
+are public. A design that hardened only the last rounds would leave the second one open.
+
+**Why Saturnin fits, and what was checked.** The construction needs the S-box written as Toffoli
+gates. Saturnin's already is: spec v1.1 Figure 11b gives σ as six in-place gates of the form
+`x ^= y & z` or `x ^= y | z`, and `src/core.rs` `apply_sbox` is those six lines. The paper's own
+4-bit results reach only the S-boxes that are compositions of quadratic ones ("144 out of the 295
+cubic classes") and leave the rest as future work; no decomposition search is needed here.
+`docs/sifa_toffoli_check.py` builds the 2-share (Circuit 5.a) and 3-share (Figure 7) masked versions
+of σ0, σ1 and both inverses and enumerates every shared input:
+
+| check, for each of the 8 masked S-boxes | result |
+|---|---|
+| unmasked output equals spec Table 1 | 0 wrong, of 256 shared inputs (2 shares) and 4096 (3 shares) |
+| shared circuit is a permutation | yes |
+| building blocks whose input wires depend on the unmasked input | 0 of 44 (2 shares), 0 of 74 (3 shares) |
+| effective single faults that fail to change the unmasked output | 0 |
+| control A: unmasked S-box, stuck-at-0 on one wire | ineffective 8/8 when the bit is 0, 0/8 when it is 1 |
+| control B: masked, one share read by two building blocks in one cycle | ineffective 128/128 when unmasked `b` is 0, 0/128 when it is 1 |
+
+ev: `python3 lib-q-saturnin/docs/sifa_toffoli_check.py`, run 2026-12-01, exit 0. Control B is the
+layout the paper forbids — "no share can be used twice in two different basic circuits within the
+same clock cycle" (§6.4) — and it reproduces the 2018 leak exactly, so the separation registers
+are load-bearing and must be in the netlist review.
+
+**What the argument does not cover. Each of these is outside the claim, not inside it.**
+
+- **More than one fault per execution.** The paper's generalisation to `d` faults (§5.4) is, by its
+  own account in §6.2.1, "primarily of theoretical interest".
+- **A fault combined with a side-channel measurement.** Saha, Bag, Jap, Mukhopadhyay and Bhasin
+  (ASIACRYPT 2021, ePrint 2020/892, abstract only — body not obtained) report that "some of the
+  recently proposed combined SIFA and SCA countermeasures fall prey against combined attacks",
+  validated on a "SIFA-protected χ5 S-Box". Whether that is this construction is **UNVERIFIED**;
+  assume it is until someone reads the paper.
+- **The S-box is all that was enumerated.** The linear layer and key addition are share-wise linear
+  permutations and satisfy steps 1 and 2 by the paper's argument (p.517), not by a check run here.
+  Glitches were not modelled, and first-order DPA security of the Saturnin instance was not put
+  through maskVerif as the paper did for Keccak and AES.
+- **The key path.** The key must be shared, duplicated and included in the comparison: "we consider
+  the last round-key and last tweak together with the ciphertext as output of the cipher that has
+  to be checked for faults" (p.517). This agrees with §8.1's obstacle one and does not relieve it.
+- **Control flow, the comparator, and permanent faults.** Skipping the comparison defeats
+  everything; the paper excludes "faults that change the execution flow" (§6.3) and counts a
+  permanent fault as multiple faults.
+- **The published attack figures.** This position does not use 656 or 1 097 and is unaffected by
+  obligation F-1.
+
+**Cost basis. Multipliers derived here from gate counts; none is a synthesis result.**
+
+| quantity | unprotected | proposed class, 2 shares | basis |
+|---|---|---|---|
+| AND/OR gates per S-box layer | 384 | 1536 per copy, 3072 with the duplicate (8×) | spec §3.3 (64 × 6); 4 Toffoli circuits per gate (Circuit 5.a; the script counts 24 per S-box); "an overhead of roughly two" for redundancy (p.510) |
+| AND/OR evaluations per `R = 10` call | 7680 | 61 440 | 20 S-box layers |
+| linear layer and key addition | 1× | 4× | 2 shares × 2 copies |
+| state flip-flops | 256 | 1024 | 2 shares × 2 copies |
+| key flip-flops | 256, held at AEAD level | 1024 | as above |
+| cycles per S-box layer | 1 in a round-based core | at least 12 | six gates in strict sequence (each gate's target is a control of the next) × two cycles per masked gate, because each control share feeds two of its four circuits |
+| cycles in S-box layers per call | 20 (`R = 10`), 32 (`R = 16`) | 240, 384 | the row above |
+| fresh random bits per block cipher call | 0 | 512 (256 state + 256 key), none during the rounds | "secure without the need of online randomness" (p.530) |
+
+Read three things off it. **Latency, not area, is the price**: about 12× in the non-linear layer,
+against §8.1's 3-share TI at three cycles per layer. **§8.1's S-box obstacle changes shape rather
+than disappearing**: the cubic class that forces three quadratic factors or four shares under TI
+is handled with two shares and no fresh randomness, and pays for it in sequential depth. **No
+gate-equivalent figure follows**: §8.2's 14 540 GE core evaluates an S-box layer in one cycle, and
+nobody has synthesised the iterated one this needs. A 3-share version uses 54 Toffoli circuits per
+S-box (3456 AND gates per layer per copy); its cycle count was not derived. The one measured
+software point is not Saturnin: Keccak-f[200] on an 8-bit AVR went from 49 371 to 109 753 cycles
+with 2-share Toffoli masking (2020 paper, Table 2, `-Os`), 2.2×, before the factor of two for the
+duplicate run.
+
+**Fallback and companions.**
+
+- **Error correction** is the fallback if one fault per execution is too weak a model. The 2020
+  paper puts its overhead at "at least three" against two here (p.510); Shahmirzadi, Rasoolzadeh
+  and Moradi (DAC 2020, ePrint 2019/1369) and Breier, Khairallah, Hou and Liu (ePrint 2019/515)
+  claim SIFA protection within a bounded fault model. Abstracts only — their overhead tables were
+  not obtained. Plain majority voting with three copies falls to "two faults per execution"
+  (SIFA 2018, §5.3).
+- **A lifetime budget of detected faults**, after which the device stops using the key. ISAP's
+  authors suggest the same for failed verifications ("halt the device after a few verification
+  failures", §5.3.3). **SUSPECTED, ours:** it bounds what the cases above can extract; it is not a
+  substitute for the class.
+- **A re-keying mode is not available as a retrofit.** `SaturninAead`'s wire format is frozen.
+
+**On the earlier suspicion** that an encrypt-then-verify check on `SaturninShortAead` "would make
+this worse, not better": refined, by argument and not by simulation. On an unmasked datapath such a
+check does nothing against the ineffective-fault attack and moves the oracle inside the sender —
+"it is not harder to attack a detection-based countermeasure performing 16 redundant operations
+compared to a countermeasure just performing 2" (SIFA 2018, conclusion) — and it adds a second
+keyed datapath to fault. It does withhold faulty ciphertexts, which is what an attack on faulty
+outputs needs. On a Toffoli-masked datapath the same check is the detector this position requires.
+
+**Not checked.** The two Saturnin fault papers (not re-read here; everything about them is taken
+from `SECURITY.md`). Figures 6 and 8 of the 2020 paper (the register placement is read from its
+text). IEEE and Springer were not searched; on ePrint, "Saturnin fault", "Saturnin masking" and
+"Saturnin SIFA" return no results as of 2026-12-01. Whether the designers consider a
+SIFA-resistant datapath feasible at this round structure is a question for them; nothing here
+asked it.

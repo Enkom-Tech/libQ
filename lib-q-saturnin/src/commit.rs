@@ -313,6 +313,13 @@
 //!   answer) before any fault-resistance number enters a hardware budget. **Not closable by
 //!   citation.** SUSPECTED, ours and not either paper's: adding an encrypt-then-verify redundancy
 //!   check to `SaturninShortAead` would make this worse, not better.
+//!   **Proposed 2026-12-01, not signed:** `docs/HARDWARE.md` §8.6.1 names the class — masking
+//!   built from Toffoli gates with an output redundancy check (Daemen et al., TCHES 2020(3)
+//!   508–543) — with its ineffective-fault argument, a cost basis, and what it does not cover
+//!   (more than one fault per execution; a fault combined with a side-channel measurement). It
+//!   also refines the suspicion above: on an unmasked datapath such a check is no defence against
+//!   SIFA and moves the oracle into the sender, but it does withhold faulty ciphertexts. The
+//!   proposal does not close this obligation; a cryptographer's signature does.
 //! - **RK-2 — is the R = 10 related-key position acceptable, given the depth margin is zero?**
 //!   Note-RK-1's 10-super-round related-key key recovery at `2^236`, and ePrint 2021/703 §5.3's
 //!   10-super-round quantum multi-collision distinguisher, land **exactly** on the depth that

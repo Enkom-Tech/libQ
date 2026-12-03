@@ -2,6 +2,10 @@
 # Use when CD completed Rust publish but npm failed (workflow_dispatch).
 name: NPM Publish Only
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:

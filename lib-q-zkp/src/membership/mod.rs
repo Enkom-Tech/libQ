@@ -4,7 +4,8 @@
 //!
 //! ```text
 //! ∃ (secret t, path):  MerkleVerify(root, L = H(t), path)  ∧  N = H(domain ‖ t ‖ ctx)
-//! reveal only (root, ctx, N);  L and t stay private.
+//!                       ∧  signal bound as a public input
+//! reveal only (root, ctx, N, signal);  L and t stay private.
 //! ```
 //!
 //! over the Poseidon-256 wide-digest Merkle tree ([`crate::merkle::WidePoseidonMerkleTree`]),
@@ -12,6 +13,15 @@
 //! prover. The single secret trapdoor `t` produces both the Merkle leaf `L` and the
 //! context-scoped nullifier `N`, so a member proves admission while the verifier learns only
 //! an unlinkable nullifier (double-use under one `ctx` collides on `N`).
+//!
+//! # Payload binding (`signal`)
+//!
+//! Every proof binds a `signal`: a wide digest of the payload the proof accompanies (for
+//! e-voting, the ballot ciphertext — derive it with [`membership_signal`]). The verifier MUST
+//! recompute `signal` from the payload it actually received and pass that, never a value taken
+//! from the submitter. `N` does not depend on `signal`, so one member's re-submissions under the
+//! same `ctx` share `N` (the last one counts) while each binds its own payload; a captured
+//! `(N, proof)` re-posted next to a different payload fails verification.
 //!
 //! # Power-of-two trace height (path padding)
 //!
@@ -33,13 +43,13 @@ use alloc::vec::Vec;
 use lib_q_core::{Error, Result};
 use lib_q_poseidon::PoseidonField;
 
+use crate::air::next_power_of_two;
 pub use crate::air::unlinkable_membership::MEMBERSHIP_DOMAIN_STR;
 use crate::air::unlinkable_membership::{
     CTX_ELEMS, SECRET_T_ELEMS, UnlinkableMembershipAir, generate_membership_trace, membership_leaf,
     membership_nullifier, membership_public_values,
 };
 use crate::air::wide_hash::{WIDE_DIGEST_ELEMS, WideDigest};
-use crate::air::{next_power_of_two, poseidon_field_to_bytes};
 use crate::merkle::wide_node_hash;
 use crate::stark::{
     MembershipConfig, MembershipZkConfig, StarkProver, StarkVerifier, membership_config,
@@ -53,8 +63,11 @@ pub const MAX_DEPTH: usize = 64;
 pub const WIDE_DIGEST_BYTES: usize = WIDE_DIGEST_ELEMS * 8; // 40
 /// Bytes for a serialized `ctx`.
 pub const CTX_BYTES: usize = CTX_ELEMS * 8; // 16
-/// Bytes of the generic public statement `root ‖ ctx ‖ N` (for [`crate::ZkpVerifier`]).
-pub const PUBLIC_STATEMENT_BYTES: usize = WIDE_DIGEST_BYTES + CTX_BYTES + WIDE_DIGEST_BYTES; // 96
+/// Bytes for a serialized `signal` (one wide digest).
+pub const SIGNAL_BYTES: usize = WIDE_DIGEST_BYTES; // 40
+/// Bytes of the generic public statement `root ‖ ctx ‖ N ‖ signal` (for [`crate::ZkpVerifier`]).
+pub const PUBLIC_STATEMENT_BYTES: usize =
+    WIDE_DIGEST_BYTES + CTX_BYTES + WIDE_DIGEST_BYTES + SIGNAL_BYTES; // 136
 
 /// Minimum padded path depth for the hiding (zero-knowledge) prover. The STARK trace height
 /// must clear the ZK FRI minimum (`log_min_height > log_blowup`); with `ZK_LOG_BLOWUP` = 3,
@@ -85,100 +98,19 @@ pub struct MembershipWitness {
     pub t: [PoseidonField; SECRET_T_ELEMS],
     /// Public context the nullifier is scoped to.
     pub ctx: [PoseidonField; CTX_ELEMS],
+    /// Public digest of the payload this proof accompanies ([`membership_signal`]). Not an
+    /// input to the nullifier.
+    pub signal: WideDigest,
     /// Authentication-path direction bits (`true` = running digest is the right child).
     pub path_bits: Vec<bool>,
     /// Authentication-path sibling digests (one per level).
     pub siblings: Vec<WideDigest>,
 }
 
-// ---------------------------------------------------------------------------
-// Wide-digest serialization
-// ---------------------------------------------------------------------------
-
-/// Decode one `Complex<Mersenne31>` from 8 little-endian bytes, REJECTING non-canonical limbs
-/// (`>= 2³¹−1`) so the public-statement byte encoding is injective (freeze-gate O6). Both limbs
-/// are validated; the reducing `from_int` path (used by the legacy single-element decoder) is
-/// deliberately NOT used here.
-fn field_from_canonical_le(bytes: &[u8]) -> Result<PoseidonField> {
-    use lib_q_stark_field::extension::Complex;
-    use lib_q_stark_field::integers::QuotientMap;
-    use lib_q_stark_mersenne31::Mersenne31;
-
-    if bytes.len() < 8 {
-        return Err(Error::InvalidState {
-            operation: "field_from_canonical_le".into(),
-            reason: alloc::format!("need 8 bytes, got {}", bytes.len()),
-        });
-    }
-    let mut real_b = [0u8; 4];
-    let mut imag_b = [0u8; 4];
-    real_b.copy_from_slice(&bytes[0..4]);
-    imag_b.copy_from_slice(&bytes[4..8]);
-    let real = Mersenne31::from_canonical_checked(u32::from_le_bytes(real_b)).ok_or_else(|| {
-        Error::InvalidState {
-            operation: "field_from_canonical_le".into(),
-            reason: "non-canonical real limb (>= 2^31-1)".into(),
-        }
-    })?;
-    let imag = Mersenne31::from_canonical_checked(u32::from_le_bytes(imag_b)).ok_or_else(|| {
-        Error::InvalidState {
-            operation: "field_from_canonical_le".into(),
-            reason: "non-canonical imag limb (>= 2^31-1)".into(),
-        }
-    })?;
-    Ok(Complex::new_complex(real, imag))
-}
-
-/// Serialize a wide digest to [`WIDE_DIGEST_BYTES`] bytes (5 × 8-byte `Complex<Mersenne31>`).
-pub fn wide_digest_to_bytes(digest: &WideDigest) -> [u8; WIDE_DIGEST_BYTES] {
-    let v = poseidon_field_to_bytes(digest);
-    let mut out = [0u8; WIDE_DIGEST_BYTES];
-    let n = core::cmp::min(v.len(), WIDE_DIGEST_BYTES);
-    out[..n].copy_from_slice(&v[..n]);
-    out
-}
-
-/// Deserialize a wide digest from at least [`WIDE_DIGEST_BYTES`] bytes.
-pub fn wide_digest_from_bytes(bytes: &[u8]) -> Result<WideDigest> {
-    if bytes.len() < WIDE_DIGEST_BYTES {
-        return Err(Error::InvalidState {
-            operation: "wide_digest_from_bytes".into(),
-            reason: alloc::format!("need {} bytes, got {}", WIDE_DIGEST_BYTES, bytes.len()),
-        });
-    }
-    let mut d = [PoseidonField::default(); WIDE_DIGEST_ELEMS];
-    for (i, slot) in d.iter_mut().enumerate() {
-        *slot = field_from_canonical_le(&bytes[i * 8..])?;
-    }
-    Ok(d)
-}
-
-fn ctx_from_bytes(bytes: &[u8]) -> Result<[PoseidonField; CTX_ELEMS]> {
-    if bytes.len() < CTX_BYTES {
-        return Err(Error::InvalidState {
-            operation: "ctx_from_bytes".into(),
-            reason: alloc::format!("need {} bytes, got {}", CTX_BYTES, bytes.len()),
-        });
-    }
-    let mut c = [PoseidonField::default(); CTX_ELEMS];
-    for (i, slot) in c.iter_mut().enumerate() {
-        *slot = field_from_canonical_le(&bytes[i * 8..])?;
-    }
-    Ok(c)
-}
-
-/// Build the generic public statement bytes `root ‖ ctx ‖ N` ([`PUBLIC_STATEMENT_BYTES`]).
-pub fn public_statement_bytes(
-    root: &WideDigest,
-    ctx: &[PoseidonField; CTX_ELEMS],
-    nullifier: &WideDigest,
-) -> Vec<u8> {
-    let mut out = Vec::with_capacity(PUBLIC_STATEMENT_BYTES);
-    out.extend_from_slice(&wide_digest_to_bytes(root));
-    out.extend_from_slice(&poseidon_field_to_bytes(ctx));
-    out.extend_from_slice(&wide_digest_to_bytes(nullifier));
-    out
-}
+mod signal;
+mod wire;
+pub use signal::*;
+pub use wire::*;
 
 // ---------------------------------------------------------------------------
 // Path folding / padding
@@ -265,8 +197,8 @@ pub fn prove_unlinkable_membership_with_config(
     let root = fold_path(&leaf, &bits, &sibs);
     let nullifier = membership_nullifier(&witness.t, &witness.ctx);
 
-    let trace = generate_membership_trace(&witness.t, &witness.ctx, &bits, &sibs);
-    let public_values = membership_public_values(&root, &witness.ctx, &nullifier);
+    let trace = generate_membership_trace(&witness.t, &witness.ctx, &witness.signal, &bits, &sibs);
+    let public_values = membership_public_values(&root, &witness.ctx, &nullifier, &witness.signal);
 
     let proof = StarkProver::new(config)
         .prove(&UnlinkableMembershipAir, trace, &public_values)
@@ -287,14 +219,23 @@ pub fn prove_unlinkable_membership_with_config(
 }
 
 /// Verify an unlinkable membership proof against the **canonical** tree root with the
-/// production config.
+/// production config. `signal` MUST be recomputed by the verifier from the payload it received
+/// (see [`membership_signal`]); a proof made for a different payload is rejected.
 pub fn verify_unlinkable_membership(
     proof: &ZkpProof,
     root: &WideDigest,
     ctx: &[PoseidonField; CTX_ELEMS],
     nullifier: &WideDigest,
+    signal: &WideDigest,
 ) -> Result<bool> {
-    verify_unlinkable_membership_with_config(proof, root, ctx, nullifier, membership_config())
+    verify_unlinkable_membership_with_config(
+        proof,
+        root,
+        ctx,
+        nullifier,
+        signal,
+        membership_config(),
+    )
 }
 
 /// Verify an unlinkable membership proof with an explicit STARK config (must match the prover).
@@ -303,6 +244,7 @@ pub fn verify_unlinkable_membership_with_config(
     root: &WideDigest,
     ctx: &[PoseidonField; CTX_ELEMS],
     nullifier: &WideDigest,
+    signal: &WideDigest,
     config: MembershipConfig,
 ) -> Result<bool> {
     if proof.proof_type != ProofType::Stark || proof.data.is_empty() {
@@ -329,7 +271,7 @@ pub fn verify_unlinkable_membership_with_config(
     // Re-derive the padded root from the canonical root (mirrors the prover's path padding).
     let padded = next_power_of_two(depth);
     let padded_root = pad_root(root, padded - depth);
-    let public_values = membership_public_values(&padded_root, ctx, nullifier);
+    let public_values = membership_public_values(&padded_root, ctx, nullifier, signal);
 
     let stark_proof = proof.to_stark_proof::<MembershipConfig>()?;
 
@@ -453,8 +395,8 @@ pub fn prove_unlinkable_membership_zk_with_config(
     let root = fold_path(&leaf, &bits, &sibs);
     let nullifier = membership_nullifier(&witness.t, &witness.ctx);
 
-    let trace = generate_membership_trace(&witness.t, &witness.ctx, &bits, &sibs);
-    let public_values = membership_public_values(&root, &witness.ctx, &nullifier);
+    let trace = generate_membership_trace(&witness.t, &witness.ctx, &witness.signal, &bits, &sibs);
+    let public_values = membership_public_values(&root, &witness.ctx, &nullifier, &witness.signal);
 
     let proof = StarkProver::new(config)
         .prove(&UnlinkableMembershipAir, trace, &public_values)
@@ -482,9 +424,10 @@ pub fn verify_unlinkable_membership_zk(
     root: &WideDigest,
     ctx: &[PoseidonField; CTX_ELEMS],
     nullifier: &WideDigest,
+    signal: &WideDigest,
 ) -> Result<bool> {
     let config = membership_zk_config_with_params(ZK_LOG_BLOWUP, ZK_NUM_QUERIES, ZK_POW_BITS, 0, 1);
-    verify_unlinkable_membership_zk_with_config(proof, root, ctx, nullifier, config)
+    verify_unlinkable_membership_zk_with_config(proof, root, ctx, nullifier, signal, config)
 }
 
 /// Verify a hiding membership proof with an explicit ZK config (FRI params must match the
@@ -494,6 +437,7 @@ pub fn verify_unlinkable_membership_zk_with_config(
     root: &WideDigest,
     ctx: &[PoseidonField; CTX_ELEMS],
     nullifier: &WideDigest,
+    signal: &WideDigest,
     config: MembershipZkConfig,
 ) -> Result<bool> {
     if proof.proof_type != ProofType::Stark || proof.data.is_empty() {
@@ -519,7 +463,7 @@ pub fn verify_unlinkable_membership_zk_with_config(
     // Re-derive the padded root (same padding the ZK prover used: power-of-two AND >= MIN_ZK_DEPTH).
     let padded = core::cmp::max(next_power_of_two(depth), MIN_ZK_DEPTH);
     let padded_root = pad_root(root, padded - depth);
-    let public_values = membership_public_values(&padded_root, ctx, nullifier);
+    let public_values = membership_public_values(&padded_root, ctx, nullifier, signal);
 
     let stark_proof = proof.to_stark_proof::<MembershipZkConfig>()?;
 
@@ -540,221 +484,37 @@ pub fn verify_unlinkable_membership_zk_with_config(
     }
 }
 
-/// Verify from a byte-encoded public statement `root ‖ ctx ‖ N` (used by the generic
-/// [`crate::ZkpVerifier`] dispatch). Routes to the transparent or hiding verifier by the proof's
-/// `zk` metadata flag. Uses the production config.
-pub fn verify_unlinkable_membership_bytes(
-    proof: &ZkpProof,
-    public_statement: &[u8],
-) -> Result<bool> {
-    if public_statement.len() < PUBLIC_STATEMENT_BYTES {
-        return Ok(false);
-    }
-    let root = wide_digest_from_bytes(&public_statement[..WIDE_DIGEST_BYTES])?;
-    let ctx = ctx_from_bytes(&public_statement[WIDE_DIGEST_BYTES..WIDE_DIGEST_BYTES + CTX_BYTES])?;
-    let nullifier = wide_digest_from_bytes(&public_statement[WIDE_DIGEST_BYTES + CTX_BYTES..])?;
-
-    let is_zk = matches!(
-        &proof.metadata,
-        ProofMetadata::UnlinkableMembership { zk: true, .. }
-    );
-    if is_zk {
-        verify_unlinkable_membership_zk(proof, &root, &ctx, &nullifier)
-    } else {
-        verify_unlinkable_membership(proof, &root, &ctx, &nullifier)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Frozen wire envelope (`libq.zkfri.membership.v0`) — byte-oriented FFI verify
-// ---------------------------------------------------------------------------
-//
-// FROZEN as of wire v0 (see `docs/membership-wire-v0-FROZEN.md`). The *public statement*
-// (`PUBLIC_STATEMENT_BYTES` = 96) and the *envelope header* (8 bytes below) are frozen; the
-// opaque FRI proof body is NOT frozen (its math/length is a parameter of the proof system,
-// per unlinkable-membership-v0 §7). The envelope exists because the raw
-// `postcard(StarkProof)` bytes carry neither the public statement nor the
-// `ProofMetadata{tree_depth, digest_width, zk}` the verifier needs to reconstruct the AIR —
-// so a byte-only (FFI) consumer would otherwise be unable to verify.
-
-/// Version byte of the frozen membership proof envelope (`ZkMembershipV0`). `0x00` is reserved.
-pub const MEMBERSHIP_ENVELOPE_VERSION: u8 = 0x01;
-/// Fixed envelope header size: `version(1) ‖ tree_depth(1) ‖ digest_width(1) ‖ flags(1) ‖ proof_len(u32 LE)`.
-pub const MEMBERSHIP_ENVELOPE_HEADER_BYTES: usize = 8;
-/// `flags` bit 0: set iff the proof was produced with the hiding (zero-knowledge) PCS.
-pub const MEMBERSHIP_ENVELOPE_FLAG_ZK: u8 = 0x01;
-
-/// Encode a membership [`ZkpProof`] into the frozen wire envelope so a byte-only consumer (an
-/// FFI caller) can carry the metadata the verifier needs alongside the opaque FRI proof bytes.
-///
-/// Layout (little-endian; see `docs/membership-wire-v0-FROZEN.md`):
-///
-/// ```text
-/// off 0: u8   envelope_version   (= MEMBERSHIP_ENVELOPE_VERSION = 0x01)
-/// off 1: u8   tree_depth         (real Merkle depth, 1..=MAX_DEPTH)
-/// off 2: u8   digest_width       (= WIDE_DIGEST_ELEMS = 5)
-/// off 3: u8   flags              (bit0 = zk/hiding; bits 1..7 reserved = 0)
-/// off 4: u32  proof_len          (= proof_bytes.len(), little-endian)
-/// off 8: [u8; proof_len]         postcard(StarkProof) — opaque, length NOT frozen
-/// ```
-pub fn encode_membership_envelope(proof: &ZkpProof) -> Result<Vec<u8>> {
-    let (tree_depth, digest_width, zk) = match &proof.metadata {
-        ProofMetadata::UnlinkableMembership {
-            tree_depth,
-            digest_width,
-            zk,
-        } => (*tree_depth, *digest_width, *zk),
-        _ => {
-            return Err(Error::InvalidState {
-                operation: "encode_membership_envelope".into(),
-                reason: "proof metadata is not UnlinkableMembership".into(),
-            });
-        }
-    };
-    if proof.proof_type != ProofType::Stark {
-        return Err(Error::InvalidState {
-            operation: "encode_membership_envelope".into(),
-            reason: "proof_type is not Stark".into(),
-        });
-    }
-    let proof_len: u32 = proof
-        .data
-        .len()
-        .try_into()
-        .map_err(|_| Error::InvalidState {
-            operation: "encode_membership_envelope".into(),
-            reason: "proof body exceeds u32::MAX bytes".into(),
-        })?;
-    let mut out = Vec::with_capacity(MEMBERSHIP_ENVELOPE_HEADER_BYTES + proof.data.len());
-    out.push(MEMBERSHIP_ENVELOPE_VERSION);
-    out.push(tree_depth);
-    out.push(digest_width);
-    out.push(if zk { MEMBERSHIP_ENVELOPE_FLAG_ZK } else { 0 });
-    out.extend_from_slice(&proof_len.to_le_bytes());
-    out.extend_from_slice(&proof.data);
-    Ok(out)
-}
-
-/// Decode a frozen membership envelope back into a [`ZkpProof`]. Rejects an unknown version, a
-/// reserved flag bit, a zero / over-`MAX_DEPTH` depth, a wrong `digest_width`, or a body whose
-/// length does not match the declared `proof_len` (no trailing slack, no truncation).
-pub fn decode_membership_envelope(envelope: &[u8]) -> Result<ZkpProof> {
-    if envelope.len() < MEMBERSHIP_ENVELOPE_HEADER_BYTES {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: alloc::format!(
-                "envelope shorter than {MEMBERSHIP_ENVELOPE_HEADER_BYTES}-byte header"
-            ),
-        });
-    }
-    if envelope[0] != MEMBERSHIP_ENVELOPE_VERSION {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: alloc::format!("unknown envelope version {:#x}", envelope[0]),
-        });
-    }
-    let tree_depth = envelope[1];
-    let digest_width = envelope[2];
-    let flags = envelope[3];
-    if flags & !MEMBERSHIP_ENVELOPE_FLAG_ZK != 0 {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: "reserved envelope flag bit set".into(),
-        });
-    }
-    let zk = flags & MEMBERSHIP_ENVELOPE_FLAG_ZK != 0;
-    if tree_depth == 0 || tree_depth as usize > MAX_DEPTH {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: alloc::format!("tree_depth {tree_depth} out of 1..={MAX_DEPTH}"),
-        });
-    }
-    if digest_width as usize != WIDE_DIGEST_ELEMS {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: alloc::format!("digest_width {digest_width} != {WIDE_DIGEST_ELEMS}"),
-        });
-    }
-    let mut len_b = [0u8; 4];
-    len_b.copy_from_slice(&envelope[4..8]);
-    let proof_len = u32::from_le_bytes(len_b) as usize;
-    let expected = MEMBERSHIP_ENVELOPE_HEADER_BYTES
-        .checked_add(proof_len)
-        .ok_or_else(|| Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: "proof_len overflow".into(),
-        })?;
-    if envelope.len() != expected {
-        return Err(Error::InvalidState {
-            operation: "decode_membership_envelope".into(),
-            reason: alloc::format!(
-                "envelope length {} != header + proof_len ({expected})",
-                envelope.len()
-            ),
-        });
-    }
-    Ok(ZkpProof {
-        data: envelope[MEMBERSHIP_ENVELOPE_HEADER_BYTES..].to_vec(),
-        proof_type: ProofType::Stark,
-        security_level: 1,
-        metadata: ProofMetadata::UnlinkableMembership {
-            tree_depth,
-            digest_width,
-            zk,
-        },
-    })
-}
-
-/// **Byte-oriented FFI verify.** Verifies a membership proof from frozen wire bytes alone — a
-/// 96-byte public statement (`root(40) ‖ ctx(16) ‖ N(40)`, see [`PUBLIC_STATEMENT_BYTES`]) and a
-/// proof envelope ([`encode_membership_envelope`]). Returns `true` iff the proof verifies against
-/// the canonical root encoded in the statement. **Never panics**; any malformed input → `false`.
-///
-/// This is the single entry point a consumer's `Verify(root, ctx, nullifier, proof)` FFI seam needs: it
-/// takes only `&[u8]` and the envelope carries the `ProofMetadata{tree_depth, digest_width, zk}`
-/// (the raw `postcard(StarkProof)` body does not). Uses the production STARK config; a proof must
-/// have been produced with the production prover (`prove_unlinkable_membership[_zk_auto]`).
-///
-/// RED / freeze-gate: the underlying soundness/ZK claims are PENDING HUMAN SIGN-OFF (O1–O4).
-pub fn verify_membership_envelope(
-    public_statement_bytes: &[u8],
-    proof_envelope_bytes: &[u8],
-) -> bool {
-    let proof = match decode_membership_envelope(proof_envelope_bytes) {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
-    verify_unlinkable_membership_bytes(&proof, public_statement_bytes).unwrap_or(false)
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod test_support {
     use lib_q_stark_field::extension::Complex;
     use lib_q_stark_mersenne31::Mersenne31;
 
     use super::*;
     use crate::merkle::WidePoseidonMerkleTree;
-    use crate::stark::membership_fast_config;
 
-    fn fe(x: u32) -> PoseidonField {
+    pub(crate) fn fe(x: u32) -> PoseidonField {
         Complex::<Mersenne31>::from(Mersenne31::new(x))
     }
-    fn secret(seed: u32) -> [PoseidonField; SECRET_T_ELEMS] {
+    pub(crate) fn secret(seed: u32) -> [PoseidonField; SECRET_T_ELEMS] {
         core::array::from_fn(|i| fe(seed * 7 + i as u32 + 1))
     }
-    fn ctx_of(seed: u32) -> [PoseidonField; CTX_ELEMS] {
+    pub(crate) fn ctx_of(seed: u32) -> [PoseidonField; CTX_ELEMS] {
         core::array::from_fn(|i| fe(seed * 13 + i as u32 + 100))
+    }
+    /// The signal of a stand-in ballot ciphertext numbered `seed`.
+    pub(crate) fn ballot_signal(seed: u32) -> WideDigest {
+        membership_signal(alloc::format!("ballot ciphertext #{seed}").as_bytes())
     }
 
     /// Build a tree with `n` members (non-pow2 depth on purpose) and return it + secrets.
-    fn build(n: u32) -> (WidePoseidonMerkleTree, Vec<[PoseidonField; SECRET_T_ELEMS]>) {
+    pub(crate) fn build(n: u32) -> (WidePoseidonMerkleTree, Vec<[PoseidonField; SECRET_T_ELEMS]>) {
         let secrets: Vec<_> = (0..n).map(secret).collect();
         let leaves: Vec<WideDigest> = secrets.iter().map(membership_leaf).collect();
         let tree = WidePoseidonMerkleTree::from_leaf_digests(&leaves).expect("tree");
         (tree, secrets)
     }
 
-    fn witness_for(
+    pub(crate) fn witness_for(
         tree: &WidePoseidonMerkleTree,
         secrets: &[[PoseidonField; SECRET_T_ELEMS]],
         index: usize,
@@ -764,31 +524,18 @@ mod tests {
         MembershipWitness {
             t: secrets[index],
             ctx: ctx_of(ctx_seed),
+            signal: ballot_signal(1),
             path_bits,
             siblings,
         }
     }
+}
 
-    #[test]
-    fn wide_digest_byte_round_trip() {
-        let d = membership_leaf(&secret(5));
-        let bytes = wide_digest_to_bytes(&d);
-        assert_eq!(bytes.len(), WIDE_DIGEST_BYTES);
-        assert_eq!(wide_digest_from_bytes(&bytes).unwrap(), d);
-    }
-
-    #[test]
-    fn rejects_non_canonical_digest_bytes() {
-        // Freeze-gate O6: a limb >= 2^31-1 must be REJECTED, not silently reduced.
-        let d = membership_leaf(&secret(2));
-        let mut bytes = wide_digest_to_bytes(&d).to_vec();
-        // p == 2^31-1 (non-canonical: would reduce to 0).
-        bytes[0..4].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
-        assert!(wide_digest_from_bytes(&bytes).is_err());
-        // Clearly out-of-range word.
-        bytes[0..4].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-        assert!(wide_digest_from_bytes(&bytes).is_err());
-    }
+#[cfg(test)]
+mod tests {
+    use super::test_support::*;
+    use super::*;
+    use crate::stark::membership_fast_config;
 
     #[test]
     fn prove_verify_round_trip_nonpow2_depth() {
@@ -802,8 +549,15 @@ mod tests {
 
         assert_eq!(proof.merkle_tree_depth(), Some(3));
         assert!(
-            verify_unlinkable_membership_with_config(&proof, &tree.root(), &w.ctx, &nullifier, cfg)
-                .expect("verify"),
+            verify_unlinkable_membership_with_config(
+                &proof,
+                &tree.root(),
+                &w.ctx,
+                &nullifier,
+                &w.signal,
+                cfg
+            )
+            .expect("verify"),
             "valid proof must verify against the canonical root"
         );
     }
@@ -824,6 +578,7 @@ mod tests {
                 &wrong_root,
                 &w.ctx,
                 &nullifier,
+                &w.signal,
                 cfg.clone()
             )
             .unwrap()
@@ -835,6 +590,7 @@ mod tests {
                 &tree.root(),
                 &ctx_of(8),
                 &nullifier,
+                &w.signal,
                 cfg.clone()
             )
             .unwrap()
@@ -843,27 +599,16 @@ mod tests {
         let mut bad_n = nullifier;
         bad_n[0] += fe(1);
         assert!(
-            !verify_unlinkable_membership_with_config(&proof, &tree.root(), &w.ctx, &bad_n, cfg)
-                .unwrap()
+            !verify_unlinkable_membership_with_config(
+                &proof,
+                &tree.root(),
+                &w.ctx,
+                &bad_n,
+                &w.signal,
+                cfg
+            )
+            .unwrap()
         );
-    }
-
-    #[test]
-    fn generic_bytes_dispatch_round_trip() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 5, 3);
-        let cfg = membership_fast_config();
-        let (nullifier, proof) = prove_unlinkable_membership_with_config(&w, cfg).expect("prove");
-
-        // NOTE: the byte dispatch path uses the production config, so it can only be exercised
-        // for consistency of the statement encoding here (encode → decode).
-        let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier);
-        assert_eq!(stmt.len(), PUBLIC_STATEMENT_BYTES);
-        let root = wide_digest_from_bytes(&stmt[..WIDE_DIGEST_BYTES]).unwrap();
-        let n = wide_digest_from_bytes(&stmt[WIDE_DIGEST_BYTES + CTX_BYTES..]).unwrap();
-        assert_eq!(root, tree.root());
-        assert_eq!(n, nullifier);
-        let _ = proof;
     }
 
     #[test]
@@ -915,11 +660,24 @@ mod tests {
                     &tree.root(),
                     &w.ctx,
                     &n1,
+                    &w.signal,
                     membership_zk_config_with_seed_bytes(3, 2, 1, [0u8; 32], [1u8; 32])
                 )
                 .expect("zk verify")
             );
         }
+        // A different payload's signal is rejected under the hiding verifier.
+        assert!(
+            !verify_unlinkable_membership_zk_with_config(
+                &p1,
+                &tree.root(),
+                &w.ctx,
+                &n1,
+                &ballot_signal(2),
+                membership_zk_config_with_seed_bytes(3, 2, 1, [0u8; 32], [1u8; 32])
+            )
+            .unwrap()
+        );
         // Wrong root rejected.
         assert!(
             !verify_unlinkable_membership_zk_with_config(
@@ -927,6 +685,7 @@ mod tests {
                 &membership_leaf(&secret(999)),
                 &w.ctx,
                 &n1,
+                &w.signal,
                 membership_zk_config_with_seed_bytes(3, 2, 1, [0u8; 32], [1u8; 32])
             )
             .unwrap()
@@ -938,6 +697,7 @@ mod tests {
                 &tree.root(),
                 &w.ctx,
                 &n1,
+                &w.signal,
                 membership_fast_config()
             )
             .unwrap()
@@ -958,114 +718,6 @@ mod tests {
             assert_ne!(a, [0u8; 32], "entropy must not be all-zero");
         }
         // If getrandom is unavailable, the auto prover returns an error rather than weak seeds.
-    }
-
-    #[test]
-    fn envelope_round_trips_metadata_and_body() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 4, 2);
-        let (_n, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_fast_config()).expect("prove");
-        let env = encode_membership_envelope(&proof).expect("encode");
-        assert_eq!(
-            env.len(),
-            MEMBERSHIP_ENVELOPE_HEADER_BYTES + proof.data.len()
-        );
-        assert_eq!(env[0], MEMBERSHIP_ENVELOPE_VERSION);
-        assert_eq!(env[1], 3, "tree_depth");
-        assert_eq!(env[2], WIDE_DIGEST_ELEMS as u8, "digest_width");
-        assert_eq!(env[3], 0, "transparent ⇒ zk flag clear");
-        let decoded = decode_membership_envelope(&env).expect("decode");
-        assert_eq!(decoded.data, proof.data);
-        assert_eq!(decoded.metadata, proof.metadata);
-        assert_eq!(decoded.proof_type, ProofType::Stark);
-    }
-
-    #[test]
-    fn envelope_zk_flag_set_for_hiding_proof() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 1, 5);
-        let (_n, proof) = prove_unlinkable_membership_zk_with_config(
-            &w,
-            membership_zk_config_with_seed_bytes(3, 2, 1, [7u8; 32], [9u8; 32]),
-        )
-        .expect("zk prove");
-        let env = encode_membership_envelope(&proof).expect("encode");
-        assert_eq!(
-            env[3] & MEMBERSHIP_ENVELOPE_FLAG_ZK,
-            MEMBERSHIP_ENVELOPE_FLAG_ZK
-        );
-        let decoded = decode_membership_envelope(&env).expect("decode");
-        assert!(matches!(
-            decoded.metadata,
-            ProofMetadata::UnlinkableMembership { zk: true, .. }
-        ));
-    }
-
-    #[test]
-    fn envelope_rejects_malformed() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 2, 3);
-        let (nullifier, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_fast_config()).expect("prove");
-        let good = encode_membership_envelope(&proof).expect("encode");
-        let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier);
-
-        // Truncated header.
-        assert!(decode_membership_envelope(&good[..4]).is_err());
-        assert!(!verify_membership_envelope(&stmt, &good[..4]));
-        // Unknown version.
-        let mut bad = good.clone();
-        bad[0] = 0xFF;
-        assert!(decode_membership_envelope(&bad).is_err());
-        assert!(!verify_membership_envelope(&stmt, &bad));
-        // Reserved flag bit set.
-        let mut bad = good.clone();
-        bad[3] |= 0x02;
-        assert!(decode_membership_envelope(&bad).is_err());
-        // Wrong digest_width.
-        let mut bad = good.clone();
-        bad[2] = WIDE_DIGEST_ELEMS as u8 + 1;
-        assert!(decode_membership_envelope(&bad).is_err());
-        // Zero depth.
-        let mut bad = good.clone();
-        bad[1] = 0;
-        assert!(decode_membership_envelope(&bad).is_err());
-        // Trailing slack (length mismatch).
-        let mut bad = good.clone();
-        bad.push(0u8);
-        assert!(decode_membership_envelope(&bad).is_err());
-        // Short public statement.
-        assert!(!verify_membership_envelope(
-            &stmt[..PUBLIC_STATEMENT_BYTES - 1],
-            &good
-        ));
-    }
-
-    /// Full byte-only FFI path on the **production** config (the config
-    /// [`verify_membership_envelope`] uses internally): prove → encode envelope →
-    /// verify from `&[u8]` alone. A tampered public statement must fail.
-    #[test]
-    fn ffi_verify_membership_envelope_end_to_end() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 4, 2);
-        let (nullifier, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_config()).expect("prove");
-        let env = encode_membership_envelope(&proof).expect("encode");
-        let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier);
-        assert_eq!(stmt.len(), PUBLIC_STATEMENT_BYTES);
-        assert!(
-            verify_membership_envelope(&stmt, &env),
-            "valid envelope must verify from bytes alone"
-        );
-
-        // Tampered statement (flip a low bit of root) must fail.
-        let mut bad_stmt = stmt.clone();
-        bad_stmt[0] ^= 0x01;
-        assert!(
-            !verify_membership_envelope(&bad_stmt, &env),
-            "wrong root must not verify"
-        );
     }
 
     /// F1 regression: `degree_bits` is attacker-controlled (it is just a postcard field) and the
@@ -1097,6 +749,7 @@ mod tests {
                 &tree.root(),
                 &w.ctx,
                 &nullifier,
+                &w.signal,
                 cfg
             )
             .expect("verify must return, not panic"),
@@ -1128,6 +781,7 @@ mod tests {
                 &tree.root(),
                 &w.ctx,
                 &nullifier,
+                &w.signal,
                 membership_zk_config_with_seed_bytes(3, 2, 1, [0u8; 32], [1u8; 32])
             )
             .expect("verify must return, not panic"),

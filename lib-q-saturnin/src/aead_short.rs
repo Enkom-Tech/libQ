@@ -56,7 +56,8 @@
 //! and provides no defence. Second, **adding a redundancy or detection countermeasure would supply
 //! the oracle rather than remove it**; that is the class SIFA is defined to defeat. Obligation
 //! **F-2** in [`crate::commit`] is precisely the question of which countermeasure class is right,
-//! and it is open.
+//! and it is open. A proposed answer, not signed, is in `docs/HARDWARE.md` §8.6.1; it changes
+//! nothing in this module, which implements no fault countermeasure.
 //!
 //! Scope, caveats — including that the paper models Saturnin with half its S-box layers — and the
 //! companion attack on the block cipher: `SECURITY.md`, *Fault injection*.

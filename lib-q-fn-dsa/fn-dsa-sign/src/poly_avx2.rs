@@ -388,7 +388,24 @@ pub(crate) unsafe fn poly_LDL_fft(logn: u32, g00: &[Flr], g01: &mut [Flr], g11: 
                 let g01_re = _mm256_loadu_pd(g01p.wrapping_add(i << 2));
                 let g01_im = _mm256_loadu_pd(g01p.wrapping_add((i << 2) + hn));
                 let g11_re = _mm256_loadu_pd(g11p.wrapping_add(i << 2));
+                // div_emu: the reciprocal of the secret g00 lanes must not use the
+                // hardware divider; compute each lane with Flr's (emulated)
+                // set_div and load the four results. Same correctly-rounded
+                // quotient, so outputs are unchanged.
+                #[cfg(not(feature = "div_emu"))]
                 let inv_g00_re = _mm256_div_pd(one, g00_re);
+                #[cfg(feature = "div_emu")]
+                let inv_g00_re = {
+                    let _ = (one, g00_re);
+                    let b = i << 2;
+                    let inv = [
+                        Flr::ONE / g00[b],
+                        Flr::ONE / g00[b + 1],
+                        Flr::ONE / g00[b + 2],
+                        Flr::ONE / g00[b + 3],
+                    ];
+                    _mm256_loadu_pd(transmute::<*const Flr, *const f64>(inv.as_ptr()))
+                };
                 let mu_re = _mm256_mul_pd(g01_re, inv_g00_re);
                 let mu_im = _mm256_mul_pd(g01_im, inv_g00_re);
                 let zo_re =

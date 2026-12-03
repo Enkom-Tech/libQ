@@ -771,7 +771,11 @@ nothing.
 - **F-2 — which countermeasure class is right, given SIFA?** The ineffectiveness oracle is the
   mode's own reject verdict, so detection-or-redundancy *supplies* the oracle rather than removing
   it. No published Saturnin countermeasure exists to copy. Must be settled before any
-  fault-resistance number enters a hardware budget.
+  fault-resistance number enters a hardware budget. **Proposed 2026-12-01, awaiting signature:**
+  masking built from Toffoli gates with an output redundancy check (Daemen et al., TCHES 2020(3)
+  508–543), argued for one fault per execution only — `lib-q-saturnin/docs/HARDWARE.md` §8.6.1,
+  with a cost basis and an exhaustive single-fault check of the masked S-box
+  (`lib-q-saturnin/docs/sifa_toffoli_check.py`). Still open until a cryptographer signs it.
 - **RK-2 — is the R = 10 related-key position acceptable?** The 10-super-round related-key results
   land exactly on the depth `SaturninAead`, `SaturninShortAead`, the stream cipher and
   `SaturninBlockCipher` run, so the depth margin there is **zero**, where this register and every
@@ -807,6 +811,14 @@ and `lib-q-hpke` have.
   library's stated threat model?** Both attacks require physical fault-injection access that
   `docs/security.md`'s adversary list does not name. Neither paper proposes a countermeasure to
   implement, so this is recorded as an open question for a human call, not a fix in progress.
+
+Added 2026-12-01: a third paper attacks **deterministic** signing with **one** faulted signature,
+by faulting challenge sampling (Shin, Jeon, Bae, Park, Kim, ePrint 2026/1344). It does propose a
+countermeasure, which bears on MLDSA-F-1. In a software model of the fault, this crate released the
+faulted signature, its own `verify` rejected it, and `s1` was recovered from two signatures when the
+signing randomness was constant; with fresh randomness per signature nothing was recovered. No new
+obligation: physical faults stay outside the stated adversary model. Statement and evidence:
+`lib-q-ml-dsa/docs/SECURITY_AUDIT.md` §*Fault Injection*, *Deterministic signing*.
 
 ## What "signed off" requires (all gates)
 
