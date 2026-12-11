@@ -34,6 +34,16 @@ lib-q-cb-kem | aes | JUSTIFIED | NIST SP 800-90A CTR_DRBG (AES-256, no df) for K
 lib-q-hqc    | aes | JUSTIFIED | NIST SP 800-90A AES-256-CTR-DRBG, optional, for KAT reproduction (src/aes_ctr_drbg.rs)
 lib-q-random | aes | JUSTIFIED | optional AES-256-CTR-DRBG used for deterministic KAT seeding (src/entropy.rs)
 
+# --- Byte-exact interoperability with a reference implementation defined over AES --------
+# LaZer (lazer-crypto/lazer, commit 10eafeca) expands its public parameters with
+# AES-256-CTR: config.h sets RNG = RNG_AES256CTR. The BLNS anon_cred matrices AR/AM/ATAU are
+# only LaZer's matrices if they come out of that generator, and the KAT
+# (tests/lazer_anon_cred_pp_kat.rs) compares them against vectors LaZer's own C code printed.
+# Optional: pulled only by the opt-in `lazer-compat` feature, so default builds do not link
+# it. Its one in-tree use expands public parameters from public seeds (src/lazer/anon_cred.rs);
+# the module documents itself as an expander for interoperability, not a DRBG.
+lib-q-lattice-zkp | aes | JUSTIFIED | optional (lazer-compat); LaZer RNG_AES256CTR public-parameter expansion, KAT-equal to LaZer (src/lazer/rng.rs)
+
 # --- Test-only: comparing against upstream / reference vectors ---------------------------
 # dev-dependencies do not ship to users.
 lib-q-slh-dsa            | aes  | JUSTIFIED | dev-only; KAT harness DRBG

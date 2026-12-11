@@ -70,6 +70,12 @@ id = "lib-q-ml-kem"
 package = "lib-q-ml-kem"
 
 [[shard]]
+id = "lib-q-hpke"
+package = "lib-q-hpke"
+features = "std"
+bench = "performance_security"
+
+[[shard]]
 id = "lib-q-cb-kem"
 package = "lib-q-cb-kem"
 

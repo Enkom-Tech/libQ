@@ -110,7 +110,7 @@ runs:
       run: |
         echo "Running security audit..."
         cd ${{ inputs.working-directory }}
-        cargo install cargo-audit --locked
+        cargo install cargo-audit --locked --version 0.23.0
         cargo audit --deny warnings
         echo "Security audit completed successfully"
     
@@ -168,9 +168,13 @@ runs:
             if [[ "$pkg" == "lib-q-core" ]]; then
               rm -rf target/dev-no-std
               cargo build -p lib-q-core --profile dev-no-std --no-default-features --features "no_std,getrandom"
-            elif [[ "$pkg" == "lib-q-ml-kem" || "$pkg" == "lib-q-kem" ]]; then
-              # cdylib crate-type requires std on native targets (allocator + panic handler + unwind)
-              cargo build -p "$pkg" --no-default-features --features "std"
+            elif [[ "$pkg" == "lib-q-ml-kem" ]]; then
+              # Plain rlib (the wasm-pack cdylib lives in lib-q-ml-kem-wasm): builds no_std as is.
+              cargo build -p lib-q-ml-kem --no-default-features
+            elif [[ "$pkg" == "lib-q-kem" ]]; then
+              # lib-q-core is still a cdylib, which requires std on native targets
+              # (allocator + panic handler + unwind)
+              cargo build -p lib-q-kem --no-default-features --features "std"
             else
               # OBSERVED 2026-08-03: unreachable. The `grep -E` above admits exactly the 3 names
               # `lib-q-core|lib-q-kem|lib-q-ml-kem` (confirmed against a real `cargo metadata`

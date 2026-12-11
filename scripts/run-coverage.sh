@@ -79,13 +79,26 @@ fi
 
 mkdir -p "$OUTPUT_DIR"
 
+# tarpaulin's per-binary test timeout (seconds). 180 is right for almost every crate. lib-q-zkp is
+# the exception: its 445-test lib binary runs in ~32 s uninstrumented but ~867 s under LLVM
+# instrumentation (2 vCPU, tarpaulin 0.37.6, toolchain 1.99.1: 441 passed, 88.12% measured), so
+# 180 s killed it with "Timed out waiting for test response" and exit 1, before any percentage
+# existed. 1800 s is ~2x the measurement. This is a time budget, not a coverage change: the floor
+# is untouched and every test still runs. TARPAULIN_TIMEOUT overrides it.
+if [[ -z "${TARPAULIN_TIMEOUT:-}" ]]; then
+  case "$CRATE" in
+    lib-q-zkp) TARPAULIN_TIMEOUT=1800 ;;
+    *) TARPAULIN_TIMEOUT=180 ;;
+  esac
+fi
+
 # Linux default is ptrace; it can spuriously fail after successful libtest runs
 # (e.g. AVX2-heavy crates). LLVM instrumentation matches macOS/Windows and is
 # recommended in tarpaulin TROUBLESHOOTING.md for Linux CI.
 if [[ "$TOOLCHAIN" == "stable" ]]; then
-  CMD="cargo tarpaulin --engine llvm --timeout 180"
+  CMD="cargo tarpaulin --engine llvm --timeout ${TARPAULIN_TIMEOUT}"
 else
-  CMD="cargo +$TOOLCHAIN tarpaulin --engine llvm --timeout 180"
+  CMD="cargo +$TOOLCHAIN tarpaulin --engine llvm --timeout ${TARPAULIN_TIMEOUT}"
 fi
 
 if [[ -n "$CRATE" ]]; then
@@ -312,11 +325,14 @@ if [[ "$CRATE" == "lib-q-kem" ]]; then
 fi
 
 echo "Running: $CMD"
-eval "$CMD"
-RESULT=$?
+# `set -e` is on, so a bare `eval "$CMD"; RESULT=$?` aborts the script on failure before RESULT is
+# read and the message below never prints (the CI log then shows only "exit code 1" with no crate
+# named). Capture the status in an `||` list so the diagnostic is reachable.
+RESULT=0
+eval "$CMD" || RESULT=$?
 
 if [[ "${RESULT}" -ne 0 ]]; then
-  echo -e "\e[31m❌ cargo tarpaulin exited with status ${RESULT}\e[0m"
+  echo -e "\e[31m❌ COVERAGE FAILURE crate=${CRATE:-<workspace>} stage=tarpaulin exit=${RESULT} floor=${LINE_THRESHOLD}% toolchain=${TOOLCHAIN} (tarpaulin itself failed: build, test, or profraw parse error; see the log above)\e[0m"
   exit "${RESULT}"
 fi
 
@@ -351,6 +367,7 @@ if COVERAGE="$(bash "${SCRIPT_DIR}/extract-coverage-percent.sh" "$OUTPUT_DIR")";
     echo "COVERAGE_PERCENT=${COVERAGE}" >>"${GITHUB_ENV}"
   fi
   if awk -v c="${COVERAGE}" -v t="${LINE_THRESHOLD}" 'BEGIN { exit !(c < t) }'; then
+    echo -e "\e[31m❌ COVERAGE FAILURE crate=${CRATE:-<workspace>} stage=threshold measured=${COVERAGE}% floor=${LINE_THRESHOLD}% toolchain=${TOOLCHAIN}\e[0m"
     echo -e "\e[31m❌ Coverage is ${COVERAGE}%, which is below the ${LINE_THRESHOLD}% threshold.\e[0m"
     exit 1
   else
@@ -358,6 +375,7 @@ if COVERAGE="$(bash "${SCRIPT_DIR}/extract-coverage-percent.sh" "$OUTPUT_DIR")";
   fi
   exit 0
 else
+  echo -e "\e[31m❌ COVERAGE FAILURE crate=${CRATE:-<workspace>} stage=extract floor=${LINE_THRESHOLD}% toolchain=${TOOLCHAIN} (no percentage in ${OUTPUT_DIR})\e[0m"
   echo -e "\e[31m❌ Could not determine coverage percentage.\e[0m"
   echo "Expected ${OUTPUT_DIR}/cobertura.xml and/or HTML report. Directory contents:"
   ls -la "$OUTPUT_DIR" 2>/dev/null || true

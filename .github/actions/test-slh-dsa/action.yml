@@ -66,7 +66,7 @@ runs:
       run: |
         echo "Running security audit for SLH-DSA..."
         if ! command -v cargo-audit >/dev/null 2>&1; then
-          cargo install cargo-audit --locked
+          cargo install cargo-audit --locked --version 0.23.0
         fi
         cargo audit --deny warnings
         echo "Security audit completed successfully"

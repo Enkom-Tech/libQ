@@ -17,13 +17,23 @@ This packet covers the soundness of the in-circuit (AIR/STARK) proof of the unli
 ∃ (secret t, path):
     MerkleVerify(root, L = H(t), path) = true
   ∧ N = H(domain ‖ t ‖ ctx)
-reveal only (root, ctx, N);  L and t stay private.
+  ∧ signal bound as a public input (payload digest, not a nullifier input)
+reveal only (root, ctx, N, signal);  L and t stay private.
 ```
+
+> **Statement change after this audit (pre-launch, in place).** The audit below (2026-06-22)
+> covered the 12-element statement `[root ‖ ctx ‖ N]`. That statement did not bind the payload a
+> proof accompanies: in the e-voting design (GIP `sdk/adr/234`, §3), combined with "highest leaf
+> index per nullifier wins", anyone could re-post a captured `(N, proof)` next to a different
+> `kem_ciphertext` and overwrite that voter's ballot without knowing `t`. The statement now also
+> reveals a 5-element `signal` (§3a, obligation O8). The change is NOT covered by the automated
+> audit's "0 surviving findings" and needs its own human sign-off.
 
 - `H` = truncated-output Poseidon-256 wide sponge (state width 7, rate 2, capacity 5; digest = first 5 state cells) over `Complex<Mersenne31>` = GF(p²), p = 2³¹−1.
 - `domain` is a **baked circuit constant** (`membership_domain()` from `MEMBERSHIP_DOMAIN_STR = "libq.zkfri.membership.v0"`), not a witness or public input.
-- Public values = `[ root(5) ‖ ctx(2) ‖ N(5) ]` (12 elements). `L` and `t` stay private.
-- Trace = one row per Merkle level; row 0 additionally carries the leaf and nullifier sponge blocks.
+- Public values = `[ root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5) ]` (17 elements). `L` and `t` stay private.
+- Trace = one row per Merkle level; row 0 additionally carries the leaf and nullifier sponge
+  blocks; every row carries the 5 `signal` columns (row width 17157).
 
 **Files audited:**
 - `lib-q-zkp/src/air/unlinkable_membership.rs` — the membership AIR, trace gen, nullifier.
@@ -69,6 +79,43 @@ Two **non-blocking** defects were confirmed and are carried as sign-off obligati
 
 ---
 
+## 3a. Payload binding (`signal`) — added after the audit
+
+**Why.** `N = H(domain ‖ t ‖ ctx)` is deliberately independent of the payload, so a member's
+re-submissions under one `ctx` collide on `N`. Folding the ballot hash into `ctx` would break that.
+The payload is therefore bound by a separate public input, `signal` — Semaphore's
+`signalHash` / `externalNullifier` split.
+
+**What the circuit enforces.** `signal_col[i] == public_signal[i]` for `i < 5` on **every** row
+(ungated, degree 1, so max constraint degree stays 5 and no row leaves the columns free).
+`signal` is not hashed in-circuit: prover and verifier each compute
+`signal = membership_signal(payload)` (cSHAKE256, customization
+`"libq.zkfri.membership.v0.signal"`, rejection-sampled to canonical limbs) outside the proof, and
+the verifier uses the digest of the payload it actually received.
+
+**Why a proof cannot be moved to another payload.** Like `root`, `ctx` and `N`, `signal` is in the
+public-value vector the prover and verifier absorb into the Fiat–Shamir challenger
+(`lib-q-stark` `prover.rs` / `verifier.rs`: `observe_slice(public_values)`, after the trace
+commitment and before `alpha`, `zeta` and every FRI challenge). Changing `signal` changes every
+challenge, so the proof's committed openings no longer satisfy the quotient identity at the new
+`zeta`. Producing a proof for a new `signal` requires running the prover again, which requires
+the witness `t`. The column binding makes the AIR statement mention `signal` explicitly (every
+public value is referenced by a constraint), the analogue of Semaphore's `signalHash²` constraint.
+It adds nothing to non-malleability by itself; that comes from the transcript (O8).
+
+**Tests.** AIR: `rejects_wrong_public_signal`, `rejects_tampered_signal_cell_on_padding_row`,
+`same_member_two_signals_share_nullifier_and_both_satisfy`, real-prover and hiding-PCS signal
+negatives; fuzz: `ballot_substitution_trips_a_constraint` (all 5 slots plus a whole-digest swap);
+API: `substituted_ballot_is_rejected`, `statement_without_ballot_digest_is_a_typed_error`,
+`wrong_election_is_rejected`, `revote_nullifier_collides_and_each_ballot_binds`,
+`kat_proof_with_bound_ballot_digest`.
+
+**Soundness-parameter effect.** Width +5 columns ⇒ batched openings `34316 → 34326`
+(zk `34431 → 34441`); the BCGM batching term moves by `log₂(34326/34316) ≈ 0.0004` bits, and the
+`tools/fri_soundness.py` table is unchanged at one decimal (`membership-arm-a-soundness-params.md`).
+
+---
+
 ## 4. Notable Dismissed Concerns (and why they are NOT bugs)
 
 These were raised by the finders, survived to refutation in some cases, and were dismissed after exploit-construction analysis. They are documented so the cryptographer sees the reasoning rather than re-deriving it.
@@ -92,6 +139,16 @@ The automated/structural audit can only show that the *constraints faithfully en
 **O1 — Poseidon-256 round-count / algebraic-degree security over GF(p²). [LOAD-BEARING, BLOCKING FOR GREEN]**
 The in-circuit and value-level Poseidon-256 use **8 full rounds + 60 partial rounds, `x⁵` S-box, state width 7**. These round counts are **NOT independently verified to be secure over the extension field `Complex<Mersenne31>` = GF(p²)**. The repeatedly-cited "~155-bit" figure is a **capacity-based collision target only** — it says nothing about whether 8+60 rounds resist algebraic attacks (Gröbner-basis / interpolation / higher-order differential / partial-round-specific attacks) **over GF(p²)**, where the algebraic structure differs from the base prime field the standard round-count formulas target. **Required:** a full round-count and algebraic-degree security review (including a Gröbner-basis cost estimate) for `x⁵`, width 7, 8+60 rounds over GF(p²), confirming ≥128-bit security or prescribing corrected round counts. **Every source file in scope carries an explicit `RED: Poseidon-256 round counts are NOT verified for GF(p²)` banner — this obligation is the reason the whole tier is gated.**
 
+**O1 status, 2026-12-05: discharged on the evidence (not failed); RED review pending.** The review this item
+requires is [`poseidon256-gfp2-round-count-review.md`](poseidon256-gfp2-round-count-review.md),
+reproducible with `python3 lib-q-zkp/tools/poseidon256_round_review.py`. It covers the Aug–Nov 2026
+Poseidon cryptanalysis. No published attack model costs less than 2^128 field operations on 8+60
+rounds at width 7, and none beats plain search (lowest that applies: 2^171.1, CICO-1 after the
+two-full-round skip). The strictest applicable minimum is R_P = 57 with the designers' margin,
+against 60 deployed. No round-count change is prescribed. This is an automated pass: it is evidence,
+not a sign-off. The obligation stays open, the source banners stay, and the tier stays RED until a
+human cryptographer has reviewed that write-up.
+
 **O2 — Capacity-5 truncated-output collision bound.** Confirm that capacity 5 over ~62-bit GF(p²) elements genuinely delivers ≥128-bit collision resistance **for the truncated 5-element output sponge as used here** (absorb-rate-2, single padding permute, first-5-cell truncation). Validate that output truncation to 5 cells does not degrade the capacity-bounded collision/second-preimage resistance below 128 bits for the Merkle node hash, leaf hash, and nullifier hash.
 
 **O3 — Domain-separation adequacy.** Confirm that the baked 2-element `domain = first 2 cells of H("libq.zkfri.membership.v0")` provides adequate cross-protocol / cross-statement nullifier separation, that the `domain ‖ t ‖ ctx` ordering yields a sound nullifier (no length-extension / absorption-boundary ambiguity given rate 2 and the `10*1` padding), and that there is no collision between the leaf preimage `t` (3 elems) and the nullifier preimage `domain‖t‖ctx` (7 elems) that could let one hash impersonate the other.
@@ -110,6 +167,19 @@ A hiding (zero-knowledge) prover path is wired: `membership::prove_unlinkable_me
 **O6 — Canonical byte decode (hardening, LOW).** *(Addressed in code 2026-06-22 — see below.)* The membership byte decoders (`wide_digest_from_bytes`, `ctx_from_bytes`) now reject non-canonical words (`int >= 2³¹−1`) instead of silently reducing, so the byte encoding of the public statement is injective. **Cryptographer to confirm** the canonical-decode contract is sufficient for any external nullifier/double-spend set keyed on serialized bytes.
 
 **O7 — Confirmed circuit findings.** None. There are no confirmed circuit-soundness findings to re-verify; this item is recorded as empty for completeness.
+
+**O8 — Payload (`signal`) non-malleability. [BLOCKING for any use that relies on payload binding, e.g. e-voting]**
+Confirm that a proof for `(root, ctx, N, signal)` cannot be turned into an accepting proof for
+`(root, ctx, N, signal′)`, `signal′ ≠ signal`, without the witness: i.e. that the Fiat–Shamir
+STARK as instantiated here (`ComplexFieldChallenger<Shake256Challenger32>` transcript; public values observed after
+the trace commitment, before any challenge; transparent and hiding PCS) is simulation-extractable
+— or at least weakly non-malleable — in the statement, including under the hiding PCS whose
+salts the prover chooses. Also confirm (a) the `signal` derivation's domain separation
+(cSHAKE256 customization string distinct from every other libQ cSHAKE use) and its 310-bit
+canonical output (≈155-bit collision resistance, same as the other wide digests, O2), and (b)
+the consumer rule that the verifier recomputes `signal` from the received payload. Engineering
+view: the transcript absorbs `signal` before every challenge and the tests show substitution
+fails; this is the standard strong-Fiat–Shamir argument, NOT a proof.
 
 ---
 
@@ -197,10 +267,31 @@ The off-envelope concern reduces to the constant-genericity code check (performe
 case does not survive — but the residual on *future* cryptanalysis is real and is why human sign-off
 remains required.
 
-**Reviewer action items:** (1) confirm constant genericity argument (nonzero-imag) is the intended
-subfield defense and is acceptable [code confirms it holds today]; (2) confirm the base-field MDS +
-generic-constant composition has no residual invariant subspace; (3) confirm comfort with running
-the permutation state over GF(p²) vs. the more common base-field-state convention.
+**2026-12-05 addendum: review against the Aug–Nov 2026 cryptanalysis.** Full write-up:
+[`poseidon256-gfp2-round-count-review.md`](poseidon256-gfp2-round-count-review.md). In short:
+
+- The cost models of ePrint 2026/1905, 2026/1692, 2026/1579, 2026/1792, 2026/1254, 2025/1920 and
+  the round-number method of 2026/1931 were applied to this instance, after reproducing published
+  tables from 2026/1905, 2026/1692, 2026/1792 and 2026/1931. Lowest cost that applies: 2^171.1
+  (CICO-1), 2^232.6 (CICO-2). The partial-round skips of 2026 need at most three initial full
+  rounds, a cubic S-box, or a matrix chosen after the constants; none holds here.
+- On a 62-bit field CICO-1 and CICO-2 cost 2^62 and 2^124 by plain search, so "≥128 bits" is read
+  as: no algebraic model beats search, and every model exceeds 2^128 with the field size ignored.
+- Minimum R_P: 24 (26 with margin) by the designers' formulas at n = 62, as in the table above; 53
+  (57 with margin) with the field size ignored. Deployed 60. If all 2026 skips applied at once,
+  which no paper claims, the bare degree would be 2^127.7 and R_P = 61 would be needed.
+- The Cauchy matrix fails the sufficient test (its characteristic polynomial factors into degrees
+  2 and 5 over GF(p)) and passes the exact conditions for one S-box per partial round. The matrix
+  and the constants are parameter-free formulas; git history cannot show which was fixed first.
+- No constant lies on any of the four GF(p)-lines that x⁵ maps to themselves, which extends the
+  nonzero-imaginary-part check above.
+
+**Reviewer action items:** (1) accept or reject the reading of "≥128 bits" on a 62-bit field; (2)
+confirm the subspace-trail argument in the write-up, which answers the earlier question whether the
+base-field MDS + generic-constant composition has a residual invariant subspace; (3) decide whether
+the hypothetical all-skips-at-once row matters; (4) confirm comfort with running the permutation
+state over GF(p²) vs. the more common base-field-state convention, given that no attack was run
+over GF(p²).
 
 **PENDING HUMAN SIGN-OFF — tier stays RED.**
 
@@ -344,12 +435,13 @@ confirmation are not self-certifiable.
 
 | Obl. | Question | Engineering finding | Residual for human cryptographer |
 |------|----------|---------------------|----------------------------------|
-| O1 | Round counts secure over GF(p²)? | 8+60 clears published bounds ≈2× (n=62) / 4.3× R_P (n=31); constants confirmed generic (subfield closed); **no fix needed** | Confirm constant-genericity defense + base-field-MDS dependency; comfort with GF(p²)-state; future cryptanalysis |
+| O1 | Round counts secure over GF(p²)? | 8+60 clears every published attack model incl. the Aug–Nov 2026 papers (lowest that applies 2^171.1; none beats search); min R_P 26 with margin (n=62), 57 field-blind, deployed 60; constants generic; matrix fails the irreducibility test, passes the exact trail conditions; **no fix needed** | Review `poseidon256-gfp2-round-count-review.md`: reading of "≥128 bits" on a 62-bit field; subspace-trail argument; hypothetical R_P = 61 row; comfort with GF(p²)-state; future cryptanalysis |
 | O2 | Capacity-5 truncation ≥128-bit? | Capacity 310 b → 155-bit; output 310 b → 155-bit; ≥256-bit digest ✓ | Confirm sponge indifferentiability premise (depends on O1) |
 | O3 | Domain separation sound? | Baked 2-cell domain prefix; distinct preimage lengths; `10*1` padding injective; no length-extension | Confirm domain-string global uniqueness discipline |
 | O4 | ZK simulator? | Hiding PCS + Kt128Rng wired; L1/L2 fixed; simulator structure given | Close masking-degree-vs-opening-count budget; formal simulator write-up |
 | O5 | Depth-confusion guard | **Closed in code** (`1<<degree_bits == padded depth`) | Confirm cross-check correctness |
 | O6 | Canonical byte decode | **Closed in code** (all 3 decoders incl. `merkle_root_from_bytes` reject `≥2³¹−1`) | Confirm injective-encoding contract sufficiency |
+| O8 | Payload (`signal`) non-malleability | `signal` is a public value absorbed before every challenge + column-bound on every row; substitution / re-vote / wrong-election / missing-digest tests pass | Confirm strong-FS / simulation-extractability for this instantiation (transparent and hiding); confirm cSHAKE256 domain separation |
 
 **None of the above flips the tier. The tier is RED and remains RED until a human cryptographer
 signs off O1–O4. An automated pass is not a sign-off.**

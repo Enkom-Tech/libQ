@@ -21,8 +21,8 @@ use lib_q_zkp::air::unlinkable_membership_baby_bear::{
 use lib_q_zkp::air::wide_merkle_path_baby_bear::WideDigestBb;
 use lib_q_zkp::air::{CTX_ELEMS, SECRET_T_ELEMS, WideDigest, membership_leaf};
 use lib_q_zkp::membership::{
-    MembershipWitness, encode_membership_envelope, prove_unlinkable_membership_zk_auto,
-    public_statement_bytes, verify_membership_envelope,
+    MembershipWitness, encode_membership_envelope, membership_signal,
+    prove_unlinkable_membership_zk_auto, public_statement_bytes, verify_membership_envelope,
 };
 use lib_q_zkp::merkle::wide_node_hash;
 use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
@@ -266,6 +266,7 @@ fn stark_membership_zk(iters: usize, depth: usize) -> Result<Measure, String> {
     let witness = MembershipWitness {
         t,
         ctx,
+        signal: membership_signal(b"phone-bench ballot"),
         path_bits,
         siblings,
     };
@@ -281,7 +282,7 @@ fn stark_membership_zk(iters: usize, depth: usize) -> Result<Measure, String> {
         m.prove_ns.push(ns);
         let envelope = encode_membership_envelope(&proof).map_err(|e| format!("encode: {e:?}"))?;
         m.wire_bytes = envelope.len();
-        let stmt = public_statement_bytes(&root, &witness.ctx, &nullifier);
+        let stmt = public_statement_bytes(&root, &witness.ctx, &nullifier, &witness.signal);
         let (ok, ns) = time(|| verify_membership_envelope(&stmt, &envelope));
         if !ok {
             return Err("membership envelope failed to verify".into());

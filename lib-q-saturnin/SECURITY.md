@@ -297,6 +297,8 @@ Saturnin-Short 算法的 256 bit 原始密钥 … 因此，Saturnin-Short 算法
    SIFA paper recommends "necessary effective measures" and names none. A fault-resistance position
    for silicon must therefore come from elsewhere — and SIFA is the harder half, because the
    obvious first move, detection or redundancy, is precisely the class SIFA is defined to defeat.
+   A position was proposed on 2026-12-01 and is **not signed**: `docs/HARDWARE.md` §8.6.1. It is a
+   hardware design position; this crate still implements no fault countermeasure.
 
 **Reachability.** `aead-short` is **not** a default feature (`default = ["std", "aead",
 "block-cipher", "hash", "stream", "alloc"]`), so the SIFA result reaches only callers who opt in.

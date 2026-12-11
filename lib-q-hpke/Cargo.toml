@@ -27,6 +27,7 @@ path = "src/lib.rs"
 # wasm-pack requires `cdylib` for wasm32; `rlib` remains for Rust consumers. Native no_std CI enables `no_std_panic_handler` where applicable.
 crate-type = ["cdylib", "rlib"]
 required-features = ["alloc"]
+bench = false
 
 [dependencies]
 lib-q-core = { path = "../lib-q-core", version = "0.0.12", default-features = false }
@@ -117,6 +118,16 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 hex = { workspace = true }
 wasm-bindgen-test = { workspace = true }
+
+# criterion pulls rayon, which refuses to compile for wasm32; the wasm_smoke test target
+# builds dev-dependencies for wasm32-unknown-unknown.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "performance_security"
+harness = false
+required-features = ["std", "ml-kem", "saturnin", "shake256", "hash", "secure-rng"]
 
 [[test]]
 name = "auth_encap_validation_tests"

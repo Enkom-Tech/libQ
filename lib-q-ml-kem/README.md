@@ -53,7 +53,7 @@ All algorithms produce a 32-byte shared secret.
 
 The `zeroize` crate is always linked: `EncodedSizeUser::as_bytes` returns `zeroize::Zeroizing` stack buffers so serialized key material is cleared when the value is dropped, and ephemeral secrets such as `SecretB32` use the same mechanism.
 
-Default feature set is `std`; enable what your integration needs (CI often adds `random`).
+Default feature set is `std`; enable what your integration needs (CI often adds `random`). The crate is a plain `rlib` and builds `no_std` + `alloc` with `default-features = false`; the npm `cdylib` is the `lib-q-ml-kem-wasm` crate.
 
 ### WASM / `JavaScript` (`wasm` feature)
 
@@ -67,6 +67,14 @@ cargo test
 
 # Run with specific features
 cargo test --features deterministic
+
+# no_std library (host test harness), hardened decapsulation
+cargo test --no-default-features
+cargo test --features hardened
+
+# no_std cross builds
+cargo build --no-default-features --target thumbv7em-none-eabihf
+cargo build --no-default-features --target wasm32-unknown-unknown
 
 # Run benchmarks
 cargo bench

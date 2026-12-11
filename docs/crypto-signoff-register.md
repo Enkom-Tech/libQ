@@ -111,8 +111,16 @@ security and the ZK simulators are **argued or implemented-but-unwritten**, not 
 - **O1 [blocking] — Poseidon-256 round security over GF(p²):** prove 8 full + 60 partial, `x⁵`,
   width 7 resist Gröbner/interpolation/higher-order-diff at ≥128 bits **over the extension field**
   (off the standard prime-field envelope). *Argued* (§7 derivation; subfield-invariance closed via
-  generic nonzero-imaginary round constants). Owes: confirm the constant-genericity subfield defense +
-  its base-field-only Cauchy-MDS dependency; accept residual re future cryptanalysis.
+  generic nonzero-imaginary round constants). **2026-12-05, evidence not sign-off:** reviewed against
+  the Aug–Nov 2026 Poseidon cryptanalysis in `lib-q-zkp/docs/poseidon256-gfp2-round-count-review.md`
+  (reproduce: `python3 lib-q-zkp/tools/poseidon256_round_review.py`). No published attack model is
+  below 2^128 field operations or beats plain search (lowest that applies: 2^171.1); strictest
+  applicable minimum R_P = 57 with margin, deployed 60; no round-count change. New fact: the Cauchy
+  matrix fails the irreducible-characteristic-polynomial test and passes the exact subspace-trail
+  conditions. Owes: review that write-up, in particular (1) the reading of "≥128 bits" on a 62-bit
+  field, where CICO-1 and CICO-2 cost 2^62 and 2^124 by search, (2) the subspace-trail argument,
+  (3) whether the hypothetical all-skips-at-once row (R_P = 61) matters; accept residual re future
+  cryptanalysis.
 - **O2 — capacity-5 truncated-sponge collision/2nd-preimage ≥128:** *argued* (155-bit), conditional on
   O1 (sponge-indifferentiability premise = O1's PRP).
 - **O3 — domain-separation adequacy** (baked 2-cell domain, `domain‖t‖ctx` ordering, no leaf↔nullifier
@@ -771,7 +779,11 @@ nothing.
 - **F-2 — which countermeasure class is right, given SIFA?** The ineffectiveness oracle is the
   mode's own reject verdict, so detection-or-redundancy *supplies* the oracle rather than removing
   it. No published Saturnin countermeasure exists to copy. Must be settled before any
-  fault-resistance number enters a hardware budget.
+  fault-resistance number enters a hardware budget. **Proposed 2026-12-01, awaiting signature:**
+  masking built from Toffoli gates with an output redundancy check (Daemen et al., TCHES 2020(3)
+  508–543), argued for one fault per execution only — `lib-q-saturnin/docs/HARDWARE.md` §8.6.1,
+  with a cost basis and an exhaustive single-fault check of the masked S-box
+  (`lib-q-saturnin/docs/sifa_toffoli_check.py`). Still open until a cryptographer signs it.
 - **RK-2 — is the R = 10 related-key position acceptable?** The 10-super-round related-key results
   land exactly on the depth `SaturninAead`, `SaturninShortAead`, the stream cipher and
   `SaturninBlockCipher` run, so the depth margin there is **zero**, where this register and every
@@ -807,6 +819,14 @@ and `lib-q-hpke` have.
   library's stated threat model?** Both attacks require physical fault-injection access that
   `docs/security.md`'s adversary list does not name. Neither paper proposes a countermeasure to
   implement, so this is recorded as an open question for a human call, not a fix in progress.
+
+Added 2026-12-01: a third paper attacks **deterministic** signing with **one** faulted signature,
+by faulting challenge sampling (Shin, Jeon, Bae, Park, Kim, ePrint 2026/1344). It does propose a
+countermeasure, which bears on MLDSA-F-1. In a software model of the fault, this crate released the
+faulted signature, its own `verify` rejected it, and `s1` was recovered from two signatures when the
+signing randomness was constant; with fresh randomness per signature nothing was recovered. No new
+obligation: physical faults stay outside the stated adversary model. Statement and evidence:
+`lib-q-ml-dsa/docs/SECURITY_AUDIT.md` §*Fault Injection*, *Deterministic signing*.
 
 ## What "signed off" requires (all gates)
 

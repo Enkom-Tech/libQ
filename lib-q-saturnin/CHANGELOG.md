@@ -6,6 +6,23 @@ crate in more detail than the root file carries.
 
 ## Unreleased
 
+### Proposed — fault-resistance position for obligation F-2 (2026-12-01, not signed)
+
+Documentation plus one standalone check script; no crate code, wire format or test changed.
+
+- `docs/HARDWARE.md` §8.6.1 (new) names the countermeasure class a Saturnin hardware budget should
+  be costed against: masking built from Toffoli gates, duplicated, with one comparison at the
+  cipher output (Daemen et al., TCHES 2020(3) 508–543). It carries the argument for why that class
+  survives an ineffective-fault oracle, the classes rejected and why, what the argument does not
+  cover, and a cost basis in gate, flip-flop, cycle and randomness multipliers. §8.6 and §6 no
+  longer say only that no fault-resistance work exists.
+- `docs/sifa_toffoli_check.py` (new) enumerates every shared input of the 2-share and 3-share
+  masked σ0, σ1 and their inverses and checks the paper's single-fault conditions, with two
+  negative controls. It covers the S-box only.
+- **Still open.** This is an agent-drafted proposal for the cryptographer F-2 names. `src/commit.rs`,
+  `SECURITY.md`, `src/aead_short.rs` and `docs/crypto-signoff-register.md` now point at it and say
+  it is unsigned. This crate still implements no fault countermeasure.
+
 ### Added — allocation-free in-place detached API on `SaturninAead` (2026-11-23)
 
 `SaturninAead::encrypt_in_place_detached(&self, key: &[u8; 32], nonce: &[u8; 16], ad, buf) ->

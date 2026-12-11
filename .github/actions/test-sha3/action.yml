@@ -57,7 +57,7 @@ runs:
       shell: bash
       run: |
         echo "Running security audit for SHA3..."
-        cargo install cargo-audit --locked
+        cargo install cargo-audit --locked --version 0.23.0
         cargo audit --deny warnings
         echo "Security audit completed successfully"
     
@@ -177,7 +177,7 @@ runs:
       run: |
         echo "Testing feature combinations..."
         cd ${{ inputs.working-directory }}
-        cargo install cargo-hack
+        cargo install cargo-hack --locked --version 0.6.46
         # Limit feature combinations to prevent timeouts
         # Note: --feature-powerset and --each-feature cannot be used together
         cargo hack test --feature-powerset --exclude-features default --skip asm

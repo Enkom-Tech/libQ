@@ -10,13 +10,14 @@ Nothing here is a security claim. Every construction named is RED until a crypto
 
 ## 1. The numbers
 
-All three measured, none estimated.
+All three measured, none estimated. **Correction, 2026-12-01: the LaBRADOR row is very probably the
+size of one recursion round, not of a complete proof. Read §1.1 before using it.**
 
 | Candidate | Presentation size | Revocation / membership | Host |
 |---|---:|---|---|
 | **FRI/STARK (Arm B)** — shipped, merged, ours | 947 600 – 1 211 498 B | included in that figure | any |
 | **LNP22/ABDLOP** (LaZer `python/anon_cred`) | **29 093 B** | not included — see §3 | Zen 3, AVX2 |
-| **LaBRADOR** membership argument | — | **~7.56 KB** for a height-64 Merkle path (16 simultaneous paths: 10.00 KB) | Intel SDE (AVX-512 emulation) |
+| **LaBRADOR** membership argument | — | **~7.56 KB** for a height-64 Merkle path (16 simultaneous paths: 10.00 KB) — **probably one round, see §1.1** | Intel SDE (AVX-512 emulation) |
 
 Provenance:
 - FRI: `cargo test -p lib-q-zkp --release --lib stark_baby_bear::tests::measure_arm_b -- --ignored
@@ -28,6 +29,29 @@ Provenance:
 **Do not add 29.1 KB and 7.56 KB.** They are different proof systems in the same family, measured on
 different statements. The defensible statement is **"tens of KB versus ~1 MB"** — roughly two orders
 of magnitude — not "36.7 KB".
+
+### 1.1 Correction to the LaBRADOR row (2026-12-01)
+
+Found while triaging ePrint 2026/2898 (LEASH); full record in
+`lib-q-lattice-zkp/docs/radar-2026-2898-leash-labrador.md` §4. Checked with
+`lib-q-zkp/docs/labrador-size-check/size-check.sh`, output in `results.txt` next to it.
+
+- The implementation behind the row is `lazer-crypto/labrador`, a re-implementation of LaBRADOR.
+  The commit was not recorded. On 2026-08-11 only `3f95485` existed.
+- That implementation's estimate for **one reduction round** prints exactly 7.56 KB and exactly
+  10.00 KB on generic statements, and leaves 111 to 524 KB of witness still to be recursed on or
+  sent. Its estimate for a **complete proof** on the same kind of statement is 75 409 to 114 174 B
+  at `3f95485`. So the membership proof is roughly ten times the row's figure. SUSPECTED, strongly:
+  the original command is not recorded and was not re-run.
+- Upstream then changed its norm bounds, projection constants and challenge bound (2026-09-09 to
+  2026-10-09). At `c1ae0e6` the complete-proof estimate is 75 783 to 130 418 B, between -10.7 % and
+  +14.2 % per statement. The one-round figures do not move.
+- These are upstream's estimates on generic statements, not a measured proof of our statement.
+  A height-64 membership proof has not been measured as a complete proof.
+
+If that is right: with membership near 0.1 MB, "two orders of magnitude" holds for the presentation
+alone and not for presentation plus membership, where the gap to the FRI arm is about one order.
+The direction of §6 is unchanged; its margin is not.
 
 ## 2. Two corrections that this comparison rests on
 
@@ -54,7 +78,8 @@ Merkle machinery (`python/succinct_zkp/membership_proof.py`) is built on LaBRADO
 backend — so the branch that is cheap to measure lacks revocation and the code that prices
 revocation needs hardware we do not have. That was the open worry.
 
-It has since been priced (under SDE) and **the worry does not survive**: ~7.56 KB for
+It has since been priced (under SDE) and **the worry does not survive** (but see §1.1: the price
+below is probably one round, and a complete proof roughly ten times it): ~7.56 KB for
 a height-64 path, against 947 600 – 1 211 498 B for the same job on the FRI arm. Neither axis an
 accumulator loads is expensive — constraint count was flat over the 1..15 range measured, and a 64×
 witness increase cost ~33% proof size.
@@ -126,4 +151,7 @@ Qualifications that belong with that sentence:
   push the same direction: the real number will be larger than 29.1 KB.
 - The lattice branch imports a dependency the FRI arm does not have: LaBRADOR-class proving needs
   AVX-512 for practical performance. Deployment reach is a decision this document does not make.
+- §1.1: the membership half is probably priced at one recursion round. A complete LaBRADOR
+  membership proof is estimated near 0.1 MB, which makes the combined gap about one order of
+  magnitude.
 - Everything here is RED. Nothing above has been reviewed by a cryptographer.

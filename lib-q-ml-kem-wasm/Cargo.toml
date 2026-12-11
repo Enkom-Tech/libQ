@@ -1,0 +1,34 @@
+[package]
+name = "lib-q-ml-kem-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "wasm-pack cdylib shell for lib-q-ml-kem (the @lib-q/ml-kem npm package)"
+categories = ["cryptography", "wasm"]
+keywords = ["crypto", "ml-kem", "post-quantum", "wasm"]
+# npm-only artifact: Rust consumers depend on `lib-q-ml-kem` directly.
+publish = false
+
+[features]
+default = []
+# The JS surface. Every wasm-pack call passes `--features wasm` (CI matrices, cd.yml, the npm
+# publish scripts), so the feature name matches the one `lib-q-ml-kem` uses.
+wasm = ["lib-q-ml-kem/wasm"]
+
+[dependencies]
+# Default features (`std`): a cdylib is a final artifact and needs std's allocator, panic handler
+# and unwind runtime. `lib-q-ml-kem` itself stays a `no_std` + `alloc` rlib.
+lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.0.12" }
+
+[lib]
+bench = false
+path = "src/lib.rs"
+# wasm-pack requires `cdylib` in this manifest; this crate exists so `lib-q-ml-kem` does not.
+crate-type = ["cdylib", "rlib"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--enable-bulk-memory"]

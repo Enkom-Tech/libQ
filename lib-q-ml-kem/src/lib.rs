@@ -72,6 +72,9 @@ mod hardened_rng;
 #[cfg(feature = "hardened")]
 mod masking;
 
+/// Constant-time ciphertext comparison and shared-key selection for decapsulation (every build).
+mod ct;
+
 /// Section 6. The ML-KEM Key-Encapsulation Mechanism
 pub mod kem;
 

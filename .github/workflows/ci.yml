@@ -26,8 +26,8 @@ on:
 # Cancel superseded runs on PR branches only: a new push obsoletes the previous run's ~30 jobs.
 # Pushes to main/develop and scheduled runs are never cancelled (keep full per-commit history there).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.head_ref != '' && !startsWith(github.head_ref, 'mq/') && !startsWith(github.base_ref, 'mq/') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -140,6 +140,11 @@ jobs:
       - name: Guard cdylib crates against a non-linking default feature set
         run: bash ./scripts/ci-guard-cdylib-default-link.sh
 
+      # ML-KEM decapsulation once shipped a hand-rolled byte compare in its default build;
+      # keep the hand-rolled compare/select shapes out of the audited crates.
+      - name: Guard secret-dependent compares and selects use subtle
+        run: bash ./scripts/ci-guard-ct-subtle.sh
+
       # The sibling gap to BOTH guards above: those check that publish order/tiers are
       # satisfiable at package time; this one checks that a lib-q-* crate is not shipped
       # depending on a version of another lib-q-* crate that crates.io has YANKED. Real incident:
@@ -191,12 +196,16 @@ jobs:
       - name: Guard against withdrawn crates reappearing
         run: bash ./scripts/ci-guard-withdrawn-crates.sh
 
-      # Every install-action tool must carry an exact @version. An unpinned tool resolves to
-      # @latest at run time, so a third party's release can turn CI red with no change on our side
-      # -- and for a MEASUREMENT tool it silently changes what the number means (tarpaulin 0.35.2
-      # vs 0.37.0 disagree by up to 44 points on the same crate, so a floor tuned against one is
-      # not a floor against the other). Written while unpinning the coverage nightly;
-      # on first run it found three unpinned installs beyond the two that prompted it.
+      # Every tool a job installs must name an exact version: `tool: <name>@X.Y.Z` under
+      # install-action, `--version X.Y.Z` on `cargo install` (`--locked` alone pins the tool's
+      # dependencies, not the tool). An unpinned tool resolves to the newest release at run time,
+      # so a third party's release can turn CI red with no change on our side -- and for a
+      # MEASUREMENT tool it silently changes what the number means (tarpaulin 0.35.2 vs 0.37.0
+      # disagree by up to 44 points on the same crate, so a floor tuned against one is not a
+      # floor against the other). The guard reads the workflows, the composite actions under
+      # .github/actions/ and .forgejo/workflows/; it read only the workflows' install-action
+      # steps until the composite actions were found installing cargo-audit, cargo-valgrind,
+      # cargo-hack and wasm-pack unpinned.
       - name: Guard that CI tool installs are version-pinned
         run: bash ./scripts/ci-guard-pinned-ci-tools.sh .
 
@@ -442,6 +451,11 @@ jobs:
           - name: "lib-q-kem"
             features: "std,ml-kem"
             package: "lib-q-kem"
+          # The ML-KEM-1024 + HQC-256 combiner's tests and KATs are [[test]] targets with
+          # required-features = ["combiner-kat"], so no other row builds or runs them.
+          - name: "lib-q-kem combiner"
+            features: "std,combiner-kat"
+            package: "lib-q-kem"
           - name: "lib-q-ml-kem"
             features: "std"
             package: "lib-q-ml-kem"
@@ -586,6 +600,9 @@ jobs:
           - name: "ml-dsa-hardened"
             features: "std,hardened,mldsa44,mldsa65,mldsa87,dudect-smoke-tests"
             package: "lib-q-ml-dsa"
+          - name: "lib-q-kem combiner"
+            features: "std,combiner-kat"
+            package: "lib-q-kem"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -686,7 +703,7 @@ jobs:
           - working-directory: "lib-q-romulus"
             features: ""
             check-only: "true"
-          - working-directory: "lib-q-ml-kem"
+          - working-directory: "lib-q-ml-kem-wasm"
             features: "wasm"
             check-only: "false"
           - working-directory: "lib-q-prf"
@@ -812,7 +829,7 @@ jobs:
       - name: Install wasm-pack
         run: |
           if ! command -v wasm-pack >/dev/null 2>&1; then
-            cargo install wasm-pack --locked
+            cargo install wasm-pack --locked --version 0.15.1
           fi
           wasm-pack --version
 
@@ -1008,7 +1025,7 @@ jobs:
       - name: Install wasm-pack
         run: |
           if ! command -v wasm-pack >/dev/null 2>&1; then
-            cargo install wasm-pack --locked
+            cargo install wasm-pack --locked --version 0.15.1
           fi
           wasm-pack --version
 
@@ -1626,6 +1643,10 @@ jobs:
 
       - name: Validate benchmark shards manifest
         run: bash ./scripts/validate-bench-shards.sh
+
+      # After the validator, which has already built the bench this compiles.
+      - name: Self-test bench shard discovery
+        run: python scripts/selftest_bench_shards_lib.py
 
   # Compile all bench targets once and populate the shared release cache (non-PR only).
   bench-warm-cache:
@@ -2374,10 +2395,22 @@ jobs:
           cd lib-q-ml-kem
           cargo test --verbose
 
-      - name: Test ML-KEM hardened (lib KATs / unit)
+      - name: Test ML-KEM no_std library (host test harness)
         run: |
           cd lib-q-ml-kem
-          cargo test --features "hardened,random" --lib --verbose
+          cargo test --no-default-features --verbose
+
+      - name: Build ML-KEM no_std (thumbv7em-none-eabihf, wasm32-unknown-unknown)
+        run: |
+          rustup target add thumbv7em-none-eabihf wasm32-unknown-unknown
+          cd lib-q-ml-kem
+          cargo build --no-default-features --target thumbv7em-none-eabihf --verbose
+          cargo build --no-default-features --target wasm32-unknown-unknown --verbose
+
+      - name: Test ML-KEM hardened (unit and integration tests)
+        run: |
+          cd lib-q-ml-kem
+          cargo test --features "hardened,random" --lib --tests --verbose
 
       - name: ML-KEM hardened timing smoke (dudect-style)
         run: |
@@ -2403,6 +2436,14 @@ jobs:
         run: |
           cd lib-q-lattice-zkp
           cargo test --features hardened --test hardened_dudect_smoke --test hardened_masked_witness --verbose
+
+      - name: lib-q-lattice-zkp LaZer interop (lazer-compat KATs)
+        run: |
+          # The LaZer byte-equality KATs are `required-features = ["lazer-compat"]`, which no other
+          # row enables: the --all-features clippy pass compiles them but nothing executes them.
+          # Same feature set the forge PR job runs (lib-q-lattice-zkp [package.metadata.libq-ci]).
+          GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
+          bash "$GUARD" -- cargo test -p lib-q-lattice-zkp --features lazer-compat --verbose
 
       - name: SCA test harness crate
         run: cargo test -p lib-q-sca-test --verbose

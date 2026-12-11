@@ -11,6 +11,16 @@ External actions, including those called by local composite actions, are pinned
 to full commit SHAs. Version comments identify the upstream release line; update
 the SHA and comment together after reviewing the upstream change.
 
+Tools a job installs are pinned the same way, to an exact `X.Y.Z`: `tool: <name>@X.Y.Z`
+under `taiki-e/install-action`, and `cargo install <tool> --locked --version X.Y.Z`.
+`--locked` alone is not a pin; it fixes the tool's dependencies, not which release of
+the tool is built. `scripts/ci-guard-pinned-ci-tools.sh` fails core validation on any
+install without an exact version in a workflow, a composite action under
+`.github/actions/`, or `.forgejo/workflows/`. For `cargo install --git`, use `--rev`
+with the full commit SHA. The guard does not follow calls into `scripts/`. When
+bumping wasm-pack, update the workflow and action pins as well as the fallback
+installs in `scripts/ci-link-local-wasm-companions.sh` and `scripts/publish-npm-ordered.sh`.
+
 CI is configured in `.github/workflows/` and runs on GitHub Actions. Heavy jobs
 carry `if: github.server_url == 'https://github.com'`, so a self-hosted mirror that
 also runs these workflows executes only the fast gate; `cross-platform-macos.yml`

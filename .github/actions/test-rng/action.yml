@@ -64,7 +64,7 @@ runs:
       shell: bash
       run: |
         echo "🔒 Running security audit for RNG..."
-        cargo install cargo-audit --locked
+        cargo install cargo-audit --locked --version 0.23.0
         cargo audit --deny warnings
         echo "✅ Security audit completed successfully"
     
@@ -180,7 +180,7 @@ runs:
 
         # Install cargo-valgrind if not already available
         if ! command -v cargo-valgrind &> /dev/null; then
-          cargo install cargo-valgrind
+          cargo install cargo-valgrind --locked --version 2.4.1
         fi
 
         # Run constant-time tests for RNG operations (tests/constant_time.rs: KT128

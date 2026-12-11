@@ -69,7 +69,7 @@ fi
 # already in an operator's notes keep pointing at the same package.
 read -r -d '' PACKAGES <<'EOF' || true
 lib-q|@lib-q/core|Post-quantum cryptography library for Node.js (complete package)|cryptography,post-quantum,security,wasm|wasm,all-algorithms,ml-kem|pkg|
-lib-q-ml-kem|@lib-q/ml-kem|NIST ML-KEM (Module-Lattice-based Key Encapsulation Mechanism) for Node.js|cryptography,post-quantum,ml-kem,key-encapsulation,nist,wasm|wasm|pkg|
+lib-q-ml-kem-wasm|@lib-q/ml-kem|NIST ML-KEM (Module-Lattice-based Key Encapsulation Mechanism) for Node.js|cryptography,post-quantum,ml-kem,key-encapsulation,nist,wasm|wasm|pkg|
 lib-q-kem|@lib-q/kem|Post-quantum Key Encapsulation Mechanisms for Node.js|cryptography,post-quantum,kem,key-encapsulation,wasm|wasm,ml-kem|pkg|
 lib-q-sig|@lib-q/sig|Post-quantum Digital Signatures for Node.js|cryptography,post-quantum,signatures,digital-signatures,wasm|wasm,ml-dsa|pkg-sig|
 lib-q-hash|@lib-q/hash|Post-quantum Hash Functions for Node.js (SHA-3, SHAKE, cSHAKE, KMAC, TupleHash, ParallelHash)|cryptography,post-quantum,hash,shake,kmac,tuplehash,parallelhash,wasm|alloc,oid|pkg-hash|
@@ -107,7 +107,7 @@ ensure_tools() {
   if [[ "$SKIP_BUILD" != "1" ]]; then
     command -v wasm-pack >/dev/null || {
       log "Installing wasm-pack..."
-      cargo install wasm-pack --locked
+      cargo install wasm-pack --locked --version 0.15.1
     }
     rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
   fi

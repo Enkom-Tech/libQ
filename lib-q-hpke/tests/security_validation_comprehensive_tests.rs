@@ -552,9 +552,9 @@ fn test_comprehensive_security_properties() {
     }
 }
 
-/// Test performance and security trade-offs
+/// Validate message-size round trips; latency budgets live in benches/performance_security.rs.
 #[test]
-fn test_performance_security_tradeoffs() {
+fn test_roundtrip_across_message_sizes() {
     let provider = Box::new(LibQKemProvider::new().expect("Failed to create KEM provider"));
     let mut hpke_ctx = HpkeContext::with_provider(provider);
 
@@ -567,52 +567,22 @@ fn test_performance_security_tradeoffs() {
     let recipient_pk = KemPublicKey::new(keypair.public_key().as_bytes().to_vec());
     let recipient_sk = KemSecretKey::new(keypair.secret_key().as_bytes().to_vec());
 
-    // Test performance with different message sizes
-    let message_sizes = vec![16, 64, 256, 1024, 4096, 16384];
-
-    for &size in &message_sizes {
+    for size in [16, 64, 256, 1024, 4096, 16384] {
         let message = vec![0u8; size];
         let info = b"performance test";
         let aad = b"additional data";
 
-        // Measure encryption time
-        let start = Instant::now();
         let (encapsulated_key, ciphertext) =
             hpke_ctx.seal(&recipient_pk, info, aad, &message).unwrap();
-        let encrypt_time = start.elapsed();
-
-        // Measure decryption time
-        let start = Instant::now();
         let decrypted = hpke_ctx
             .open(&encapsulated_key, &recipient_sk, info, aad, &ciphertext)
             .unwrap();
-        let decrypt_time = start.elapsed();
 
         // Verify correctness
         assert_eq!(
             decrypted, message,
             "Decrypted message should match original for size {}",
             size
-        );
-
-        // Performance should be reasonable (less than 100ms for most sizes)
-        let max_acceptable_time = Duration::from_millis(100);
-        assert!(
-            encrypt_time <= max_acceptable_time,
-            "Encryption time should be reasonable for size {}: {:?}",
-            size,
-            encrypt_time
-        );
-        assert!(
-            decrypt_time <= max_acceptable_time,
-            "Decryption time should be reasonable for size {}: {:?}",
-            size,
-            decrypt_time
-        );
-
-        println!(
-            "Size {}: encrypt={:?}, decrypt={:?}",
-            size, encrypt_time, decrypt_time
         );
     }
 }

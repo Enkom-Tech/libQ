@@ -45,7 +45,7 @@ check_one() {
 }
 
 # (directory, features, max_size_kb) — release + wasm-opt (`-Oz`); re-run locally after large dependency changes.
-check_one "lib-q-ml-kem" "wasm" 4000
+check_one "lib-q-ml-kem-wasm" "wasm" 4000
 check_one "lib-q-core" "wasm,ml-kem,rand" 3500
 check_one "lib-q" "wasm,ml-kem" 10400
 check_one "lib-q-zkp" "wasm,zkp" 13900

@@ -726,8 +726,9 @@ mod tests {
         };
         use crate::air::wide_hash::WideDigest as AWideDigest;
         use crate::membership::{
-            MembershipWitness, prove_unlinkable_membership, prove_unlinkable_membership_zk,
-            verify_unlinkable_membership, verify_unlinkable_membership_zk,
+            MembershipWitness, membership_signal, prove_unlinkable_membership,
+            prove_unlinkable_membership_zk, verify_unlinkable_membership,
+            verify_unlinkable_membership_zk,
         };
         use crate::merkle::wide_node_hash;
 
@@ -801,6 +802,7 @@ mod tests {
             let witness = MembershipWitness {
                 t,
                 ctx: c,
+                signal: membership_signal(b"measurement ballot"),
                 path_bits,
                 siblings,
             };
@@ -815,7 +817,8 @@ mod tests {
                 pv.push(t0.elapsed().as_secs_f64() * 1e3);
                 bytes = proof.data.len();
                 let t1 = Instant::now();
-                ok_all &= verify_unlinkable_membership(&proof, &root, &c, &null).unwrap_or(false);
+                ok_all &= verify_unlinkable_membership(&proof, &root, &c, &null, &witness.signal)
+                    .unwrap_or(false);
                 vv.push(t1.elapsed().as_secs_f64() * 1e3);
             }
             assert!(ok_all, "Arm A transparent depth {depth} must verify");
@@ -836,6 +839,7 @@ mod tests {
             let witness = MembershipWitness {
                 t,
                 ctx: c,
+                signal: membership_signal(b"measurement ballot"),
                 path_bits,
                 siblings,
             };
@@ -851,7 +855,8 @@ mod tests {
                 bytes = proof.data.len();
                 let t1 = Instant::now();
                 ok_all &=
-                    verify_unlinkable_membership_zk(&proof, &root, &c, &null).unwrap_or(false);
+                    verify_unlinkable_membership_zk(&proof, &root, &c, &null, &witness.signal)
+                        .unwrap_or(false);
                 vv.push(t1.elapsed().as_secs_f64() * 1e3);
             }
             assert!(ok_all, "Arm A zk depth {depth} must verify");

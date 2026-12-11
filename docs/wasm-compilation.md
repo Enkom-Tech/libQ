@@ -47,12 +47,12 @@ Exact feature sets vary by crate; prefer each crate’s `Cargo.toml` `[features]
 
 ### `@lib-q/ml-kem`
 
-[`lib-q-ml-kem`](../lib-q-ml-kem/) exposes ML-KEM `wasm-bindgen` entry points behind `--features wasm` (`ml_kem_generate_keypair`, `ml_kem_encapsulate`, `ml_kem_decapsulate`). Its manifest declares `crate-type = ["cdylib", "rlib"]` because current `wasm-pack` validates that entry for `wasm32-unknown-unknown` (the older `build.rs`-only `rustc-crate-type` hint is not sufficient).
+[`lib-q-ml-kem`](../lib-q-ml-kem/) exposes ML-KEM `wasm-bindgen` entry points behind `--features wasm` (`ml_kem_generate_keypair`, `ml_kem_encapsulate`, `ml_kem_decapsulate`). `lib-q-ml-kem` itself is a plain `rlib`, so it builds `no_std` + `alloc` on every target. The `cdylib` that `wasm-pack` requires lives in the thin [`lib-q-ml-kem-wasm`](../lib-q-ml-kem-wasm/) crate, which re-exports those entry points and is what the npm package is built from.
 
 The `wasm` feature enables `zeroize` in that crate: decapsulation keys and shared secrets live in `Zeroizing` buffers on the Rust side, and secret-returning getters plus `ml_kem_decapsulate` hand off copies as `Uint8Array`. Applications should still clear sensitive material in JavaScript after use (`Uint8Array.prototype.fill`, or equivalent), because erasure on the JS heap is outside Rust’s control.
 
 ```bash
-cd lib-q-ml-kem
+cd lib-q-ml-kem-wasm
 wasm-pack build --target web --release -- --features wasm
 ```
 
@@ -109,7 +109,7 @@ If you enable `std` on a crate while targeting `wasm32-unknown-unknown`, avoid u
 |--------------|------|
 | `lib-q-stark*` / `lib-q-plonky*` | Default builds use serial `lib-q-stark-rayon` shims; do not enable `parallel` on WASM. |
 | `lib-q-keccak` | Dependents should use `default-features = false` unless they explicitly need `std` / host threading from Keccak. |
-| `lib-q-ml-kem` | `Cargo.toml` lists `cdylib` + `rlib` for `wasm-pack`. Host `no_std` consumers link the `rlib` only; enable feature `std` when you need a host `cdylib` link (workspace scripts use `--no-default-features --features std` for that check). |
+| `lib-q-ml-kem` | Plain `rlib`: `cargo build --no-default-features` links on the host, `thumbv7em-none-eabihf` and `wasm32-unknown-unknown`. The `wasm-pack` `cdylib` is `lib-q-ml-kem-wasm`. |
 | `lib-q-sca-test` | Host-oriented timing harness; excluded from the WASM workspace gate. |
 
 ## Browser baseline

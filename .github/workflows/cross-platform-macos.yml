@@ -19,11 +19,10 @@ on:
   schedule:
     - cron: "0 5 * * 0"
 
-# The runner has one slot shared by every repository, so a newer push supersedes a queued run
-# instead of adding to the queue.
+# Queue protected builds for the single macOS slot; do not cancel a main push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always

@@ -7,13 +7,25 @@
 //! ∃ (secret t, path):
 //!     MerkleVerify(root, L = H(t), path) = true
 //!   ∧ N = H(domain ‖ t ‖ ctx)
-//! reveal only (root, ctx, N);  L and t stay private.
+//!   ∧ signal is the per-proof bound payload digest
+//! reveal only (root, ctx, N, signal);  L and t stay private.
 //! ```
 //!
 //! `H` is the truncated-output Poseidon-256 wide sponge ([`super::wide_sponge`],
 //! ≥128-bit capacity). The single secret trapdoor `t` produces BOTH the Merkle leaf `L` and
 //! the nullifier `N`, so a member can prove admission under a fresh `ctx` while the verifier
 //! learns only an unlinkable nullifier — and double-use under the same `ctx` collides on `N`.
+//!
+//! # Ballot / payload binding (`signal`)
+//!
+//! `signal` is a 5-element public digest of the payload the proof accompanies (e.g. a ballot
+//! ciphertext; see [`crate::membership::membership_signal`]). It is deliberately NOT an input to
+//! `N`: the nullifier must stay stable across one member's re-submissions under the same `ctx`,
+//! while each submission binds a different payload (Semaphore's `signalHash` vs
+//! `externalNullifier` split). `signal` is bound to committed `signal` columns on every row and,
+//! as a public value, is absorbed into the Fiat-Shamir transcript before any challenge is drawn,
+//! so a proof produced for one `signal` does not verify for another: a third party who captured
+//! `(N, proof)` cannot re-attach it to a different payload without the secret `t`.
 //!
 //! # Trace geometry
 //!
@@ -23,6 +35,7 @@
 //! ```text
 //! [ running(5) | sibling(5) | dir(1) | node_interm(6·1428)      ]   (every row)
 //! [ t(3) | leaf_interm(2·1428) ]  [ ctx(2) | null_interm(4·1428) ]  (row 0 only)
+//! [ signal(5) ]                                                     (every row)
 //! ```
 //!
 //! * **Merkle (every row):** `parent = H(select(dir, running, sibling))`, `running` threaded
@@ -31,6 +44,8 @@
 //!   leaf of the secret `t`; `L` is never made public).
 //! * **Nullifier (row 0):** `N = H(domain ‖ t ‖ ctx)`, bound `N == public N`, and `ctx`
 //!   bound to the public `ctx`.
+//! * **Signal (every row):** `signal == public signal` (degree 1, ungated, so no row leaves the
+//!   columns free).
 //!
 //! **Same-`t` binding is structural:** the leaf block and the nullifier block read the SAME
 //! committed `t` columns — there is no separate `t_leaf == t_null` constraint to get wrong.
@@ -69,6 +84,8 @@ pub const SECRET_T_ELEMS: usize = 3;
 pub const DOMAIN_ELEMS: usize = 2;
 /// Public-context length (`ctx`).
 pub const CTX_ELEMS: usize = 2;
+/// Bound payload-digest length (`signal`): one wide digest.
+pub const SIGNAL_ELEMS: usize = WIDE_DIGEST_ELEMS;
 
 /// A wide Merkle node absorbs `left ‖ right` = 10 elements.
 const NODE_INPUT_LEN: usize = 2 * WIDE_DIGEST_ELEMS; // 10
@@ -88,15 +105,17 @@ const NULL_REGION_START: usize = LEAF_INTERM_START + wide_sponge_interm_cols(SEC
 
 const CTX_START: usize = NULL_REGION_START; // 11438
 const NULL_INTERM_START: usize = CTX_START + CTX_ELEMS; // 11440
-/// Total trace width: `11440 + 4·1428 = 17152`.
-pub const MEMBERSHIP_ROW_WIDTH: usize = NULL_INTERM_START + wide_sponge_interm_cols(NULL_INPUT_LEN);
+const SIGNAL_START: usize = NULL_INTERM_START + wide_sponge_interm_cols(NULL_INPUT_LEN); // 17152
+/// Total trace width: `11440 + 4·1428 + 5 = 17157`.
+pub const MEMBERSHIP_ROW_WIDTH: usize = SIGNAL_START + SIGNAL_ELEMS;
 
-// --- Public-value layout: [ root(5) ‖ ctx(2) ‖ N(5) ]. ---
+// --- Public-value layout: [ root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5) ]. ---
 const PUB_ROOT_START: usize = 0;
 const PUB_CTX_START: usize = PUB_ROOT_START + WIDE_DIGEST_ELEMS; // 5
 const PUB_NULL_START: usize = PUB_CTX_START + CTX_ELEMS; // 7
+const PUB_SIGNAL_START: usize = PUB_NULL_START + WIDE_DIGEST_ELEMS; // 12
 /// Number of public values.
-pub const MEMBERSHIP_NUM_PUBLIC: usize = PUB_NULL_START + WIDE_DIGEST_ELEMS; // 12
+pub const MEMBERSHIP_NUM_PUBLIC: usize = PUB_SIGNAL_START + SIGNAL_ELEMS; // 17
 
 /// Domain-separator string for the membership nullifier (statement domain).
 pub const MEMBERSHIP_DOMAIN_STR: &str = "libq.zkfri.membership.v0";
@@ -144,7 +163,7 @@ where
         let one = AB::Expr::from(<AB::F as PrimeCharacteristicRing>::ONE);
 
         // --- Read current-row columns and public values up front (drop borrows). ---
-        let (m_running, m_sibling, m_dir_var, m_dir, t_cols, ctx_cols) = {
+        let (m_running, m_sibling, m_dir_var, m_dir, t_cols, ctx_cols, signal_cols) = {
             let main = builder.main();
             let local = main.current_slice();
             let m_running: Vec<AB::Expr> = (0..WIDE_DIGEST_ELEMS)
@@ -161,9 +180,20 @@ where
             let ctx_cols: Vec<AB::Expr> = (0..CTX_ELEMS)
                 .map(|i| local[CTX_START + i].into())
                 .collect();
-            (m_running, m_sibling, m_dir_var, m_dir, t_cols, ctx_cols)
+            let signal_cols: Vec<AB::Expr> = (0..SIGNAL_ELEMS)
+                .map(|i| local[SIGNAL_START + i].into())
+                .collect();
+            (
+                m_running,
+                m_sibling,
+                m_dir_var,
+                m_dir,
+                t_cols,
+                ctx_cols,
+                signal_cols,
+            )
         };
-        let (pub_root, pub_ctx, pub_null) = {
+        let (pub_root, pub_ctx, pub_null, pub_signal) = {
             let pubs = builder.public_values();
             let pub_root: Vec<AB::Expr> = (0..WIDE_DIGEST_ELEMS)
                 .map(|i| pubs[PUB_ROOT_START + i].into())
@@ -174,8 +204,19 @@ where
             let pub_null: Vec<AB::Expr> = (0..WIDE_DIGEST_ELEMS)
                 .map(|i| pubs[PUB_NULL_START + i].into())
                 .collect();
-            (pub_root, pub_ctx, pub_null)
+            let pub_signal: Vec<AB::Expr> = (0..SIGNAL_ELEMS)
+                .map(|i| pubs[PUB_SIGNAL_START + i].into())
+                .collect();
+            (pub_root, pub_ctx, pub_null, pub_signal)
         };
+
+        // === Signal binding (every row) ===
+        // The committed signal columns equal the public signal on every row: degree 1, ungated,
+        // so no row carries free signal cells. `signal` is NOT a nullifier input (N must stay
+        // stable across one member's re-submissions); it binds the accompanying payload.
+        for i in 0..SIGNAL_ELEMS {
+            builder.assert_eq(signal_cols[i].clone(), pub_signal[i].clone());
+        }
 
         // === Merkle level (every row) ===
         builder.assert_bool(m_dir_var);
@@ -274,13 +315,15 @@ where
 
 /// Generate the `depth`-row membership trace.
 ///
-/// `t` is the secret trapdoor, `ctx` the public context, and `(path_bits, siblings)` the
-/// authentication path of the leaf `L = H(t)` in a [`crate::merkle::WidePoseidonMerkleTree`].
-/// Row 0 carries the leaf and nullifier blocks; rows 1.. carry only their Merkle level (the
-/// leaf/nullifier regions are zero there — their constraints are gated to row 0).
+/// `t` is the secret trapdoor, `ctx` the public context, `signal` the bound payload digest, and
+/// `(path_bits, siblings)` the authentication path of the leaf `L = H(t)` in a
+/// [`crate::merkle::WidePoseidonMerkleTree`]. Row 0 carries the leaf and nullifier blocks; rows
+/// 1.. carry only their Merkle level (the leaf/nullifier regions hold zero-preimage hashes there —
+/// their bindings are gated to row 0). Every row carries `signal`.
 pub fn generate_membership_trace<F: Field + BasedVectorSpace<Mersenne31>>(
     t: &[PoseidonField; SECRET_T_ELEMS],
     ctx: &[PoseidonField; CTX_ELEMS],
+    signal: &WideDigest,
     path_bits: &[bool],
     siblings: &[WideDigest],
 ) -> RowMajorMatrix<F> {
@@ -343,6 +386,7 @@ pub fn generate_membership_trace<F: Field + BasedVectorSpace<Mersenne31>>(
             cells.extend_from_slice(&zero_ctx);
             cells.extend_from_slice(&pad_null_cells);
         }
+        cells.extend_from_slice(signal);
         running = parent;
     }
 
@@ -351,16 +395,18 @@ pub fn generate_membership_trace<F: Field + BasedVectorSpace<Mersenne31>>(
     RowMajorMatrix::new(values, MEMBERSHIP_ROW_WIDTH)
 }
 
-/// Public values `[ root(5) ‖ ctx(2) ‖ N(5) ]` for the membership AIR.
+/// Public values `[ root(5) ‖ ctx(2) ‖ N(5) ‖ signal(5) ]` for the membership AIR.
 pub fn membership_public_values<F: Field + BasedVectorSpace<Mersenne31>>(
     root: &WideDigest,
     ctx: &[PoseidonField; CTX_ELEMS],
     nullifier: &WideDigest,
+    signal: &WideDigest,
 ) -> Vec<F> {
     let mut out: Vec<F> = Vec::with_capacity(MEMBERSHIP_NUM_PUBLIC);
     out.extend(root.iter().map(poseidon_to_field::<F>));
     out.extend(ctx.iter().map(poseidon_to_field::<F>));
     out.extend(nullifier.iter().map(poseidon_to_field::<F>));
+    out.extend(signal.iter().map(poseidon_to_field::<F>));
     out
 }
 
@@ -386,6 +432,10 @@ mod tests {
         core::array::from_fn(|i| fe(seed * 13 + i as u32 + 100))
     }
 
+    fn signal_of(seed: u32) -> WideDigest {
+        core::array::from_fn(|i| fe(seed * 17 + i as u32 + 1000))
+    }
+
     /// Build a 16-leaf (depth-4) membership tree from secrets `0..16`; return the tree and the
     /// secrets so a member can be selected.
     fn build_tree() -> (WidePoseidonMerkleTree, Vec<[PoseidonField; SECRET_T_ELEMS]>) {
@@ -406,8 +456,9 @@ mod tests {
     fn layout_constants_are_consistent() {
         assert_eq!(LEAF_REGION_START, 8579);
         assert_eq!(NULL_REGION_START, 11438);
-        assert_eq!(MEMBERSHIP_ROW_WIDTH, 17152);
-        assert_eq!(MEMBERSHIP_NUM_PUBLIC, 12);
+        assert_eq!(SIGNAL_START, 17152);
+        assert_eq!(MEMBERSHIP_ROW_WIDTH, 17157);
+        assert_eq!(MEMBERSHIP_NUM_PUBLIC, 17);
         // domain is fixed and nonzero.
         assert!(
             membership_domain()
@@ -424,9 +475,15 @@ mod tests {
             let t = secrets[index];
             let ctx = ctx_of(index as u32);
             let (path_bits, siblings) = tree.path(index).expect("path");
-            let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+            let trace = generate_membership_trace::<TestField>(
+                &t,
+                &ctx,
+                &signal_of(1),
+                &path_bits,
+                &siblings,
+            );
             let n = membership_nullifier(&t, &ctx);
-            let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+            let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
             check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
         }
     }
@@ -449,9 +506,10 @@ mod tests {
         let (tree, secrets) = build_tree();
         let (t, ctx) = (secrets[2], ctx_of(2));
         let (path_bits, siblings) = tree.path(2).expect("path");
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         pubs[PUB_ROOT_START] += TestField::ONE;
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
     }
@@ -462,9 +520,10 @@ mod tests {
         let (tree, secrets) = build_tree();
         let (t, ctx) = (secrets[7], ctx_of(7));
         let (path_bits, siblings) = tree.path(7).expect("path");
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         pubs[PUB_NULL_START + 1] += TestField::ONE;
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
     }
@@ -477,11 +536,66 @@ mod tests {
         let (tree, secrets) = build_tree();
         let (t, ctx) = (secrets[4], ctx_of(4));
         let (path_bits, siblings) = tree.path(4).expect("path");
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let mut pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         pubs[PUB_CTX_START] += TestField::ONE; // public ctx no longer matches witness
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
+    }
+
+    #[test]
+    #[should_panic(expected = "values didn't match on row")]
+    fn rejects_wrong_public_signal() {
+        // A trace built for one payload digest, checked against a different public signal: the
+        // signal binding must fail (a substituted ballot cannot reuse the trace).
+        let (tree, secrets) = build_tree();
+        let (t, ctx) = (secrets[3], ctx_of(3));
+        let (path_bits, siblings) = tree.path(3).expect("path");
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
+        let n = membership_nullifier(&t, &ctx);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(2));
+        check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
+    }
+
+    #[test]
+    #[should_panic(expected = "values didn't match on row")]
+    fn rejects_tampered_signal_cell_on_padding_row() {
+        // The signal binding is ungated: a free signal cell on any row (here the last) fails.
+        let (tree, secrets) = build_tree();
+        let (t, ctx) = (secrets[8], ctx_of(8));
+        let (path_bits, siblings) = tree.path(8).expect("path");
+        let mut trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
+        let n = membership_nullifier(&t, &ctx);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
+        let last = path_bits.len() - 1;
+        let v = cell(&trace, last, SIGNAL_START + 2);
+        set_cell(&mut trace, last, SIGNAL_START + 2, v + TestField::ONE);
+        check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
+    }
+
+    #[test]
+    fn same_member_two_signals_share_nullifier_and_both_satisfy() {
+        // Re-submission: the same (t, ctx) with two different payload digests. Each trace
+        // satisfies its own statement, and both carry the SAME nullifier (re-votes collide).
+        let (tree, secrets) = build_tree();
+        let (t, ctx) = (secrets[12], ctx_of(12));
+        let (path_bits, siblings) = tree.path(12).expect("path");
+        let n = membership_nullifier(&t, &ctx);
+        for seed in [1u32, 2] {
+            let trace = generate_membership_trace::<TestField>(
+                &t,
+                &ctx,
+                &signal_of(seed),
+                &path_bits,
+                &siblings,
+            );
+            let pubs =
+                membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(seed));
+            check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
+        }
     }
 
     #[test]
@@ -493,9 +607,10 @@ mod tests {
         let (path_bits, siblings) = tree.path(1).expect("path");
         let t = secret(9999);
         let ctx = ctx_of(1);
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
     }
 
@@ -507,9 +622,10 @@ mod tests {
         let (tree, secrets) = build_tree();
         let (t, ctx) = (secrets[6], ctx_of(6));
         let (path_bits, siblings) = tree.path(6).expect("path");
-        let mut trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let mut trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         let v = cell(&trace, 0, T_START);
         set_cell(&mut trace, 0, T_START, v + TestField::ONE);
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
@@ -521,9 +637,10 @@ mod tests {
         let (tree, secrets) = build_tree();
         let (t, ctx) = (secrets[10], ctx_of(10));
         let (path_bits, siblings) = tree.path(10).expect("path");
-        let mut trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let mut trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
         let v = cell(&trace, 1, M_RUNNING_START);
         set_cell(&mut trace, 1, M_RUNNING_START, v + TestField::ONE);
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
@@ -546,9 +663,10 @@ mod tests {
         let index = 100;
         let (t, ctx) = (secrets[index], ctx_of(index as u32));
         let (path_bits, siblings) = tree.path(index).expect("path");
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
 
         // log_blowup=3, fast test query params. The prover seeds the blinding RNG with its
         // (secret) entropy (7, 8); the VERIFIER must succeed with DIFFERENT seeds (0, 1) —
@@ -570,10 +688,20 @@ mod tests {
                 .is_err(),
             "zk verifier must reject a tampered nullifier"
         );
+
+        // A substituted payload digest must be rejected under the hiding PCS too.
+        let mut bad = pubs.clone();
+        bad[PUB_SIGNAL_START + 4] += TestField::ONE;
+        assert!(
+            StarkVerifier::new(zk_config_with_params(3, 2, 1, 0, 1))
+                .verify(&UnlinkableMembershipAir, &proof, &bad)
+                .is_err(),
+            "zk verifier must reject a tampered signal"
+        );
     }
 
-    /// Full STARK prove → verify round-trip at depth 4 (power-of-two height), plus a negative
-    /// (wrong nullifier) against the REAL prover/verifier.
+    /// Full STARK prove → verify round-trip at depth 4 (power-of-two height), plus negatives
+    /// (wrong nullifier, wrong signal) against the REAL prover/verifier.
     #[test]
     fn membership_real_prover_round_trip_and_negative() {
         use crate::stark::{StarkProver, StarkVerifier, fast_proof_config};
@@ -582,9 +710,10 @@ mod tests {
         let index = 11;
         let (t, ctx) = (secrets[index], ctx_of(index as u32));
         let (path_bits, siblings) = tree.path(index).expect("path");
-        let trace = generate_membership_trace::<TestField>(&t, &ctx, &path_bits, &siblings);
+        let trace =
+            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
         let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n);
+        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
 
         let cfg = fast_proof_config();
         let proof = StarkProver::new(cfg.clone())
@@ -598,10 +727,20 @@ mod tests {
         let mut bad = pubs.clone();
         bad[PUB_NULL_START] += TestField::ONE;
         assert!(
-            StarkVerifier::new(cfg)
+            StarkVerifier::new(cfg.clone())
                 .verify(&UnlinkableMembershipAir, &proof, &bad)
                 .is_err(),
             "verifier must reject a tampered nullifier"
+        );
+
+        // The same proof against a different public signal (a substituted payload) is rejected.
+        let mut bad = pubs.clone();
+        bad[PUB_SIGNAL_START] += TestField::ONE;
+        assert!(
+            StarkVerifier::new(cfg)
+                .verify(&UnlinkableMembershipAir, &proof, &bad)
+                .is_err(),
+            "verifier must reject a tampered signal"
         );
     }
 }

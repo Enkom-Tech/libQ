@@ -6,34 +6,24 @@
 #[cfg(feature = "alloc")]
 use alloc::format;
 
-use subtle::ConstantTimeEq;
+use subtle::{Choice, ConstantTimeEq};
 
+use super::constant_time;
 use crate::error::HpkeError;
 
-/// Constant-time comparison for sensitive data
+/// Constant-time comparison for sensitive data (a length mismatch returns false).
 pub fn constant_time_compare(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    a.ct_eq(b).into()
+    constant_time::constant_time_eq(a, b)
 }
 
 /// Constant-time selection between two values
 pub fn constant_time_select(condition: bool, true_value: u8, false_value: u8) -> u8 {
-    let mask = if condition { 0xFF } else { 0x00 };
-    (true_value & mask) | (false_value & !mask)
+    constant_time::constant_time_select(u8::from(condition), true_value, false_value)
 }
 
 /// Constant-time conditional copy
 pub fn constant_time_copy(condition: bool, src: &[u8], dst: &mut [u8]) {
-    if src.len() != dst.len() {
-        return;
-    }
-
-    let mask = if condition { 0xFF } else { 0x00 };
-    for (s, d) in src.iter().zip(dst.iter_mut()) {
-        *d = (*d & !mask) | (*s & mask);
-    }
+    constant_time::constant_time_copy(u8::from(condition), dst, src);
 }
 
 /// Side-channel resistant key validation
@@ -136,19 +126,15 @@ pub fn check_entropy_side_channel_resistant(data: &[u8], min_unique_bytes: usize
         return false;
     }
 
-    // Count unique bytes in constant time
+    // Count unique bytes in constant time: every byte is compared against every value, with no
+    // early exit and no data-dependent branch.
     let mut unique_count = 0usize;
-    for i in 0..256 {
-        let mut found = false;
+    for value in 0..=u8::MAX {
+        let mut found = Choice::from(0u8);
         for &byte in data {
-            if byte == i as u8 {
-                found = true;
-                break;
-            }
+            found |= byte.ct_eq(&value);
         }
-        if found {
-            unique_count += 1;
-        }
+        unique_count += usize::from(found.unwrap_u8());
     }
 
     unique_count >= min_unique_bytes
@@ -171,6 +157,28 @@ mod tests {
         assert!(constant_time_compare(a, b));
         assert!(!constant_time_compare(a, c));
         assert!(!constant_time_compare(a, d));
+    }
+
+    /// Same-length inputs differing in one bit, for every bit position: a partial compare fails.
+    #[test]
+    fn compare_rejects_every_single_bit_change() {
+        for len in [1usize, 32, 33, 64] {
+            let a: Vec<u8> = (0..len).map(|i| (i * 131 + 7) as u8).collect();
+            assert!(
+                constant_time_compare(&a, &a.clone()),
+                "len {len}: equal inputs"
+            );
+            for byte in 0..len {
+                for bit in 0..8 {
+                    let mut b = a.clone();
+                    b[byte] ^= 1 << bit;
+                    assert!(
+                        !constant_time_compare(&a, &b),
+                        "len {len}: change at byte {byte} bit {bit} was accepted"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -15,9 +15,11 @@ use lib_q_zkp::air::{
     CTX_ELEMS, SECRET_T_ELEMS, WideDigest, membership_leaf, membership_nullifier,
 };
 use lib_q_zkp::membership::{
-    CTX_BYTES, MAX_DEPTH, MembershipWitness, PUBLIC_STATEMENT_BYTES, WIDE_DIGEST_BYTES,
+    CTX_BYTES, MAX_DEPTH, MembershipWitness, PUBLIC_STATEMENT_BYTES, SIGNAL_BYTES,
+    WIDE_DIGEST_BYTES, decode_public_statement, membership_signal,
     prove_unlinkable_membership_with_config, public_statement_bytes, statement_domain,
-    verify_unlinkable_membership_with_config, wide_digest_from_bytes, wide_digest_to_bytes,
+    verify_unlinkable_membership_bytes, verify_unlinkable_membership_with_config,
+    wide_digest_from_bytes, wide_digest_to_bytes,
 };
 use lib_q_zkp::merkle::WidePoseidonMerkleTree;
 use lib_q_zkp::stark::membership_fast_config;
@@ -32,6 +34,11 @@ fn secret(seed: u32) -> [Fe; SECRET_T_ELEMS] {
 }
 fn ctx_of(seed: u32) -> [Fe; CTX_ELEMS] {
     core::array::from_fn(|i| fe(seed * 13 + i as u32 + 100))
+}
+
+/// The signal of a stand-in ballot ciphertext numbered `seed`.
+fn ballot_signal(seed: u32) -> WideDigest {
+    membership_signal(format!("ballot ciphertext #{seed}").as_bytes())
 }
 
 fn build(n: u32) -> (WidePoseidonMerkleTree, Vec<[Fe; SECRET_T_ELEMS]>) {
@@ -51,6 +58,7 @@ fn witness(
     MembershipWitness {
         t: secrets[index],
         ctx: ctx_of(ctx_seed),
+        signal: ballot_signal(ctx_seed),
         path_bits,
         siblings,
     }
@@ -71,6 +79,7 @@ fn round_trip_every_member() {
                 &tree.root(),
                 &w.ctx,
                 &nullifier,
+                &w.signal,
                 cfg.clone()
             )
             .expect("verify"),
@@ -89,8 +98,15 @@ fn round_trip_power_of_two_depth() {
     let (nullifier, proof) =
         prove_unlinkable_membership_with_config(&w, cfg.clone()).expect("prove");
     assert!(
-        verify_unlinkable_membership_with_config(&proof, &tree.root(), &w.ctx, &nullifier, cfg)
-            .expect("verify")
+        verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &w.ctx,
+            &nullifier,
+            &w.signal,
+            cfg
+        )
+        .expect("verify")
     );
 }
 
@@ -135,6 +151,7 @@ fn verify_rejects_wrong_public_inputs() {
             &membership_leaf(&secret(4242)),
             &w.ctx,
             &nullifier,
+            &w.signal,
             cfg.clone()
         )
         .unwrap()
@@ -146,6 +163,7 @@ fn verify_rejects_wrong_public_inputs() {
             &tree.root(),
             &ctx_of(99),
             &nullifier,
+            &w.signal,
             cfg.clone()
         )
         .unwrap()
@@ -154,8 +172,15 @@ fn verify_rejects_wrong_public_inputs() {
     let mut bad_n = nullifier;
     bad_n[2] += fe(1);
     assert!(
-        !verify_unlinkable_membership_with_config(&proof, &tree.root(), &w.ctx, &bad_n, cfg)
-            .unwrap()
+        !verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &w.ctx,
+            &bad_n,
+            &w.signal,
+            cfg
+        )
+        .unwrap()
     );
 }
 
@@ -170,6 +195,7 @@ fn non_member_secret_does_not_verify_against_tree_root() {
     let forged = MembershipWitness {
         t: secret(123_456), // not in the tree
         ctx: ctx_of(2),
+        signal: ballot_signal(2),
         path_bits: real.path_bits.clone(),
         siblings: real.siblings.clone(),
     };
@@ -181,6 +207,7 @@ fn non_member_secret_does_not_verify_against_tree_root() {
             &tree.root(),
             &forged.ctx,
             &nullifier,
+            &forged.signal,
             cfg
         )
         .unwrap(),
@@ -197,6 +224,7 @@ fn input_validation_and_dos_limits() {
     let empty = MembershipWitness {
         t: secret(1),
         ctx: ctx_of(1),
+        signal: ballot_signal(1),
         path_bits: vec![],
         siblings: vec![],
     };
@@ -206,6 +234,7 @@ fn input_validation_and_dos_limits() {
     let too_deep = MembershipWitness {
         t: secret(1),
         ctx: ctx_of(1),
+        signal: ballot_signal(1),
         path_bits: vec![false; MAX_DEPTH + 1],
         siblings: vec![zero_sib; MAX_DEPTH + 1],
     };
@@ -215,6 +244,7 @@ fn input_validation_and_dos_limits() {
     let mismatch = MembershipWitness {
         t: secret(1),
         ctx: ctx_of(1),
+        signal: ballot_signal(1),
         path_bits: vec![false, true, false],
         siblings: vec![zero_sib, zero_sib],
     };
@@ -233,9 +263,14 @@ fn serialization_round_trips() {
     assert_eq!(root_bytes.len(), WIDE_DIGEST_BYTES);
     assert_eq!(wide_digest_from_bytes(&root_bytes).unwrap(), root);
 
-    // Public-statement encoding `root ‖ ctx ‖ N`.
-    let stmt = public_statement_bytes(&root, &w_ctx, &nullifier);
+    // Public-statement encoding `root ‖ ctx ‖ N ‖ signal`.
+    let signal = ballot_signal(7);
+    let stmt = public_statement_bytes(&root, &w_ctx, &nullifier, &signal);
     assert_eq!(stmt.len(), PUBLIC_STATEMENT_BYTES);
+    assert_eq!(
+        decode_public_statement(&stmt).unwrap(),
+        (root, w_ctx, nullifier, signal)
+    );
     assert_eq!(
         wide_digest_from_bytes(&stmt[..WIDE_DIGEST_BYTES]).unwrap(),
         root
@@ -243,6 +278,10 @@ fn serialization_round_trips() {
     assert_eq!(
         wide_digest_from_bytes(&stmt[WIDE_DIGEST_BYTES + CTX_BYTES..]).unwrap(),
         nullifier
+    );
+    assert_eq!(
+        wide_digest_from_bytes(&stmt[PUBLIC_STATEMENT_BYTES - SIGNAL_BYTES..]).unwrap(),
+        signal
     );
 
     // Too-short buffers are rejected, not truncated.
@@ -267,6 +306,7 @@ fn rejects_mismatched_declared_depth() {
             &tree.root(),
             &w.ctx,
             &nullifier,
+            &w.signal,
             cfg.clone()
         )
         .unwrap()
@@ -279,8 +319,15 @@ fn rejects_mismatched_declared_depth() {
         zk: false,
     };
     assert!(
-        !verify_unlinkable_membership_with_config(&proof, &tree.root(), &w.ctx, &nullifier, cfg)
-            .unwrap(),
+        !verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &w.ctx,
+            &nullifier,
+            &w.signal,
+            cfg
+        )
+        .unwrap(),
         "depth-confusion guard must reject a relabelled tree_depth"
     );
 }
@@ -288,4 +335,188 @@ fn rejects_mismatched_declared_depth() {
 #[test]
 fn statement_domain_is_pinned() {
     assert_eq!(statement_domain(), "libq.zkfri.membership.v0");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ballot binding: the `signal` public input. In the e-voting model `ctx` is the election, `N` the
+// voter's per-election nullifier and `signal = membership_signal(kem_ciphertext)`.
+// ---------------------------------------------------------------------------------------------
+
+/// Known-answer vector for a fixed proof with a bound ballot digest (fast test config): the
+/// 136-byte public statement, and the SHA3-256 of the deterministic transparent proof body.
+///
+/// Provenance: self-generated by this code. The `signal` (last 40 bytes of the statement) was
+/// cross-checked against an independent from-scratch cSHAKE256 implementation; the root and `N`
+/// are Poseidon-256 outputs with no external reference. A change to either pin is a wire or
+/// prover change and must be reviewed as one.
+#[test]
+fn kat_proof_with_bound_ballot_digest() {
+    let (tree, secrets) = build(8);
+    let cfg = membership_fast_config();
+    let (path_bits, siblings) = tree.path(5).expect("path");
+    let w = MembershipWitness {
+        t: secrets[5],
+        ctx: ctx_of(3),
+        signal: membership_signal(b"KAT ballot ciphertext"),
+        path_bits,
+        siblings,
+    };
+    let (nullifier, proof) =
+        prove_unlinkable_membership_with_config(&w, cfg.clone()).expect("prove");
+    let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
+    assert_eq!(hex::encode(&stmt), KAT_STATEMENT_HEX);
+
+    // Proving is deterministic for fixed inputs (transparent prover).
+    let (_, again) = prove_unlinkable_membership_with_config(&w, cfg.clone()).expect("prove");
+    assert_eq!(
+        again.data, proof.data,
+        "transparent proving must be deterministic"
+    );
+    let digest = {
+        use lib_q_sha3::Digest;
+        hex::encode(lib_q_sha3::Sha3_256::digest(&proof.data))
+    };
+    assert_eq!(digest, KAT_PROOF_SHA3_256_HEX);
+
+    assert!(
+        verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &w.ctx,
+            &nullifier,
+            &w.signal,
+            cfg
+        )
+        .unwrap()
+    );
+}
+
+const KAT_STATEMENT_HEX: &str = "7a79e038d5d95e4a70ad040fb37b7255ab0cde78cdea2e251ffa5401c574544f5038f3625be2ff7c8b000000000000008c0000000000000085753f2fdb546e39b23d3f51d456f9137bf5317daa5c8d783682ce0690f9e309dc84fb38c439e328506aaf273221c53b8c0fb910c3f3d268293f261214777d7cb6e68076cc6d4a3773cea3012d4c5e47";
+const KAT_PROOF_SHA3_256_HEX: &str =
+    "15f4661300806969066098287acd270597e4b681e24cf50b7cd213681869b54f";
+
+/// Ballot substitution: a captured `(N, proof)` re-posted next to a different ciphertext does
+/// not verify, while it still verifies for the ciphertext it was made for.
+#[test]
+fn substituted_ballot_is_rejected() {
+    let (tree, secrets) = build(8);
+    let cfg = membership_fast_config();
+    let mut w = witness(&tree, &secrets, 2, 11);
+    w.signal = membership_signal(b"voter 2 ballot: candidate A");
+    let (nullifier, proof) =
+        prove_unlinkable_membership_with_config(&w, cfg.clone()).expect("prove");
+
+    let verify_for = |payload: &[u8]| {
+        verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &w.ctx,
+            &nullifier,
+            &membership_signal(payload),
+            cfg.clone(),
+        )
+        .unwrap()
+    };
+    assert!(verify_for(b"voter 2 ballot: candidate A"));
+    assert!(
+        !verify_for(b"voter 2 ballot: candidate B"),
+        "substituted ballot must fail"
+    );
+    assert!(!verify_for(b""), "empty payload must fail");
+}
+
+/// A signal-less statement (the old 96-byte `root ‖ ctx ‖ N`) is a typed error from the byte
+/// verifier and from the generic `ZkpVerifier`, never a verification against a missing digest.
+#[test]
+fn statement_without_ballot_digest_is_a_typed_error() {
+    let (tree, secrets) = build(8);
+    let w = witness(&tree, &secrets, 6, 4);
+    let (nullifier, proof) =
+        prove_unlinkable_membership_with_config(&w, membership_fast_config()).expect("prove");
+    let full = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
+    let without_signal = &full[..PUBLIC_STATEMENT_BYTES - SIGNAL_BYTES];
+
+    for stmt in [without_signal, &full[..PUBLIC_STATEMENT_BYTES - 1], &[][..]] {
+        assert!(
+            matches!(
+                verify_unlinkable_membership_bytes(&proof, stmt),
+                Err(lib_q_core::Error::InvalidState { .. })
+            ),
+            "{}-byte statement must be a typed error",
+            stmt.len()
+        );
+        assert!(
+            lib_q_zkp::ZkpVerifier::new()
+                .verify(proof.clone(), stmt)
+                .is_err()
+        );
+    }
+}
+
+/// Wrong election: a proof for one election (`ctx`) does not verify under another.
+#[test]
+fn wrong_election_is_rejected() {
+    let (tree, secrets) = build(8);
+    let cfg = membership_fast_config();
+    let w = witness(&tree, &secrets, 7, 21);
+    let (nullifier, proof) =
+        prove_unlinkable_membership_with_config(&w, cfg.clone()).expect("prove");
+
+    let other_election = ctx_of(22);
+    assert!(
+        !verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &other_election,
+            &nullifier,
+            &w.signal,
+            cfg.clone()
+        )
+        .unwrap()
+    );
+    // Even with the nullifier the voter WOULD have in the other election, it fails.
+    assert!(
+        !verify_unlinkable_membership_with_config(
+            &proof,
+            &tree.root(),
+            &other_election,
+            &membership_nullifier(&secrets[7], &other_election),
+            &w.signal,
+            cfg
+        )
+        .unwrap()
+    );
+}
+
+/// Re-vote: one voter, one election, two different ballots. Both proofs carry the SAME
+/// nullifier (so the board's "last one per nullifier counts" rule sees a collision), each
+/// verifies only for its own ballot, and the signal never perturbs the nullifier.
+#[test]
+fn revote_nullifier_collides_and_each_ballot_binds() {
+    let (tree, secrets) = build(8);
+    let cfg = membership_fast_config();
+    let mut first = witness(&tree, &secrets, 4, 30);
+    first.signal = membership_signal(b"first ballot");
+    let mut second = first.clone();
+    second.signal = membership_signal(b"second ballot");
+
+    let (n1, p1) = prove_unlinkable_membership_with_config(&first, cfg.clone()).expect("prove");
+    let (n2, p2) = prove_unlinkable_membership_with_config(&second, cfg.clone()).expect("prove");
+    assert_eq!(n1, n2, "re-votes under one election must collide on N");
+    assert_eq!(n1, membership_nullifier(&secrets[4], &first.ctx));
+
+    let ok = |p, s: &WideDigest| {
+        verify_unlinkable_membership_with_config(p, &tree.root(), &first.ctx, &n1, s, cfg.clone())
+            .unwrap()
+    };
+    assert!(ok(&p1, &first.signal));
+    assert!(ok(&p2, &second.signal));
+    assert!(
+        !ok(&p1, &second.signal),
+        "first proof must not carry the second ballot"
+    );
+    assert!(
+        !ok(&p2, &first.signal),
+        "second proof must not carry the first ballot"
+    );
 }

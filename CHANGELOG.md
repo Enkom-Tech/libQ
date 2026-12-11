@@ -35,6 +35,15 @@ All notable changes to this workspace are documented here. Versions follow the s
 
 ### Security
 
+- **`lib-q-ml-kem`, `lib-q-hpke`, `lib-q-threshold-kem-lattice`: secret-dependent compares and
+  selects go through `subtle` in every build.** No change to any output. ML-KEM decapsulation's
+  re-encryption check and its K / K-bar select used a hand-written mask compare in the default
+  build, which nothing stopped the compiler from turning into a branch; only `hardened` used
+  `subtle`. Both builds now share one `subtle`-based module (`hardened` still adds its
+  arithmetic-domain check). The HPKE constant-time helpers and the threshold-KEM re-encryption
+  check moved to `subtle` as well. `scripts/ci-guard-ct-subtle.sh` keeps the hand-written shapes
+  from returning.
+
 - **Arm B membership STARK: challenge field moved to `GF(q^8)` so it clears 128 bits on the PROVEN
   (Johnson / BCIKS) bound.** `BbChallenge` is now `BinomialExtensionField<BabyBear, 8>`
   (≈247 bits; `BinomialExtensionData<8>` in `lib-q-stark-baby-bear`, constants self-certified by
@@ -160,6 +169,15 @@ All notable changes to this workspace are documented here. Versions follow the s
   public API. The `neon` submodule's `#[cfg]` is corrected from `feature = "simd128"` to
   `all(feature = "simd128", target_arch = "aarch64")`, matching where the NEON backend actually
   exists; it previously compiled (as a portable stub) on any `simd128`-enabled target.
+
+- **`lib-q-ml-kem` is a plain `rlib` and builds and tests `no_std` + `alloc`.** The crate no
+  longer declares `crate-type = ["cdylib", ...]`, so `cargo test -p lib-q-ml-kem
+  --no-default-features` links on the host and the crate builds for `thumbv7em-none-eabihf` and
+  `wasm32-unknown-unknown` without `std`. A build that relied on `lib-q-ml-kem` itself producing
+  a `cdylib` must wrap it in its own crate. The `wasm-pack` `cdylib` is the new unpublished
+  `lib-q-ml-kem-wasm` crate. The npm package is still `@lib-q/ml-kem` with the same exports, but
+  its generated files are now named `lib_q_ml_kem_wasm.*` (was `lib_q_ml_kem.*`): imports of the
+  package name are unaffected, deep imports of a file path and integrity pins must be updated.
 
 ### CI
 

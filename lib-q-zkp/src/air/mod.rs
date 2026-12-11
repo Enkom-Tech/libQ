@@ -122,8 +122,8 @@ pub use session_key::{
 };
 pub use unlinkable_membership::{
     CTX_ELEMS, MEMBERSHIP_DOMAIN_STR, MEMBERSHIP_NUM_PUBLIC, MEMBERSHIP_ROW_WIDTH, SECRET_T_ELEMS,
-    UnlinkableMembershipAir, generate_membership_trace, membership_domain, membership_leaf,
-    membership_nullifier, membership_public_values,
+    SIGNAL_ELEMS, UnlinkableMembershipAir, generate_membership_trace, membership_domain,
+    membership_leaf, membership_nullifier, membership_public_values,
 };
 pub use wide_hash::{
     WIDE_DIGEST_ELEMS, WideDigest, poseidon256_perm_truncated, poseidon256_wide_hash,

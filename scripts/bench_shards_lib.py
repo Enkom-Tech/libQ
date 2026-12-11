@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -48,11 +49,17 @@ def lib_bench_enabled(package: str, manifest_path: Path | None = None) -> bool:
     return lib.get("bench", True) is not False
 
 
-def expand_enabled_features(data: dict[str, Any], features: str) -> set[str]:
-    """Resolve feature names implied by [features] (e.g. std -> alloc)."""
+def expand_enabled_features(
+    data: dict[str, Any], features: str, *, default_features: bool = True
+) -> set[str]:
+    """Resolve the features cargo enables for `--features <features>` (e.g. std -> alloc).
+
+    Like cargo, the package's `default` features stay on unless default_features is False
+    (`--no-default-features`). The bench scripts never pass that flag.
+    """
     enabled = {f.strip() for f in features.split(",") if f.strip()}
-    if not enabled:
-        enabled = set(data.get("features", {}).get("default", []))
+    if default_features:
+        enabled |= set(data.get("features", {}).get("default", []))
 
     feature_defs: dict[str, list[str]] = data.get("features", {})
     changed = True
@@ -170,11 +177,14 @@ def criterion_bench_names(
     cmd = ["cargo", "bench", "-p", package, "--no-run"]
     if features:
         cmd.extend(["--features", features])
+    # The "Executable benches" marker below is matched as plain text. CI sets
+    # CARGO_TERM_COLOR=always, which puts ANSI codes inside it and leaves nothing to match.
     proc = subprocess.run(
         cmd,
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        env={**os.environ, "CARGO_TERM_COLOR": "never"},
     )
     if proc.returncode != 0:
         raise SystemExit(

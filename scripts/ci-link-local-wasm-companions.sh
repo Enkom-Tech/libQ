@@ -89,8 +89,8 @@ find_wasm_pack() {
 }
 WASM_PACK_BIN="$(find_wasm_pack || true)"
 if [[ -z "$WASM_PACK_BIN" ]]; then
-  echo "ci-link-local-wasm-companions: installing wasm-pack (cargo install --locked)" >&2
-  cargo install wasm-pack --locked
+  echo "ci-link-local-wasm-companions: installing wasm-pack" >&2
+  cargo install wasm-pack --locked --version 0.15.1
   WASM_PACK_BIN="$(find_wasm_pack)" || {
     echo "ci-link-local-wasm-companions: wasm-pack installed, but it is neither on PATH nor in $CARGO_BIN_DIR" >&2
     exit 1

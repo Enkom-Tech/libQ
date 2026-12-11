@@ -21,6 +21,7 @@ members = [
     "lib-q-hqc/traits",
     "lib-q-kem",
     "lib-q-ml-kem",
+    "lib-q-ml-kem-wasm",
     # Signatures
     "lib-q-fn-dsa",
     "lib-q-mayo",

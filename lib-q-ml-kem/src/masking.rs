@@ -14,7 +14,7 @@
 //! intermediate butterfly values without changing the mathematical result.
 //!
 //! **PolyZeroTestAB (coefficient / arithmetic domain):** decapsulation combines byte-wise
-//! [`ciphertexts_equal_ct`] with [`ciphertexts_equal_arithmetic_domain_ct`], which decodes `u` and
+//! [`crate::ct::ciphertexts_equal_ct`] with [`ciphertexts_equal_arithmetic_domain_ct`], which decodes `u` and
 //! `v` and compares every coefficient with `subtle`. Both must agree to select `Kp` (logical
 //! ciphertext equality in the ring implies both checks pass).
 
@@ -30,7 +30,6 @@ use crate::crypto::PrfOutput;
 use crate::encode::Encode;
 pub(crate) use crate::hardened_rng::OsRngFill;
 use crate::param::{ArraySize, CbdSamplingSize, EncodedCiphertext, KemParams};
-use crate::util::B32;
 
 /// Constant-time lookup into `Eta::ONES` using the decoded CBD index `v`.
 #[allow(clippy::cast_possible_truncation)]
@@ -140,16 +139,6 @@ fn random_fe<R: Rng>(rng: &mut R) -> FieldElement {
     FieldElement::from_u16_reduced(u16::from_le_bytes(buf))
 }
 
-/// Constant-time equality of two ML-KEM ciphertext byte arrays.
-pub(crate) fn ciphertexts_equal_ct(a: &[u8], b: &[u8]) -> Choice {
-    debug_assert_eq!(a.len(), b.len());
-    let mut eq = Choice::from(1u8);
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        eq &= x.ct_eq(&y);
-    }
-    eq
-}
-
 fn polynomial_ct_eq(a: &Polynomial, b: &Polynomial) -> Choice {
     let mut eq = Choice::from(1u8);
     for i in 0..256 {
@@ -184,15 +173,6 @@ pub(crate) fn ciphertexts_equal_arithmetic_domain_ct<P: KemParams>(
     polynomial_vector_ct_eq(&ua, &ub) & polynomial_ct_eq(&va, &vb)
 }
 
-/// Select `lhs` or `rhs` per byte using the same `Choice` (implicit rejection mux).
-pub(crate) fn select_shared_key_bytes_ct(eq: Choice, lhs: &B32, rhs: &B32) -> B32 {
-    let mut out = B32::default();
-    for i in 0..32 {
-        out[i] = u8::conditional_select(&rhs[i], &lhs[i], eq);
-    }
-    out
-}
-
 #[cfg(test)]
 #[allow(clippy::cast_possible_truncation)]
 mod tests {
@@ -203,6 +183,7 @@ mod tests {
     use crate::algebra::PolynomialVector;
     use crate::param::ParameterSet;
     use crate::pke::DecryptionKey;
+    use crate::util::B32;
 
     struct CountingRng(u64);
 

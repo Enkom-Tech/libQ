@@ -2,6 +2,10 @@
 # Use when CD completed Rust publish but npm failed (workflow_dispatch).
 name: NPM Publish Only
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:
@@ -97,7 +101,7 @@ jobs:
             package-description: "Post-quantum cryptography library for Node.js (complete package)"
             package-keywords: "cryptography,post-quantum,security,wasm"
             features: "wasm,all-algorithms,ml-kem"
-          - working-directory: "lib-q-ml-kem"
+          - working-directory: "lib-q-ml-kem-wasm"
             package-name: "@lib-q/ml-kem"
             package-description: "NIST ML-KEM (Module-Lattice-based Key Encapsulation Mechanism) for Node.js"
             package-keywords: "cryptography,post-quantum,ml-kem,key-encapsulation,nist,wasm"

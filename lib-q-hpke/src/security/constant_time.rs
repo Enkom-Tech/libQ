@@ -1,20 +1,19 @@
 //! Constant-time operations for cryptographic security
+//!
+//! Every helper here is a thin wrapper over `subtle` (`ConstantTimeEq`, `ConditionallySelectable`),
+//! whose `Choice` values pass through an optimisation barrier, so the compiler cannot turn a
+//! comparison or a mask-select into a branch. This is the crate's single implementation;
+//! [`super::side_channel_protection`] delegates to it.
+
+use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 
 /// Constant-time equality comparison
 ///
 /// This function performs a constant-time comparison of two byte slices
 /// to prevent timing attacks. It returns true if the slices are equal,
-/// false otherwise.
+/// false otherwise. Lengths are public: a length mismatch returns false.
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-
-    let mut result = 0u8;
-    for (x, y) in a.iter().zip(b.iter()) {
-        result |= x ^ y;
-    }
-    result == 0
+    a.ct_eq(b).into()
 }
 
 /// Constant-time selection
@@ -22,8 +21,7 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 /// Returns a if choice is 1, b if choice is 0.
 /// Choice must be 0 or 1, otherwise behavior is undefined.
 pub fn constant_time_select(choice: u8, a: u8, b: u8) -> u8 {
-    let mask = 0u8.wrapping_sub(choice);
-    (a & mask) | (b & !mask)
+    u8::conditional_select(&b, &a, Choice::from(choice))
 }
 
 /// Constant-time conditional copy
@@ -35,9 +33,9 @@ pub fn constant_time_copy(choice: u8, dst: &mut [u8], src: &[u8]) {
         return;
     }
 
-    let mask = 0u8.wrapping_sub(choice);
+    let choice = Choice::from(choice);
     for (d, s) in dst.iter_mut().zip(src.iter()) {
-        *d = (*d & !mask) | (*s & mask);
+        d.conditional_assign(s, choice);
     }
 }
 
@@ -50,11 +48,9 @@ pub fn constant_time_swap(choice: u8, a: &mut [u8], b: &mut [u8]) {
         return;
     }
 
-    let mask = 0u8.wrapping_sub(choice);
+    let choice = Choice::from(choice);
     for (a_elem, b_elem) in a.iter_mut().zip(b.iter_mut()) {
-        let temp = *a_elem;
-        *a_elem = (*a_elem & !mask) | (*b_elem & mask);
-        *b_elem = (*b_elem & !mask) | (temp & mask);
+        u8::conditional_swap(a_elem, b_elem, choice);
     }
 }
 
@@ -63,9 +59,9 @@ pub fn constant_time_swap(choice: u8, a: &mut [u8], b: &mut [u8]) {
 /// If choice is 1, zeros out the slice. If choice is 0, leaves it unchanged.
 /// Choice must be 0 or 1, otherwise behavior is undefined.
 pub fn constant_time_zero(choice: u8, data: &mut [u8]) {
-    let mask = 0u8.wrapping_sub(choice);
+    let choice = Choice::from(choice);
     for byte in data.iter_mut() {
-        *byte &= !mask;
+        byte.conditional_assign(&0, choice);
     }
 }
 
@@ -84,6 +80,39 @@ mod tests {
         assert!(!constant_time_eq(a, c));
         assert!(!constant_time_eq(a, d));
         assert!(!constant_time_eq(b"", b"a"));
+    }
+
+    /// A compare that skips any byte, or any bit of a byte, must fail here: the two inputs have
+    /// the same length and differ in exactly one bit, for every bit position in turn. The sizes
+    /// cover the public key and commitment lengths this function guards, plus short and odd ones.
+    #[test]
+    fn eq_rejects_every_single_bit_change() {
+        let mut full = [0u8; 1184];
+        for (i, byte) in full.iter_mut().enumerate() {
+            *byte = (i * 131 + 7) as u8;
+        }
+        for len in [1usize, 2, 31, 32, 33, 64, 1184] {
+            let a = &full[..len];
+            let mut changed = full;
+            assert!(
+                constant_time_eq(a, &changed[..len]),
+                "len {len}: equal inputs"
+            );
+            for byte in 0..len {
+                for bit in 0..8 {
+                    changed[byte] ^= 1 << bit;
+                    assert!(
+                        !constant_time_eq(a, &changed[..len]),
+                        "len {len}: change at byte {byte} bit {bit} was accepted"
+                    );
+                    assert!(
+                        !constant_time_eq(&changed[..len], a),
+                        "len {len}: change at byte {byte} bit {bit} was accepted (swapped)"
+                    );
+                    changed[byte] ^= 1 << bit;
+                }
+            }
+        }
     }
 
     #[test]

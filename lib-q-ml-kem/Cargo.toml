@@ -22,7 +22,7 @@ ignored = [
 ]
 [features]
 default = ["std"]
-std = ["lib-q-random?/std"] # When enabled, the crate is not `#![no_std]` (links `std`, providing the global allocator required by the `cdylib` output). `no_std` consumers must use `default-features = false`.
+std = ["lib-q-random?/std"] # When enabled, the crate is not `#![no_std]`. `no_std` + `alloc` consumers use `default-features = false`.
 deterministic = [] # Expose deterministic generation and encapsulation functions
 random = ["dep:lib-q-random", "lib-q-random/alloc"]
 # JS/WASM bindings handle decapsulation keys and shared secrets; the `zeroize` crate is always linked for safe memory hygiene on the Rust side of the boundary.
@@ -69,14 +69,9 @@ getrandom = { workspace = true, default-features = false, features = ["wasm_js"]
 bench = false
 name = "lib_q_ml_kem"
 path = "src/lib.rs"
-# wasm-pack requires `cdylib` in this manifest; `rlib` remains for Rust consumers. A native
-# cdylib needs std for the global allocator, panic handler, and unwind runtime, so every
-# dependency path and CI entry that activates this crate on native targets must include the
-# `std` feature (see lib-q-kem `ml-kem` feature and `.github/actions/rust-build`).
-crate-type = ["cdylib", "rlib"]
-
-[package.metadata.wasm-pack.profile.release]
-wasm-opt = ["-Oz", "--enable-bulk-memory"]
+# A plain `rlib`, so the crate builds and tests `no_std` + `alloc` on any target. The wasm-pack
+# `cdylib` (the `@lib-q/ml-kem` npm package) is the thin `lib-q-ml-kem-wasm` crate, which
+# re-exports the `wasm` module below.
 
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]
 # Conformance test only: `lib-q-types` holds the sizes `lib-q-core::SecurityConstants` reads;

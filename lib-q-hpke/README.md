@@ -174,6 +174,24 @@ cargo test --test authpsk_mode_comprehensive_tests
 cargo test --test security_validation_comprehensive_tests
 ```
 
+### Performance budget
+
+Message-size round trips in `security_validation_comprehensive_tests` assert correctness,
+not wall-clock latency. The `performance_security` Criterion benchmark owns the
+100 ms per-operation seal/open budget for 16, 64, 256, 1024, 4096 and 16384-byte messages
+using the default cipher suite and ML-KEM-512 recipient keys. Key generation and
+open's input preparation are outside the measured region. The budget applies to
+the mean per operation in each Criterion sample, not to individual decryptions.
+
+```bash
+cargo bench -p lib-q-hpke --features std --bench performance_security
+```
+
+The benchmark is registered in the performance CI shard manifest. Run it on an
+otherwise idle runner; contention can still affect benchmark results. Criterion's
+test mode (`cargo test --all-targets` or `cargo bench ... -- --test`) smoke-tests the
+operations without enforcing latency budgets.
+
 ## Wire sizes (KEM)
 
 Public key and encapsulated ciphertext lengths match [`HpkeKem`](src/types.rs) (`public_key_len` / `enc_len`):

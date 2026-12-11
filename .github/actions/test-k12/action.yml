@@ -53,7 +53,7 @@ runs:
       shell: bash
       run: |
         echo "Running security audit for K12..."
-        cargo install cargo-audit --locked
+        cargo install cargo-audit --locked --version 0.23.0
         cargo audit --deny warnings
         echo "Security audit completed successfully"
     

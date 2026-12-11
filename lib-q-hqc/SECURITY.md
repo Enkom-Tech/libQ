@@ -156,12 +156,11 @@ attack, also 100% success, by exploiting unintended share recombination. `suppor
 the long-term secret `x`/`y` in keygen (higher severity); `support2` samples ephemeral
 encryption noise `r1`/`r2`/`e` (same attack class, lower severity).
 
-Distinct from ePrint 2026/1491, which targets load/store
-leakage of `vect_generate_random_support1`/`2`'s *output* support words — a different
-observable (memory access pattern) than this paper's target (the sampler's data-dependent
-*control flow*, observed via power). Both papers attack the same two functions from
-different angles; the branchless dedup below addresses the control-flow side only, and a
-hardening pass should address both assessments together.
+Distinct from ePrint 2026/1491, which targets the data values transferred by loads
+and stores of the resulting sparse coefficient vectors, including WSV, addition,
+and multiplication. Fixed addresses and branchless selection do not prevent that
+power/EM leakage. The branchless dedup below is not additive secret sharing; see
+the countermeasure decision in the 2026/1491 section.
 
 **What this change implements (`hardened` feature only; default build is byte-for-byte
 unchanged):**
@@ -234,48 +233,26 @@ cutting its inner-loop cost from ~22 to ~6 cycles/word; and (iii) an optional ca
 the public transforms/hash recomputed under a fixed key. All figures are measured on a
 NUCLEO-L4R5ZI (Cortex-M4) board; the paper does not claim or describe an attack.
 
-**Contribution (i), FAFFT poly-mul, is out-of-model for this crate.** libQ does not
-implement FAFFT: `grep -rniE 'fafft|frobenius' src` returns nothing under
-`lib-q-hqc/src`. Polynomial multiplication here is `vect_mul` (`src/hqc_pke.rs:737`),
-which dispatches to the scalar `schoolbook_vect_mul_mod_xnm1`
-(`src/hqc_pke.rs:1029`) or, on `x86_64` with runtime AVX2, a Toom-3 + recursive
-Karatsuba + PCLMUL path (`src/simd/avx2/gf2x.rs`) — neither shares code, structure, or
-register-pressure profile with the paper's bit-sliced Cortex-M4 GP/VFP butterfly, so
-the VMOV-count and sparser-modulus results do not transfer.
+**Contribution (i), FAFFT poly-mul, is out-of-model for this crate.** Polynomial
+multiplication dispatches from `vect_mul` to portable recursive Karatsuba or, on
+`x86_64` with runtime AVX2, Toom-3 + Karatsuba + PCLMUL. Neither is FAFFT or shares
+the paper's bit-sliced Cortex-M4 GP/VFP butterfly register-pressure profile.
+The VMOV-count and sparser-modulus performance results do not transfer.
 
-**Contribution (ii) targets `vect_write_support_to_vector`, not the sampler ePrint 2026/1462
-and 2026/1491 flagged.** Reading the full paper (Section 4) corrects an assumption a source
-read of the abstract alone would invite: HQC's fixed-weight sampling is two steps —
-`vect_generate_random_support1/2` extracts the *ω* support positions from the XOF
-(rejection sampling), then `vect_write_support_to_vector` (WSV) scatters that support
-into the dense length-*n* bit vector. The paper optimizes only the second step, WSV;
-it does not touch, and its Section 4 does not claim to touch, the first step's control
-flow. libQ's WSV (`src/hqc_pke.rs:613-636`) is a line-for-line port of the paper's own
-described *baseline*: for each output word `i` it loops over every support element `j`
-and accumulates `bit_tab[j] & mask` where `mask` is a branchless constant-time
-comparison (`:628-631`, verbatim: `let val1 = 1u32 ^ ((tmp as u32 | tmp.wrapping_neg() as u32) >> 31);
-let mask = (-(val1 as i64)) as u64;`) — the same `mask = -1 xor ((t | -t) >> 31)` construction the
-paper cites (its Eq. 2) as the official implementation's branchless technique that its
-own optimization preserves the constant-time property of while replacing the 8
-mask-instructions/word with 2 predicated `orreq`s. **libQ's WSV is therefore already
-constant-time by the same design the paper starts from** — no data-dependent branch,
-no secret-dependent memory address, loop bounds fixed by `weight`/vector length — and
-the paper's contribution here is a Cortex-M4 Thumb-2 assembly speed optimization of
-that already-safe routine, not a fix for a gap. This is unrelated to ePrint
-2026/1462 and ePrint 2026/1491, which both target `vect_generate_random_
-support1`'s *first*-step rejection sampling (`src/hqc_pke.rs:506`: the rejection
-`break` at `:530`, the O(i) duplicate scan at `:538-540`, tracked as an open GAP with
-hardening follow-ups) — a different function, a different step, and a gap this paper
-does not address at all. The two assessments must not be conflated: this paper gives
-no reason to revise the 2026/1462 and 2026/1491 GAP verdict on `vect_generate_random_support1`,
-and those assessments give no reason to treat WSV as unsafe.
+**Contribution (ii) targets `vect_write_support_to_vector` (WSV), not support
+generation.** HQC first samples support positions with
+`vect_generate_random_support1/2`, then WSV expands them into a coefficient vector.
+libQ's WSV uses fixed loop bounds and branchless word selection; the proposed
+Cortex-M4 predication/unrolling is a performance optimization of that selection.
+It is **not a power/EM countermeasure**: WSV still stores sparse secret words, one
+of the explicit targets in ePrint 2026/1491 Table 2. Earlier text here incorrectly
+restricted that paper to rejection sampling and called WSV safe without this
+qualification. Constant-time addresses/control flow do not establish safe data
+transfers on the memory bus.
 
-No hardening follow-up is warranted from contribution (ii): WSV has no gap to close.
-Adopting the paper's Cortex-M4-specific predicated/unrolled assembly for speed alone
-would mean hand-writing target-specific `unsafe`/asm for one architecture, which cuts
-against this crate's stated pure-Rust, portable, `no_std`/WASM/`thumbv7em-none-eabi`-
-alike posture ("Implementation properties" above, `README.md`) for a routine that is not on this
-crate's measured hot path relative to `schoolbook_vect_mul_mod_xnm1`/AVX2 `gf2x.rs`.
+No target-specific assembly optimization is adopted from contribution (ii).
+The crate retains its portable Rust implementation; this decision does not
+mitigate WSV's load/store leakage.
 
 **Contribution (iii), fixed-key caching, is a protocol/API-level optimization, not a
 security property**, and orthogonal to (i)/(ii): it caches `H(ek)` and the forward
@@ -287,13 +264,9 @@ so adopting it would be an API-shape change for a specific deployment pattern (a
 device repeatedly decapsulating under its own fixed key), not a drop-in optimization;
 noted here for completeness and not evaluated further.
 
-No code change is made here: this section is a documentation-only literature
-assessment (`git diff` for this change touches only this file). This paper found no
-new vulnerability in libQ — its poly-mul target (FAFFT) is absent from this crate, and
-its sampler target (WSV) is already constant-time here by the same design the paper's
-own baseline uses — so nothing here changes the priority, scope, or verdict of
-the hardening follow-ups for the open GAP on the unrelated `vect_generate_random_
-support1` rejection-sampling step.
+This is a performance literature assessment, not evidence that the sparse-vector
+representation is safe. The load/store countermeasure decision below applies to
+WSV and multiplication independently of these optimization proposals.
 
 **Not checked:** reproducing any of the paper's cycle counts (no Cortex-M4 hardware or
 ARM Thumb-2 toolchain measurement in this environment; the `thumbv7em-none-eabi`
@@ -313,121 +286,142 @@ and manual review.
 
 ### Side-channel: load/store leakage of sparse secret vectors (ePrint 2026/1491)
 
-Banegas, Smith, and Zahreddine, "Exploiting Load/Store Leakage of Sparse Vectors for
-Key Recovery in HQC" ([ePrint 2026/1491](https://eprint.iacr.org/2026/1491)), attack
-the HQC reference C implementation on Cortex-M4: they compile it with GCC 14.2.1 `-Os`
-for `ARMv7E-M`, find that the multiply routine loads each 64-bit word of the secret
-sparse vector `y` with an `ldrd` instruction and spills at least one half to the stack,
-and build a zero-word distinguisher from EM traces that classifies each word as
-zero/nonzero. Because `y` (`ω = 66` of `n = 17 669` bits for HQC-1, `hw(y) ≪ n`) is
-overwhelmingly zero, this leaks most of the long-term secret key directly, cutting
-HQC-1 key recovery to ≈2^46 bit operations at 32-bit hint granularity. Their own
-Table 2 names the attacked C functions precisely: `schoolbook_mul` (called from
-`vect_mul`) loading `y` on **every decapsulation** (`u·y`) and on keygen (`h·y`), plus
-`vect_write_support_to_vector` (storing the freshly-sampled support in dense form) and
-`vect_add`.
+**Decision (2026-12-05): neither countermeasure is adopted. Verdict:
+ACCEPTED RISK for non-production research use only; NOT MITIGATED.** This does not
+authorize production use or exclude a physical adversary from the assessment.
+Do not deploy this implementation where an adversary can observe power/EM during
+key generation, encapsulation, or decapsulation. The existing not-production-ready
+status remains in force, including on the CI-built Cortex-M4-class target.
 
-**Correction to an earlier assessment of this issue (2026-08-31):** that
-comment concluded libQ's exposure was "narrowed to the transient `support[]` array in
-the sampler, not a sparse-form multiply" because `PolynomialOps::sparse_dense_mul` is
-off the KEM path (`simd/avx2/mod.rs:53-59`). That conflates two different things:
-`sparse_dense_mul` is an unrelated trait method HQC never calls for its polynomial
-product; the paper's actual target, `vect_mul`→`schoolbook_mul`, is a **dense×dense**
-multiply over a vector that happens to hold a sparse secret — precisely what libQ's
-`schoolbook_vect_mul_mod_xnm1` (`src/hqc_pke.rs:1029`) is. That prior conclusion is
-superseded by this section.
+Banegas, Smith, and Zahreddine, [ePrint 2026/1491](https://eprint.iacr.org/2026/1491),
+attack data-dependent load/store leakage, not just secret-dependent addresses or
+branches. Their Table 2 covers `x`/`y` and `r1`/`r2`/`e` in support expansion,
+addition, and multiplication. The [author-hosted full paper](https://www.cryptme.in/files/papers/load.pdf)
+was read for this decision, including Sections 6.1–6.2; the ePrint PDF endpoint
+returned HTTP 403 when it was requested. The reported zero-word distinguisher and key-recovery
+cost are measurements/estimates for the authors' implementation, not libQ results.
 
-**libQ's structural counterpart, confirmed present and reachable:**
-- `schoolbook_vect_mul_mod_xnm1` (`src/hqc_pke.rs:1029-1075`) is a line-for-line port of
-  the reference C `schoolbook_mul`: it loads `a[i]` once per outer iteration
-  (`src/hqc_pke.rs:1047`, `for (i, &ai) in a.iter().enumerate())`) and tests each of its
-  64 bits in an inner loop (`:1048-1064`) — the same structure the paper diagrams.
-- `vect_mul` (`src/hqc_pke.rs:737-750`) calls it whenever AVX2 is unavailable: any
-  non-x86_64 target, or x86_64 without runtime AVX2 support (`simd-avx2` is
-  gated `target_arch = "x86_64"` only — `src/hqc_pke.rs:742`).
-- The secret vector is passed as the **first** operand at both call sites the paper's
-  Table 2 lists as decapsulation/keygen targets: `decrypt`'s `vect_mul(&mut tmp1, &y,
-  &u)` (`src/hqc_pke.rs:298`, executed on every decapsulation) and `keygen`'s
-  `vect_mul(&mut s, &y, &h)` (`src/hqc_pke.rs:200`) — matching the paper's observation
-  that "secret sparse vectors are always passed as the first operand."
-- `vect_write_support_to_vector` (`src/hqc_pke.rs:613`), the dense-encoding store the
-  paper's Table 2 names as a second leakage source, is unchanged from the prior
-  assessment; the keygen sampler `vect_generate_random_support1` still branches on
-  secret positions (`src/hqc_pke.rs:530` rejection test, `:538-543` collision scan).
+**Current source and compiler evidence.** Assessed source revision:
+`3ce23e208c163d2c9d0b4977a8a98c798e029bf1`. In `src/hqc_pke.rs`:
 
-**libQ explicitly ships this code for the attacked microcontroller class.** The crate's
-`no_std` feature is CI-verified against `thumbv7em-none-eabi` — ARMv7E-M, the Cortex-M4
-ISA family the paper's experiments target — for `hqc128` (HQC-1, the parameter set the
-paper's headline numbers use): `.github/actions/test-hqc/action.yml:122-129`
-(`cargo check --no-default-features --features "no_std,hqc128" --target
-thumbv7em-none-eabi`). AVX2 is x86_64-only, so on this target `vect_mul` always takes
-the `schoolbook_vect_mul_mod_xnm1` path above. This assessment re-ran that exact CI
-check (`cargo check -p lib-q-hqc --no-default-features --features "no_std,hqc128"
---target thumbv7em-none-eabi`) and it built clean today, confirming the claim rather
-than trusting the CI config.
+- `keygen_from_derived_seeds` samples `y`, then `x`, and computes `s = y*h + x`.
+- `HqcPkeSecretKey::parse` reconstructs `y` **and a discarded `x`** into unmasked
+  coefficient buffers on every decryption.
+- `encrypt` samples `r2`, `e`, `r1`, and computes `u = r2*h + r1` and
+  `v = Encode(m) + Truncate(r2*s + e)`. `HqcKem::decapsulate` calls both `decrypt`
+  and this `encrypt` routine for re-encryption, so its ephemeral vectors matter too.
+- Both fixed-weight samplers zero their output and call
+  `vect_write_support_to_vector`, whose `temp_val` and stored output are unmasked.
+  The `hardened` feature's selection masks do not change this representation.
+- `vect_mul` now falls back to `gf2x_karatsuba::karatsuba_vect_mul_mod_xnm1`,
+  **not** `schoolbook_vect_mul_mod_xnm1` (retained as an equivalence oracle).
+  `full_mul` passes original low/high operand slices recursively to its
+  `schoolbook_full_mul` base case; these are not random shares or transforms.
+  The paper itself also attacks a schoolbook base case beneath Karatsuba.
 
-**Binary-level check (new for this assessment, not merely source-level plausibility):**
-compiling `lib-q-hqc` for `thumbv7em-none-eabi` with `hqc128,no_std` at `-C
-opt-level=s` (matching the paper's `-Os`) and disassembling
-`schoolbook_vect_mul_mod_xnm1`'s emitted Thumb-2 asm shows the same instruction-level
-shape the paper exploits: the secret word is loaded with a register-pair `ldrd r0, r2,
-[r5], #8` and immediately spilled to the stack with `strd r2, r0, [sp, #36]`, then
-reloaded a 32-bit half at a time (`ldr r3, [sp, #36]`) inside the per-bit loop that
-tests it. This is an `ldrd`-load-then-stack-spill-then-reload pattern for the secret
-word — the general load/store leakage class (Marshall, Page & Webb) the paper's attack
-depends on — observed directly in libQ's own compiled output, not inferred from the
-reference C. It is not a reproduction of the paper's measured low/high-half asymmetry:
-that asymmetry was measured with GCC 14.2.1 on real Cortex-M4 EM traces, is a
-compiler+register-allocator-specific property, and confirming it for rustc/LLVM here
-would need actual traces, which this assessment does not have.
+The original assessment's schoolbook disassembly remains historical evidence,
+but its claim that this function is the current fallback is superseded. The
+current `.github/actions/test-hqc/action.yml` still compile-checks
+`no_std,hqc128` on `thumbv7em-none-eabi`. This assessment additionally executed:
 
-**Independent re-check, no ARM disassembler (this assessment, follow-up pass):** this
-VM's `objdump`/`readelf` toolchain has no ARM decoder (`objdump -i` lists only
-`i386`/`x86-64`; `rustup component add llvm-tools-preview` fails offline —
-`error opening file for download: Read-only file system`), so the binary-level check
-above could not be repeated with a disassembler. It was repeated a different way
-instead: `RUSTFLAGS="-C opt-level=s" cargo rustc -p lib-q-hqc --no-default-features
---features "no_std,hqc128" --target thumbv7em-none-eabi -- --emit=asm` (verified via
-`cargo rustc -v` that `-C opt-level=s`, appearing after the profile's own `-C
-opt-level=2`, is the flag rustc actually applies — repeated `-C` flags are last-wins)
-emits readable Thumb-2 `.s` text directly, with `.loc` directives tying each
-instruction back to a `hqc_pke.rs` source line — no disassembler needed at all, and
-reproducible in any VM with only `cargo`. In the emitted
-`schoolbook_vect_mul_mod_xnm1`, the `.loc 33 1047 …` instructions (source line 1047,
-`for (i, &ai) in a.iter().enumerate()`) are `ldrd r0, r1, [r4], #8` (load `ai`,
-post-increment the pointer) immediately followed by `strd r1, r0, [sp, #32]` (spill
-both halves to two adjacent stack slots, one word apart); the `.loc 33 1049 …`
-instructions (source line 1049, the `(ai >> bit) & 1` mask) then reload the two halves
-with two separate `ldr` instructions, `ldr r2, [sp, #32]` and `ldr r1, [sp, #36]`, once
-per one of the 64 bit-loop iterations. This confirms, independently of the paper's GCC
-build and of the prior objdump-based check, that rustc/LLVM produces the same
-load-then-spill-then-repeated-half-reload shape for this function — the general
-load/store leakage class the paper's attack depends on is not GCC-specific. It still
-does not confirm the paper's measured low-half/high-half *signal-strength* asymmetry:
-that is an EM-measurement property of the physical part and traces, not something
-readable off assembly text, and remains unverified here as the paragraph above
-already states.
+```sh
+cargo rustc -p lib-q-hqc --no-default-features --features "no_std,hqc128" --target thumbv7em-none-eabi --release -- --emit=asm -C opt-level=s
+```
 
-Existing side-channel coverage remains whole-operation only (`SECURITY.md:12`, `:70`);
-the nearest CT test times full `decapsulate` (`tests/hardened_dudect_smoke.rs:9`), not
-the multiply's per-word memory-access pattern, so nothing in this crate's test suite
-would catch a regression here.
+Result: exit 0, `Finished release profile [optimized]`; rustc
+`1.99.1 (58cf8f9c3 2026-10-13)`, LLVM `23.1.1`. Cargo warned that `cdylib` is
+unsupported on this target; the Rust library assembly was emitted and inspected.
+In `release/deps/lib_q_hqc.s`, the base case is inlined into `full_mul`:
 
-**Not checked:** actual EM/power traces of a `thumbv7em-none-eabi` build (this
-assessment is disassembly-only, no hardware-in-the-loop measurement); the AVX2 path
-(`avx2_vect_mul_mod_xnm1`, Toom-3 + Karatsuba + PCLMUL) is a structurally different
-algorithm the paper does not analyse and this assessment did not separately audit;
-whether the same `ldrd`/spill shape appears at other optimization levels or rustc
-versions.
+```asm
+ldrd r2, r3, [r6], #8       @ load a[i] (assembly line 20101)
+strd r3, r2, [sp, #36]     @ spill its halves (20106)
+ldr  r3, [sp, #36]         @ reload in per-bit loop (20117)
+ldr  r2, [sp, #40]         @ reload other half (20123)
+```
 
-libQ ships, and CI-verifies, a build of the paper's exact attacked function shape for
-the paper's exact target microcontroller family, with no masking or alternate
-representation of `y`/`x` to remove the sparsity. A follow-up tracks the
-remediation options the paper itself proposes (per-call additive masking of the sparse
-vector, or storing it in a transform domain) and, if masking is adopted, re-running
-this disassembly check to confirm the spill no longer carries secret-zero information.
+These are selected instructions, not a contiguous listing. The same build's
+standalone schoolbook oracle has `ldrd r0, r2, [r5], #8` followed by
+`strd r2, r0, [sp, #36]` and half-word reloads. Source and assembly together show
+that **raw sparse words still reach the active spill path**. No masked-spill claim
+is made. Assembly establishes the dataflow, not the strength of a physical signal.
 
-Verdict: GAP
+**Option 1 — per-call additive masking: not adopted.** The paper's construction is
+`z0 = z XOR m`, `z1 = m`, with fresh independent uniform `m`, and
+`a*z = a*z0 XOR a*z1`. It does **not** unmask `z` before calling the existing
+multiply: doing so recreates the vulnerable operand and potential spills.
+Masking an already-materialized vector also leaves its earlier WSV stores exposed.
+An end-to-end implementation would have to:
+
+- Change `vect_sample_fixed_weight1/2` and WSV to produce shares directly, without
+  a raw sparse accumulator spilling during conversion. Simply initializing `v`
+  with random bits and retaining `*val |= temp_val` is algebraically wrong.
+  Support conversion, share transitions on the bus, and compiler spills need
+  their own analysis; uniform individual shares alone do not prove physical safety.
+  The paper's masking variants are first-order; combining leakage from both
+  shares remains outside that protection.
+- In `keygen_from_derived_seeds`, keep `x` and `y` shared through `y*h + x`,
+  recombining only the public `s`. In `encrypt`, keep `r1`, `r2`, `e` shared through
+  both products and additions, recombining only ciphertext outputs.
+- In secret-key `parse`/`decrypt`, avoid raw `y` and the discarded `x` stores.
+  Carry shares through `u*y`, addition, and truncation. Recombination before the
+  existing decoder is a separate secret-dependent boundary, not a claim that the
+  decoder is masked. Cover the re-encryption path in `HqcKem::decapsulate` too.
+- Supply fresh mask entropy independently of `seed_dk` and `theta`, without
+  advancing their deterministic XOF streams. `decapsulate`, `decrypt`, `encrypt`,
+  and the deterministic keygen entry points currently accept no mask RNG.
+  Deriving repeated masks from the key or ciphertext would defeat per-call
+  freshness. An explicit caller-supplied RNG design is needed for `no_std`;
+  silently adding OS entropy or changing KAT stream consumption is not acceptable.
+
+**Analytical cost, not a benchmark:** let `M` be one current full ring multiply
+(portable Karatsuba, or AVX2 where selected), and `W = ceil(N/64)` limbs. Computing
+each protected product sharewise adds one `M` and a `W`-limb XOR to combine its
+results; delaying combination through additions/truncation keeps those shared too.
+
+| Operation | Existing ring products | Extra products for symmetric masking |
+|-----------|------------------------|--------------------------------------|
+| Keygen | `y*h` | `+1 M` |
+| Encapsulation / PKE encrypt | `r2*h`, `r2*s` | `+2 M` |
+| Full decapsulation | `y*u`, then both re-encryption products | `+3 M` |
+
+These counts follow from the call sites above. In addition, direct shared
+construction needs fresh dense masks for `x,y` at keygen and `r1,r2,e` at encryption,
+plus `y` (and `x` if its discarded reconstruction is retained) at decryption.
+Each mask is `N` random bits, held in `W` limbs; a second share adds `8W` bytes per
+live vector, with additional product scratch and linear XOR passes. Neither
+peak RAM nor cycles has been measured. The paper's Table 5 protects only the
+decryption product, not this symmetric scope, and its host C timings must not be
+presented as libQ/Cortex-M4 measurements. Its refreshed stored-share variant also
+requires stateful, rollback-resistant key storage; it is not a seed-key drop-in.
+
+**Option 2 — transform-domain storage: not adopted.** Section 6.2 specifically
+proposes FAFFT, not a ready-made generic NTT replacement. libQ's ring multiplication
+has no FAFFT backend. This would require direct transformed sampling at the same
+keygen/parse/encrypt boundaries, transformed `x,y,r1,r2,e` storage and arithmetic,
+and inverse conversion only at public outputs or the separately reviewed decoder
+boundary. Transforming an existing raw WSV output does not protect its stores.
+The paper leaves direct fixed-weight transform-domain generation and its security
+analysis open. A cached transformed key can save a forward transform per use, but
+libQ currently reconstructs from a seed. Without a chosen backend, no defensible
+extra field-operation or RAM count relative to `M` is available; none is claimed.
+
+**Rationale and scope.** Neither proposal is a local representation wrapper that
+meets all the requested leakage boundaries. Masking is the more direct candidate,
+but needs an entropy/API contract, safe support conversion, and compiler/physical
+validation; FAFFT additionally replaces the polynomial arithmetic architecture.
+This section records a decision; it does not attempt a cryptographic rewrite
+without its own design review. Retaining the explicitly non-production implementation
+with this restriction is preferable to labeling partial masking a mitigation.
+Adopted runtime cost: none; no code, key format, ciphertext, or KAT semantics change.
+
+**Verification limits:** no power/EM traces, zero-word classification, or libQ key
+recovery; no AVX2 leakage audit; no other rustc/optimization combinations. The
+change recording this decision touches documentation only, so KEM/KAT behaviour
+is unchanged by it. Any later implementation
+must pass `cargo test -p lib-q-hqc --features alloc,hqc` (including
+`nist_kem_kat` and `reference_intermediates_kat`), and inspect generated code for
+support expansion, addition, and the active multiply path before claiming mitigation.
 
 ## Recommendations
 

@@ -39,6 +39,7 @@ use lib_q_dkg::lattice::ring::{
 };
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
 use rand_core::{CryptoRng, Rng};
+use subtle::{Choice, ConstantTimeEq};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::ThresholdKemError;
@@ -678,28 +679,25 @@ pub fn finish_decap(t0: &[Rq], ct: &Ciphertext, rp: &Rq) -> Result<[u8; 32], Thr
     Ok(ss)
 }
 
-/// Constant-time ciphertext equality (no early exit within the data): fold the XOR-difference of
-/// the coefficient arrays directly — no serialization, no allocation. The FO⊥ comparison must not
-/// leak *where* a forged ciphertext diverges. The element-count check is a **hard** (release-
-/// enforced) structural guard: a hand-built `ct` with the wrong `p` length compares unequal
-/// instead of silently truncating the comparison. Both sides hold canonical `[0, q)` coefficients
-/// (`recheck` from the ring ops, `ct` from `from_bytes` / the `is_well_formed`-gated entry), so
-/// coefficient equality coincides with serialized-byte equality; a non-canonical hand-built `ct`
-/// can only fail closed (reject), never alias to an accept.
+/// Constant-time ciphertext equality (no early exit within the data), through `subtle`: every
+/// coefficient of `p` and `v` is compared with `ConstantTimeEq` and the results are ANDed into one
+/// `Choice` (each behind `subtle`'s optimisation barrier) — no serialization, no allocation. The
+/// FO⊥ comparison must not leak *where* a forged ciphertext diverges. The element-count check is a
+/// **hard** (release-enforced) structural guard: a hand-built `ct` with the wrong `p` length
+/// compares unequal instead of silently truncating the comparison. Both sides hold canonical
+/// `[0, q)` coefficients (`recheck` from the ring ops, `ct` from `from_bytes` / the
+/// `is_well_formed`-gated entry), so coefficient equality coincides with serialized-byte equality;
+/// a non-canonical hand-built `ct` can only fail closed (reject), never alias to an accept.
 fn ct_eq(a: &Ciphertext, b: &Ciphertext) -> bool {
     if a.p.len() != b.p.len() {
         return false;
     }
-    let mut diff = 0i64;
+    let mut eq = Choice::from(1u8);
     for (ap, bp) in a.p.iter().zip(b.p.iter()) {
-        for (x, y) in ap.coeffs.iter().zip(bp.coeffs.iter()) {
-            diff |= x ^ y;
-        }
+        eq &= ap.coeffs[..].ct_eq(&bp.coeffs[..]);
     }
-    for (x, y) in a.v.coeffs.iter().zip(b.v.coeffs.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+    eq &= a.v.coeffs[..].ct_eq(&b.v.coeffs[..]);
+    bool::from(eq)
 }
 
 #[cfg(test)]
@@ -794,5 +792,49 @@ mod compaction_tests {
                 assert_eq!(*k as i64, *v);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod ct_eq_tests {
+    use super::*;
+
+    fn sample_ct() -> Ciphertext {
+        let mut ct = Ciphertext {
+            p: (0..KAPPA).map(|_| Rq::zero()).collect(),
+            v: Rq::zero(),
+        };
+        for (j, rq) in ct.p.iter_mut().enumerate() {
+            for (i, c) in rq.coeffs.iter_mut().enumerate() {
+                *c = ((i * 7 + j * 13) as i64) % Q;
+            }
+        }
+        for (i, c) in ct.v.coeffs.iter_mut().enumerate() {
+            *c = ((i * 11) as i64) % Q;
+        }
+        ct
+    }
+
+    /// The FO⊥ comparison covers every coefficient of `p` and `v`: a change to any single one is
+    /// rejected, and a `p` with the wrong element count never compares equal.
+    #[test]
+    fn every_single_coefficient_change_is_rejected() {
+        let a = sample_ct();
+        assert!(ct_eq(&a, &a.clone()));
+        for j in 0..KAPPA {
+            for i in 0..N {
+                let mut b = a.clone();
+                b.p[j].coeffs[i] = (b.p[j].coeffs[i] + 1) % Q;
+                assert!(!ct_eq(&a, &b), "p[{j}][{i}] not compared");
+            }
+        }
+        for i in 0..N {
+            let mut b = a.clone();
+            b.v.coeffs[i] = (b.v.coeffs[i] + 1) % Q;
+            assert!(!ct_eq(&a, &b), "v[{i}] not compared");
+        }
+        let mut short = a.clone();
+        short.p.pop();
+        assert!(!ct_eq(&a, &short));
     }
 }

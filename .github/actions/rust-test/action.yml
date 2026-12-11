@@ -332,6 +332,16 @@ runs:
               bash "$GUARD" -- cargo test -p lib-q-fn-dsa-alg self_test --profile release-ci -- --test-threads=1
               bash "$GUARD" -- cargo test -p lib-q-fn-dsa keypair_generation --profile release-ci --features "$FN_FEAT"
               bash "$GUARD" -- cargo test -p lib-q-fn-dsa test_basic_fn_dsa_functionality --profile release-ci --features "$FN_FEAT"
+            elif [[ "$PACKAGE" == "lib-q-zk-encryption-proof" ]]; then
+              # Two test threads, not one per core. Measured with one thread (release-ci, RSS
+              # sampled twice a second): five encryption_proof tests peak at 4.1-4.4 GB each and
+              # two more at 2.4 GB, and they sit next to each other in libtest's order. Four
+              # threads can therefore hold four of the big ones at once, about 17 GB on a 16 GB
+              # hosted runner. That is the likely cause of this row dying twice with "The
+              # hosted runner lost communication with the server" after 47 minutes, when it
+              # passes in under 10: a starved runner cannot even report the failure. Two
+              # threads bound the peak near 9 GB.
+              cargo test -p $PACKAGE "${FEAT_ARGS[@]}" --profile release-ci --verbose -- --test-threads=2
             else
               cargo test -p $PACKAGE "${FEAT_ARGS[@]}" --profile release-ci --verbose
             fi
