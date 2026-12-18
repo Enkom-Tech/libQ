@@ -302,33 +302,52 @@ fn sigver_inner(
         .find(|t| t.tcId == test.tcId)
         .unwrap();
 
+    // Every accepted vector is also checked for tamper rejection: flipping one signature byte,
+    // and separately one message byte, must make verification fail.
+    macro_rules! check {
+        ($m:ident) => {{
+            let vk = MLDSAVerificationKey::new(pk.to_owned().try_into().unwrap());
+            let sig = MLDSASignature::new(test.signature.clone().try_into().unwrap());
+            let valid = $m::verify_internal(&vk, &test.message, &sig);
+            assert_eq!(
+                valid.is_ok(),
+                expected_result.testPassed,
+                "tcId {}",
+                test.tcId
+            );
+            if expected_result.testPassed {
+                let mut bad_sig = test.signature.clone();
+                let mid = bad_sig.len() / 2;
+                bad_sig[mid] ^= 1;
+                assert!(
+                    $m::verify_internal(
+                        &vk,
+                        &test.message,
+                        &MLDSASignature::new(bad_sig.try_into().unwrap()),
+                    )
+                    .is_err(),
+                    "tampered signature accepted, tcId {}",
+                    test.tcId
+                );
+                let mut bad_msg = test.message.clone();
+                if bad_msg.is_empty() {
+                    bad_msg.push(0);
+                } else {
+                    bad_msg[0] ^= 1;
+                }
+                assert!(
+                    $m::verify_internal(&vk, &bad_msg, &sig).is_err(),
+                    "tampered message accepted, tcId {}",
+                    test.tcId
+                );
+            }
+        }};
+    }
+
     match parameter_set {
-        "ML-DSA-44" => {
-            let valid = ml_dsa_44::verify_internal(
-                &MLDSAVerificationKey::new(pk.to_owned().try_into().unwrap()),
-                &test.message,
-                &MLDSASignature::new(test.signature.try_into().unwrap()),
-            );
-            assert_eq!(valid.is_ok(), expected_result.testPassed);
-        }
-
-        "ML-DSA-65" => {
-            let valid = ml_dsa_65::verify_internal(
-                &MLDSAVerificationKey::new(pk.to_owned().try_into().unwrap()),
-                &test.message,
-                &MLDSASignature::new(test.signature.try_into().unwrap()),
-            );
-            assert_eq!(valid.is_ok(), expected_result.testPassed);
-        }
-
-        "ML-DSA-87" => {
-            let valid = ml_dsa_87::verify_internal(
-                &MLDSAVerificationKey::new(pk.to_owned().try_into().unwrap()),
-                &test.message,
-                &MLDSASignature::new(test.signature.try_into().unwrap()),
-            );
-            assert_eq!(valid.is_ok(), expected_result.testPassed);
-        }
+        "ML-DSA-44" => check!(ml_dsa_44),
+        "ML-DSA-65" => check!(ml_dsa_65),
+        "ML-DSA-87" => check!(ml_dsa_87),
         _ => unimplemented!(),
     }
 }

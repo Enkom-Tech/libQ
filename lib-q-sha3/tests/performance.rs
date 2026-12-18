@@ -175,58 +175,11 @@ fn test_performance_scaling() {
     );
 }
 
-/// Test performance consistency across multiple runs
-#[test]
-fn test_performance_consistency() {
-    let test_input = b"test input for performance consistency";
-    // Each run is the best of SUB_SAMPLES batches (~10k hashes per run in total), so a run
-    // reports the undisturbed cost of the code; the spread across runs then measures how
-    // repeatable that cost is, not how busy the host was while it ran.
-    const RUNS: usize = 12;
-    const SUB_SAMPLES: usize = 16;
-    const BATCH: usize = 625;
-    const TRIM_EACH_SIDE: usize = 2;
-
-    let hash = || hash_once::<Sha3_256>(test_input);
-    let measure_cv = || -> (f64, Vec<f64>) {
-        let mut run_ns: Vec<f64> = (0..RUNS)
-            .map(|_| min_ns_per_call(&[(BATCH, &hash)], SUB_SAMPLES)[0])
-            .collect();
-        let reported = run_ns.clone();
-
-        run_ns.sort_by(f64::total_cmp);
-        let trimmed = &run_ns[TRIM_EACH_SIDE..run_ns.len() - TRIM_EACH_SIDE];
-        let avg = trimmed.iter().sum::<f64>() / trimmed.len() as f64;
-        let variance =
-            trimmed.iter().map(|&t| (t - avg) * (t - avg)).sum::<f64>() / trimmed.len() as f64;
-        (variance.sqrt() / avg, reported)
-    };
-
-    let (first_cv, first_ns) = measure_cv();
-    eprintln!(
-        "consistency check attempt 1: cv={:.6}, run_ns_per_op={:?}",
-        first_cv, first_ns
-    );
-
-    // Retry once before failing to absorb occasional noisy host scheduling windows.
-    let (second_cv, second_ns) = measure_cv();
-    eprintln!(
-        "consistency check attempt 2: cv={:.6}, run_ns_per_op={:?}",
-        second_cv, second_ns
-    );
-
-    let best_cv = first_cv.min(second_cv);
-    // Coefficient of variation: lenient cap for shared CI hosts (VM timer / CPU noise).
-    const MAX_CV: f64 = 0.35;
-    assert!(
-        best_cv < MAX_CV,
-        "Performance too inconsistent: best coefficient of variation {} (expected < {}), attempt1={}, attempt2={}",
-        best_cv,
-        MAX_CV,
-        first_cv,
-        second_cv
-    );
-}
+// There is deliberately no run-to-run consistency (coefficient of variation) test here. With the
+// min estimator, the spread of an undisturbed host is about 1%, while a host that slows down for a
+// few tens of milliseconds gives a single measurement a spread of up to 27%. A bound loose enough
+// to survive the second case cannot detect anything about the code, so the check was removed
+// rather than kept as an assertion that either never fires or fires on host noise.
 
 /// Test that different hash algorithms have expected performance relationships
 #[test]
@@ -252,14 +205,18 @@ fn test_algorithm_performance_relationships() {
 
     // SHA3-512 can be several times slower than SHA3-256 (smaller sponge rate, longer output).
     const MAX_RATIO_512_TO_256: f64 = 5.0;
+    // Work ratio is 15/8 = 1.875 and measures ~1.85; a SHA3-512 absorbing at the SHA3-256 rate
+    // would measure ~1.0. 1.3 sits between the two with margin either way.
+    const MIN_RATIO_512_TO_256: f64 = 1.3;
     let ratio_512_to_256 = sha3_512_ns / sha3_256_ns;
     eprintln!(
         "ns/op SHA3-256={sha3_256_ns:.0}, SHA3-512={sha3_512_ns:.0}, ratio={ratio_512_to_256:.3}"
     );
     assert!(
-        ratio_512_to_256 > 0.5 && ratio_512_to_256 < MAX_RATIO_512_TO_256,
-        "SHA3-512 vs SHA3-256 time ratio out of range (expected > 0.5 and < {}), got: {} \
+        ratio_512_to_256 > MIN_RATIO_512_TO_256 && ratio_512_to_256 < MAX_RATIO_512_TO_256,
+        "SHA3-512 vs SHA3-256 time ratio out of range (expected > {} and < {}), got: {} \
          (ns/op SHA3-256={}, SHA3-512={}; permutation ratio {})",
+        MIN_RATIO_512_TO_256,
         MAX_RATIO_512_TO_256,
         ratio_512_to_256,
         sha3_256_ns,

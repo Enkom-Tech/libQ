@@ -8,7 +8,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
 dependencies = [
- "crypto-common",
+ "crypto-common 0.2.2",
  "inout",
 ]
 
@@ -20,7 +20,7 @@ checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
 dependencies = [
  "cipher",
  "cpubits",
- "cpufeatures",
+ "cpufeatures 0.3.1",
 ]
 
 [[package]]
@@ -107,6 +107,15 @@ name = "blobby"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "89af0b093cc13baa4e51e64e65ec2422f7e73aea0e612e5ad3872986671622f1"
+
+[[package]]
+name = "block-buffer"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+dependencies = [
+ "generic-array",
+]
 
 [[package]]
 name = "block-buffer"
@@ -204,8 +213,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "rand_core",
+ "cpufeatures 0.3.1",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -241,8 +250,8 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.12.1",
+ "crypto-common 0.2.2",
  "inout",
 ]
 
@@ -327,6 +336,15 @@ name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
+
+[[package]]
+name = "cpufeatures"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -427,12 +445,22 @@ dependencies = [
 
 [[package]]
 name = "crypto-common"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+dependencies = [
+ "generic-array",
+ "typenum",
+]
+
+[[package]]
+name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -520,14 +548,24 @@ dependencies = [
 
 [[package]]
 name = "digest"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+dependencies = [
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "blobby",
- "block-buffer",
+ "block-buffer 0.12.1",
  "const-oid",
- "crypto-common",
+ "crypto-common 0.2.2",
  "zeroize",
 ]
 
@@ -620,6 +658,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "fips203"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "602e37d80ffd53e1b6037a91bbc471d94bd18a6d1f86493b721b7ef4609a013c"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -650,6 +700,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "generic-array"
+version = "0.14.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+dependencies = [
+ "typenum",
+ "version_check",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -659,7 +719,7 @@ dependencies = [
  "js-sys",
  "libc",
  "r-efi",
- "rand_core",
+ "rand_core 0.10.1",
  "wasm-bindgen",
 ]
 
@@ -821,6 +881,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "keccak"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
+dependencies = [
+ "cpufeatures 0.2.17",
+]
+
+[[package]]
 name = "lib-q"
 version = "0.0.12"
 dependencies = [
@@ -846,7 +915,7 @@ dependencies = [
  "lib-q-utils",
  "lib-q-zkp",
  "proptest",
- "rand_core",
+ "rand_core 0.10.1",
  "wasm-bindgen",
  "wasm-bindgen-test",
  "web-sys",
@@ -921,7 +990,7 @@ dependencies = [
  "hex",
  "lib-q-random",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde_json",
  "subtle",
 ]
@@ -941,7 +1010,7 @@ dependencies = [
  "lib-q-sha3",
  "lib-q-types",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -959,7 +1028,7 @@ dependencies = [
  "lib-q-types",
  "once_cell",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -982,7 +1051,7 @@ dependencies = [
  "lib-q-sha3",
  "libm",
  "once_cell",
- "rand_core",
+ "rand_core 0.10.1",
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
@@ -995,7 +1064,7 @@ name = "lib-q-duplex-aead"
 version = "0.0.12"
 dependencies = [
  "criterion",
- "digest",
+ "digest 0.11.3",
  "hex",
  "lib-q-core",
  "lib-q-keccak",
@@ -1031,7 +1100,7 @@ dependencies = [
  "lib-q-random",
  "proptest",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "wasm-bindgen",
  "web-sys",
  "zeroize",
@@ -1052,9 +1121,9 @@ dependencies = [
 name = "lib-q-fn-dsa-comm"
 version = "0.0.12"
 dependencies = [
- "cpufeatures",
+ "cpufeatures 0.3.1",
  "hex",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -1093,8 +1162,8 @@ name = "lib-q-hash"
 version = "0.0.12"
 dependencies = [
  "base16ct",
- "block-buffer",
- "digest",
+ "block-buffer 0.12.1",
+ "digest 0.11.3",
  "hex-literal",
  "lib-q-core",
  "lib-q-k12",
@@ -1134,7 +1203,7 @@ dependencies = [
  "lib-q-ml-kem",
  "lib-q-random",
  "lib-q-saturnin",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -1163,7 +1232,7 @@ dependencies = [
  "lib-q-sha3",
  "lib-q-types",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-big-array",
  "serde-wasm-bindgen",
@@ -1190,7 +1259,7 @@ name = "lib-q-k12"
 version = "0.0.12"
 dependencies = [
  "criterion",
- "digest",
+ "digest 0.11.3",
  "hex",
  "hex-literal",
  "lib-q-sha3",
@@ -1216,7 +1285,7 @@ name = "lib-q-keccak-digest"
 version = "0.0.12"
 dependencies = [
  "blobby",
- "digest",
+ "digest 0.11.3",
  "lib-q-sha3",
 ]
 
@@ -1247,7 +1316,7 @@ dependencies = [
  "lib-q-sca-test",
  "lib-q-sha3",
  "proptest",
- "rand_core",
+ "rand_core 0.10.1",
  "subtle",
  "wasm-bindgen",
  "wasm-bindgen-test",
@@ -1264,7 +1333,7 @@ dependencies = [
  "lib-q-core",
  "lib-q-random",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde_json",
  "subtle",
@@ -1280,7 +1349,7 @@ dependencies = [
  "hex",
  "lib-q-random",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "subtle",
  "zeroize",
 ]
@@ -1315,7 +1384,7 @@ dependencies = [
  "lib-q-sca-test",
  "lib-q-sha3",
  "lib-q-types",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde_json",
  "subtle",
@@ -1329,8 +1398,9 @@ name = "lib-q-ml-kem"
 version = "0.0.12"
 dependencies = [
  "criterion",
- "crypto-common",
+ "crypto-common 0.2.2",
  "der",
+ "fips203",
  "getrandom",
  "hex",
  "hex-literal",
@@ -1341,7 +1411,7 @@ dependencies = [
  "lib-q-sha3",
  "lib-q-types",
  "num-rational",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde_json",
  "subtle",
@@ -1502,7 +1572,7 @@ name = "lib-q-poseidon"
 version = "0.0.12"
 dependencies = [
  "criterion",
- "digest",
+ "digest 0.11.3",
  "hex",
  "lib-q-core",
  "lib-q-sha3",
@@ -1523,7 +1593,7 @@ dependencies = [
  "js-sys",
  "lib-q-core",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde-wasm-bindgen",
  "serde_json",
  "subtle",
@@ -1547,7 +1617,7 @@ dependencies = [
  "lib-q-saturnin",
  "proptest",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -1565,7 +1635,7 @@ dependencies = [
  "lib-q-core",
  "lib-q-sha3",
  "proptest",
- "rand_core",
+ "rand_core 0.10.1",
  "subtle",
  "wasm-bindgen",
  "wasm-bindgen-test",
@@ -1585,7 +1655,7 @@ dependencies = [
  "lib-q-random",
  "lib-q-ring",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -1635,7 +1705,7 @@ dependencies = [
  "lib-q-ring",
  "lib-q-ring-sig",
  "lib-q-slh-dsa",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -1644,9 +1714,9 @@ version = "0.0.12"
 dependencies = [
  "base16ct",
  "blobby",
- "block-buffer",
+ "block-buffer 0.12.1",
  "criterion",
- "digest",
+ "digest 0.11.3",
  "hex-literal",
  "lib-q-keccak",
 ]
@@ -1662,7 +1732,7 @@ dependencies = [
  "lib-q-ml-dsa",
  "lib-q-random",
  "lib-q-slh-dsa",
- "rand_core",
+ "rand_core 0.10.1",
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
@@ -1679,7 +1749,7 @@ dependencies = [
  "const-oid",
  "criterion",
  "ctr",
- "digest",
+ "digest 0.11.3",
  "getrandom",
  "hex",
  "hex-literal",
@@ -1695,7 +1765,7 @@ dependencies = [
  "proptest",
  "quickcheck",
  "quickcheck_macros",
- "rand_core",
+ "rand_core 0.10.1",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
@@ -1713,7 +1783,7 @@ version = "0.0.12"
 dependencies = [
  "lib-q-sca-test",
  "rand",
- "rand_core",
+ "rand_core 0.10.1",
  "thiserror",
  "zeroize",
 ]
@@ -2002,7 +2072,7 @@ dependencies = [
 name = "lib-q-stark-sha3-256"
 version = "0.0.12"
 dependencies = [
- "digest",
+ "digest 0.11.3",
  "lib-q-sha3",
  "lib-q-stark-symmetric",
 ]
@@ -2011,7 +2081,7 @@ dependencies = [
 name = "lib-q-stark-shake128"
 version = "0.0.12"
 dependencies = [
- "digest",
+ "digest 0.11.3",
  "lib-q-sha3",
  "lib-q-stark-symmetric",
 ]
@@ -2020,7 +2090,7 @@ dependencies = [
 name = "lib-q-stark-shake256"
 version = "0.0.12"
 dependencies = [
- "digest",
+ "digest 0.11.3",
  "lib-q-sha3",
  "lib-q-stark-symmetric",
 ]
@@ -2056,7 +2126,7 @@ dependencies = [
  "lib-q-dkg",
  "lib-q-random",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde-wasm-bindgen",
  "serde_json",
  "subtle",
@@ -2075,7 +2145,7 @@ dependencies = [
  "lib-q-dkg",
  "lib-q-random",
  "lib-q-sha3",
- "rand_core",
+ "rand_core 0.10.1",
  "serde-wasm-bindgen",
  "serde_json",
  "subtle",
@@ -2146,7 +2216,7 @@ dependencies = [
  "lib-q-stark-symmetric",
  "lib-q-threshold-kem-lattice",
  "lib-q-zkp",
- "rand_core",
+ "rand_core 0.10.1",
  "zeroize",
 ]
 
@@ -2155,7 +2225,7 @@ name = "lib-q-zkp"
 version = "0.0.12"
 dependencies = [
  "criterion",
- "digest",
+ "digest 0.11.3",
  "hex",
  "js-sys",
  "lib-q-core",
@@ -2527,7 +2597,7 @@ checksum = "65c9fb96cbc91e3478eaae79a69fcd3f1ae4ad052e471fe6732fff548984b4af"
 dependencies = [
  "chacha20",
  "getrandom",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -2537,8 +2607,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e6af7f3e25ded52c41df4e0b1af2d047e45896c2f3281792ed68a1c243daedb"
 dependencies = [
  "ppv-lite86",
- "rand_core",
+ "rand_core 0.10.1",
 ]
+
+[[package]]
+name = "rand_core"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 
 [[package]]
 name = "rand_core"
@@ -2552,7 +2628,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -2714,6 +2790,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha3"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
+dependencies = [
+ "digest 0.10.7",
+ "keccak",
+ "zeroize",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2725,7 +2812,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 dependencies = [
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -2968,6 +3055,12 @@ name = "vec_map"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
+
+[[package]]
+name = "version_check"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "wait-timeout"

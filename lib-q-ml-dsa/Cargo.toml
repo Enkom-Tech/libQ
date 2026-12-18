@@ -19,6 +19,10 @@ autobenches = false
 ignored = [
     "criterion",
 ]
+# `acvp` is not a default feature, so plain `cargo test -p lib-q-ml-dsa` would compile but skip
+# `tests/acvp.rs` (the whole file is `#![cfg(feature = "acvp")]`). Forge PR CI reads this to run it.
+[package.metadata.libq-ci]
+pr-test-features = ["acvp"]
 [lib]
 bench = false
 # wasm-pack requires `cdylib` for wasm32; `rlib` remains for Rust consumers.
