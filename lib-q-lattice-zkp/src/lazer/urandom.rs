@@ -39,6 +39,9 @@ pub enum LazerSampleError {
     UnsupportedModulus,
     /// `rows * cols` does not fit LaZer's 32-bit element-index domain word.
     MatrixTooLarge,
+    /// A discrete-Gaussian width `log2o >= 24`, where LaZer takes a code path this crate does
+    /// not reproduce (see `lazer::grandom`).
+    UnsupportedGaussianWidth,
 }
 
 /// `log2mod` as LaZer's Python wrapper computes it: `(mod - 1).bit_length()`.
@@ -90,7 +93,9 @@ pub fn urandom_i64(
     Ok(())
 }
 
-fn read_bits_lsb_first(buf: &[u8], first_bit: usize, nbits: usize) -> i64 {
+/// Read `nbits` bits starting at bit `first_bit` of `buf`, least-significant bit first, as
+/// every LaZer sampler packs them.
+pub(super) fn read_bits_lsb_first(buf: &[u8], first_bit: usize, nbits: usize) -> i64 {
     let mut v = 0i64;
     for j in 0..nbits {
         let pos = first_bit + j;

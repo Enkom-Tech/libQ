@@ -24,7 +24,9 @@ rand = { workspace = true, default-features = false, features = ["thread_rng"], 
 # Implementation crates depend on lib-q-core, and the main lib-q crate provides concrete implementations
 
 # Zeroize for secure memory clearing
-zeroize = { workspace = true, features = ["derive", "alloc"], default-features = false }
+# `alloc` is enabled only through this crate's own `alloc` feature: a bare no_std build must not
+# link the `alloc` crate (the cdylib crate-type below would then demand a global allocator).
+zeroize = { workspace = true, features = ["derive"], default-features = false }
 
 # Constant-time comparisons (volatile-fenced; avoids compiler elision)
 subtle = { workspace = true, default-features = false }
@@ -53,7 +55,7 @@ getrandom = { workspace = true, default-features = false, features = ["wasm_js"]
 [features]
 default = ["std"]
 std = ["getrandom", "alloc", "rand", "once_cell", "once_cell/std"]
-alloc = []
+alloc = ["zeroize/alloc"]
 # `no_std` enables the spin-based global registry for bare-metal targets. The aborting
 # `#[panic_handler]` is now provided by DEFAULT in any non-`wasm` `no_std` build (it is required
 # because the `cdylib` crate-type below is built on every target — see src/lib.rs), so it no longer

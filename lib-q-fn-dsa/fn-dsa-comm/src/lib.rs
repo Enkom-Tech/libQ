@@ -259,6 +259,56 @@ pub trait PRNG: Copy + Clone {
     fn next_u16(&mut self) -> u16;
     /// Get the 64-bit value from the PRNG.
     fn next_u64(&mut self) -> u64;
+    /// Overwrite this instance's entire internal state (sponge state,
+    /// output buffer, position) in place, using writes the compiler may
+    /// not elide. After `wipe()` the instance must not be used for output.
+    ///
+    /// Because `PRNG: Copy`, this cannot be attached to `Drop`; owners of
+    /// secret PRNG state use [`WipeOnDrop`] to call it at every exit
+    /// (normal return, `continue`/retry, early return and unwinding).
+    /// `wipe()` only erases the storage it is called on: bitwise copies
+    /// made earlier (by-value moves, register spills) are not reached.
+    fn wipe(&mut self);
+}
+
+/// Non-`Copy` owner of a secret PRNG state that calls [`PRNG::wipe`] on
+/// its storage when dropped.
+///
+/// The PRNG is constructed in place from the seed, so the long-lived
+/// state lives inside this owner. It is deliberately neither `Copy` nor
+/// `Clone`.
+pub struct WipeOnDrop<P: PRNG>(P);
+
+impl<P: PRNG> WipeOnDrop<P> {
+    /// Create the PRNG from `seed`, owned by a wiping guard.
+    pub fn new(seed: &[u8]) -> Self {
+        Self(P::new(seed))
+    }
+}
+
+impl<P: PRNG> core::ops::Deref for WipeOnDrop<P> {
+    type Target = P;
+    fn deref(&self) -> &P {
+        &self.0
+    }
+}
+
+impl<P: PRNG> core::ops::DerefMut for WipeOnDrop<P> {
+    fn deref_mut(&mut self) -> &mut P {
+        &mut self.0
+    }
+}
+
+impl<P: PRNG> Drop for WipeOnDrop<P> {
+    fn drop(&mut self) {
+        self.0.wipe();
+    }
+}
+
+impl<P: PRNG> core::fmt::Debug for WipeOnDrop<P> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("WipeOnDrop(..)")
+    }
 }
 
 #[cfg(all(
@@ -318,4 +368,75 @@ pub fn has_avx2() -> bool {
 )))]
 pub fn has_avx2() -> bool {
     false
+}
+
+#[cfg(test)]
+mod wipe_on_drop_tests {
+    use super::{PRNG, WipeOnDrop};
+    use core::cell::Cell;
+
+    extern crate std;
+    std::thread_local! {
+        static WIPES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    // A PRNG that counts wipe() calls, to check that WipeOnDrop wipes on
+    // every exit path of a retry loop without reading dropped storage.
+    #[derive(Clone, Copy)]
+    struct Counting(u8);
+    impl PRNG for Counting {
+        fn new(seed: &[u8]) -> Self {
+            Counting(seed[0])
+        }
+        fn next_u8(&mut self) -> u8 {
+            self.0
+        }
+        fn next_u16(&mut self) -> u16 {
+            self.0 as u16
+        }
+        fn next_u64(&mut self) -> u64 {
+            self.0 as u64
+        }
+        fn wipe(&mut self) {
+            self.0 = 0;
+            WIPES.with(|c| c.set(c.get() + 1));
+        }
+    }
+
+    #[test]
+    fn wipes_on_retry_return_and_early_exit() {
+        WIPES.with(|c| c.set(0));
+        let mut tries = 0;
+        let out = loop {
+            let mut r = WipeOnDrop::<Counting>::new(&[7]);
+            tries += 1;
+            if tries < 3 {
+                continue; // retry path
+            }
+            break r.next_u8(); // normal exit
+        };
+        assert_eq!(out, 7);
+        assert_eq!(WIPES.with(Cell::get), 3);
+
+        fn early(fail: bool) -> Result<u8, ()> {
+            let mut r = WipeOnDrop::<Counting>::new(&[9]);
+            if fail {
+                return Err(()); // error path
+            }
+            Ok(r.next_u8())
+        }
+        assert!(early(true).is_err());
+        assert_eq!(early(false), Ok(9));
+        assert_eq!(WIPES.with(Cell::get), 5);
+    }
+
+    // Formatting a guard must not print the PRNG state it owns, and must not
+    // be reduced to an empty string (the `cargo-mutants` replacement for the
+    // `Debug` body). `Counting` has no `Debug` impl, so the guard's own impl
+    // is the only thing that can format it.
+    #[test]
+    fn debug_does_not_print_prng_state() {
+        let w = WipeOnDrop::<Counting>::new(&[0xA5]);
+        assert_eq!(std::format!("{w:?}"), "WipeOnDrop(..)");
+    }
 }

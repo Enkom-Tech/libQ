@@ -2451,11 +2451,13 @@ jobs:
           cd lib-q-lattice-zkp
           cargo test --features hardened --test hardened_dudect_smoke --test hardened_masked_witness --verbose
 
-      - name: lib-q-lattice-zkp LaZer interop (lazer-compat KATs)
+      - name: "lib-q-lattice-zkp LaZer interop (lazer-compat: KATs, constant-time sampler differential tests)"
         run: |
-          # The LaZer byte-equality KATs are `required-features = ["lazer-compat"]`, which no other
-          # row enables: the --all-features clippy pass compiles them but nothing executes them.
-          # Same feature set the forge PR job runs (lib-q-lattice-zkp [package.metadata.libq-ci]).
+          # Every LaZer KAT and the constant-time sampler/ring/CtF64 differential tests sit behind
+          # `lazer-compat`, which no other row enables: the --all-features clippy pass compiles them
+          # but nothing else executes them. Same feature set the forge PR job runs
+          # (lib-q-lattice-zkp [package.metadata.libq-ci]). The dudect timing tests are #[ignore]d
+          # and run in lazer-dudect-scheduled.yml (release mode, weekly + on demand).
           GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
           bash "$GUARD" -- cargo test -p lib-q-lattice-zkp --features lazer-compat --verbose
 

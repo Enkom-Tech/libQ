@@ -77,6 +77,33 @@ including retries/errors and copies, and inspect optimized erasure. The existing
 `test_memory_zeroization` only signs/verifies with a still-live key; it does not
 measure erasure and must not be cited as such.
 
+*Remediation proposed (pending human RED review; F2 stays OPEN until
+then).* `PRNG` gains a required `wipe()` that overwrites the instance's sponge
+state, output buffer and positions with `zeroize` (volatile stores + compiler
+fence); `PRNG` stays `Copy` and no `Drop` is added to a `Copy` type. The
+non-`Copy` owner `fn_dsa_comm::WipeOnDrop<P>` calls `wipe()` on drop and owns
+the PRNG in `keygen_from_seed` (+AVX2) and in the signing `Sampler` (now not
+`Copy`/`Clone`), so every exit is covered: normal return, `continue`
+retries, early returns and unwinding. The 32-byte keygen seed and 56-byte
+signing seeds are held in `Zeroizing`. `test_memory_zeroization` was removed.
+Storage-level tests inspect the fields of a live instance after `wipe()`
+(no read of freed memory), and a counting PRNG checks that retry and error
+paths wipe. In an optimized x86_64 build of `fn_dsa_demo`, the `wipe` body
+(25 qword state stores and a 136-byte buffer loop) and its call sites in
+`keygen_from_seed`, `keygen_from_seed_avx2`, `sign_inner` and `sign_avx2_inner`
+were present, together with the inline 32- and 56-byte seed zeroing.
+
+Remaining limitations, not addressed by this change: bitwise copies made before
+the owner exists (the by-value return of `P::new` into the owner, and register
+spills) and stack slots the compiler uses for intermediates
+(polynomial temporaries and sampler locals) are not wiped, nor is the stack copy
+made when a populated key is returned by value. Rust provides no portable way
+to erase those. The generator and signing-key `tmp_*` scratch buffers are
+zeroized at the end of every `keygen` and `sign` call. Third-party
+`PRNG` implementors must now implement `wipe()`, which is a breaking change to
+the trait. Not examined: stack residue measurement, crash dumps, swap, physical
+traces.
+
 **F3 — OPEN, audit evidence and deployment scope: timing screens do not
 establish the required side-channel assurance. Owner: this audit.**
 

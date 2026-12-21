@@ -1,0 +1,36 @@
+== depth 8
+commits: e916c9e7c035c220dc0e3e607c21fb2216e3ed73
+
+workload                         host class       iters   prove ms  verify ms      bytes  RSS MiB  note
+-------------------------------------------------------------------------------------------------------
+stark.credential_s2_zk           phone               11     3058.7       19.5     699291     77.7  
+stark.membership_s1_zk           phone               11     1767.3       19.0     691271     74.9  
+
+L5 (lattice): INCONCLUSIVE - no results for this track; no pass/fail verdict is given.
+S3 (stark) stark.membership_s1_zk: FAIL - size 691271 B > 204800 B
+S3 (stark) stark.credential_s2_zk: FAIL - prove 3058.671 ms > 3000 ms; size 699291 B > 204800 B
+
+== depth 20
+commits: e916c9e7c035c220dc0e3e607c21fb2216e3ed73
+
+workload                         host class       iters   prove ms  verify ms      bytes  RSS MiB  note
+-------------------------------------------------------------------------------------------------------
+stark.credential_s2_zk           phone               11     4150.5       21.2     760522    136.8  
+stark.membership_s1_zk           phone               11     3431.7       20.5     752310    132.0  
+
+L5 (lattice): INCONCLUSIVE - no results for this track; no pass/fail verdict is given.
+S3 (stark) stark.membership_s1_zk: FAIL - prove 3431.651 ms > 3000 ms; size 752310 B > 204800 B
+S3 (stark) stark.credential_s2_zk: FAIL - prove 4150.532 ms > 3000 ms; size 760522 B > 204800 B
+
+== depth 32
+commits: e916c9e7c035c220dc0e3e607c21fb2216e3ed73
+
+workload                         host class       iters   prove ms  verify ms      bytes  RSS MiB  note
+-------------------------------------------------------------------------------------------------------
+stark.credential_s2_zk           phone               11     7055.5       24.1     824766    254.5  
+stark.membership_s1_zk           phone               11     6481.1       23.1     816510    245.8  
+
+L5 (lattice): INCONCLUSIVE - no results for this track; no pass/fail verdict is given.
+S3 (stark) stark.membership_s1_zk: FAIL - prove 6481.106 ms > 3000 ms; size 816510 B > 204800 B
+S3 (stark) stark.credential_s2_zk: FAIL - prove 7055.453 ms > 3000 ms; size 824766 B > 204800 B
+

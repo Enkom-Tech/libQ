@@ -16,7 +16,7 @@
 
 use aes::Aes256;
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// AES-256-CTR keystream with LaZer's nonce layout and counter increment.
 pub struct LazerRng {
@@ -58,8 +58,9 @@ impl LazerRng {
             out = &mut out[take..];
         }
         while out.len() >= 16 {
-            let block = self.next_block();
+            let mut block = self.next_block();
             out[..16].copy_from_slice(&block);
+            block.zeroize();
             out = &mut out[16..];
         }
         if !out.is_empty() {
@@ -71,12 +72,24 @@ impl LazerRng {
     }
 }
 
-impl Drop for LazerRng {
-    fn drop(&mut self) {
+/// `cipher` wipes its key schedule on drop (`aes/zeroize`, enabled by `lazer-compat`); `Drop`
+/// below clears the counter and the unread keystream. The test module pins both.
+impl LazerRng {
+    /// Clears the counter and the unread keystream; `Drop` runs exactly this.
+    fn wipe(&mut self) {
         self.counter.zeroize();
         self.cache.zeroize();
+        self.cached = 0;
     }
 }
+
+impl Drop for LazerRng {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
+
+impl ZeroizeOnDrop for LazerRng {}
 
 /// LaZer `incbe`: add one to the 16-byte block read as a big-endian integer.
 fn increment_be(n: &mut [u8; 16]) {
@@ -92,6 +105,32 @@ fn increment_be(n: &mut [u8; 16]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Compile-time pin: the AES-256 key schedule inside `LazerRng` is wiped on drop. This stops
+    /// building if `aes/zeroize` is dropped from the `lazer-compat` feature.
+    #[test]
+    fn key_material_is_zeroize_on_drop() {
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<Aes256>();
+        assert_zeroize_on_drop::<LazerRng>();
+        // ZeroizeOnDrop is implemented through a Drop impl, so the type must really have one.
+        assert!(core::mem::needs_drop::<LazerRng>());
+    }
+
+    /// The wipe `Drop` runs clears the counter and the unread keystream (no freed memory read).
+    #[test]
+    fn wipe_clears_counter_and_unread_keystream() {
+        let mut rng = LazerRng::new(&[9u8; 32], 0x0102_0304_0506_0708);
+        let mut out = [0u8; 5];
+        rng.fill(&mut out); // leaves 11 unread cached bytes and an advanced counter
+        assert_ne!(rng.counter, [0u8; 16]);
+        assert_ne!(rng.cache, [0u8; 16]);
+        assert_eq!(rng.cached, 11);
+        rng.wipe();
+        assert_eq!(rng.counter, [0u8; 16]);
+        assert_eq!(rng.cache, [0u8; 16]);
+        assert_eq!(rng.cached, 0);
+    }
 
     #[test]
     fn increment_carries_across_bytes() {

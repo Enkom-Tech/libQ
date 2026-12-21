@@ -92,8 +92,6 @@ mod vect_avx2;
 ))]
 mod zint31_avx2;
 
-#[cfg(not(feature = "shake256x4"))]
-use fn_dsa_comm::PRNG;
 // Re-export useful types, constants and functions.
 pub use fn_dsa_comm::{
     CryptoRng, FN_DSA_LOGN_512, FN_DSA_LOGN_1024, Rng, RngError, sign_key_size, vrfy_key_size,
@@ -161,6 +159,12 @@ macro_rules! kgen_impl {
                     &mut self.tmp_u32,
                     &mut self.tmp_fxr,
                 );
+                // tmp_i8 holds f, g, F, G and the others hold intermediates:
+                // clear them now rather than at drop.
+                self.tmp_i8.zeroize();
+                self.tmp_u16.zeroize();
+                self.tmp_u32.zeroize();
+                self.tmp_fxr.zeroize();
             }
         }
 
@@ -228,8 +232,9 @@ fn keygen_inner<T: CryptoRng + Rng>(
 
     // Get a new seed. Everything is generated deterministically from
     // the seed.
-    let mut seed = [0u8; 32];
-    rng.fill_bytes(&mut seed);
+    // The seed is wiped when it leaves scope (including unwinding).
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    rng.fill_bytes(&mut seed[..]);
 
     // Make f, g, F and G.
     // Keygen is slow enough that the runtime cost for AVX2 detection
@@ -247,11 +252,11 @@ fn keygen_inner<T: CryptoRng + Rng>(
     ))]
     if fn_dsa_comm::has_avx2() {
         unsafe {
-            keygen_from_seed_avx2(logn, &seed, f, g, F, G, t16, tmp_u32, tmp_fxr);
+            keygen_from_seed_avx2(logn, &seed[..], f, g, F, G, t16, tmp_u32, tmp_fxr);
             fn_dsa_comm::mq_avx2::mqpoly_div_small(logn, f, g, h, t16);
         }
     } else {
-        keygen_from_seed(logn, &seed, f, g, F, G, t16, tmp_u32, tmp_fxr);
+        keygen_from_seed(logn, &seed[..], f, g, F, G, t16, tmp_u32, tmp_fxr);
         mq::mqpoly_div_small(logn, f, g, h, t16);
     }
 
@@ -260,7 +265,7 @@ fn keygen_inner<T: CryptoRng + Rng>(
         any(target_arch = "x86_64", target_arch = "x86")
     )))]
     {
-        keygen_from_seed(logn, &seed, f, g, F, G, t16, tmp_u32, tmp_fxr);
+        keygen_from_seed(logn, &seed[..], f, g, F, G, t16, tmp_u32, tmp_fxr);
         mq::mqpoly_div_small(logn, f, g, h, t16);
     }
 
@@ -313,15 +318,15 @@ fn keygen_from_seed(
     assert!(G.len() == n);
 
     #[cfg(feature = "shake256x4")]
-    let mut rng = shake::SHAKE256x4::new(seed);
+    let mut rng = fn_dsa_comm::WipeOnDrop::<shake::SHAKE256x4>::new(seed);
 
     #[cfg(not(feature = "shake256x4"))]
-    let mut rng = <shake::SHAKE256_PRNG as PRNG>::new(seed);
+    let mut rng = fn_dsa_comm::WipeOnDrop::<shake::SHAKE256_PRNG>::new(seed);
 
     loop {
         // Generate f and g with the right parity.
-        gauss::sample_f(logn, &mut rng, f);
-        gauss::sample_f(logn, &mut rng, g);
+        gauss::sample_f(logn, &mut *rng, f);
+        gauss::sample_f(logn, &mut *rng, g);
 
         // Ensure that ||(g, -f)|| < 1.17*sqrt(q). We compute the
         // squared norm; (1.17*sqrt(q))^2 = 16822.4121
@@ -388,15 +393,15 @@ unsafe fn keygen_from_seed_avx2(
         assert!(G.len() == n);
 
         #[cfg(feature = "shake256x4")]
-        let mut rng = shake::SHAKE256x4::new(seed);
+        let mut rng = fn_dsa_comm::WipeOnDrop::<shake::SHAKE256x4>::new(seed);
 
         #[cfg(not(feature = "shake256x4"))]
-        let mut rng = <shake::SHAKE256_PRNG as PRNG>::new(seed);
+        let mut rng = fn_dsa_comm::WipeOnDrop::<shake::SHAKE256_PRNG>::new(seed);
 
         loop {
             // Generate f and g with the right parity.
-            gauss::sample_f(logn, &mut rng, f);
-            gauss::sample_f(logn, &mut rng, g);
+            gauss::sample_f(logn, &mut *rng, f);
+            gauss::sample_f(logn, &mut *rng, g);
 
             // Ensure that ||(g, -f)|| < 1.17*sqrt(q). We compute the
             // squared norm; (1.17*sqrt(q))^2 = 16822.4121

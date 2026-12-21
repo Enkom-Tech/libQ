@@ -194,6 +194,15 @@ macro_rules! sign_key_impl {
                 )
             }
 
+            // Scratch buffers hold secret intermediates (Gram matrix,
+            // sampled vectors, the signature polynomial); clear them after
+            // every signature rather than keeping them until the key drops.
+            fn wipe_scratch(&mut self) {
+                self.tmp_i16.zeroize();
+                self.tmp_u16.zeroize();
+                self.tmp_flr.zeroize();
+            }
+
             #[cfg(not(feature = "small_context"))]
             fn compute_basis(&mut self) {
                 let n = 1usize << self.logn;
@@ -329,6 +338,7 @@ macro_rules! sign_key_impl {
                             &mut self.tmp_flr,
                         );
                     }
+                    self.wipe_scratch();
                     return Ok(());
                 }
 
@@ -371,6 +381,7 @@ macro_rules! sign_key_impl {
                     &mut self.tmp_u16,
                     &mut self.tmp_flr,
                 );
+                self.wipe_scratch();
                 Ok(())
             }
         }
@@ -570,9 +581,9 @@ fn sign_inner<T: CryptoRng + Rng, P: PRNG>(
         // We initialize the PRNG with a 56-byte seed, to match the
         // practice from the C code (it makes it simpler to reproduce
         // test vectors). Any seed of at least 32 bytes would be fine.
-        let mut seed = [0u8; 56];
-        rng.fill_bytes(&mut seed);
-        let mut samp = sampler::Sampler::<P>::new(logn, &seed);
+        let mut seed = zeroize::Zeroizing::new([0u8; 56]);
+        rng.fill_bytes(&mut seed[..]);
+        let mut samp = sampler::Sampler::<P>::new(logn, &seed[..]);
 
         // Lattice basis is B = [[g, -f], [G, -F]]. We need it in FFT
         // format, then we compute the Gram matrix G = B*adj(B).
@@ -878,6 +889,17 @@ pub(crate) mod tests {
 
     #[cfg(not(feature = "shake256x4"))]
     impl fn_dsa_comm::PRNG for SHAKE256x4 {
+        fn wipe(&mut self) {
+            // Test-only PRNG: SHAKE256 fields are private to fn-dsa-comm,
+            // so reset the sponges and zeroize the output buffer.
+            use zeroize::Zeroize;
+            for st in self.sh.iter_mut() {
+                *st = SHAKE256::new();
+            }
+            self.buf.zeroize();
+            self.ptr.zeroize();
+        }
+
         fn new(seed: &[u8]) -> Self {
             SHAKE256x4::new(seed)
         }
@@ -974,6 +996,13 @@ pub(crate) mod tests {
     }
 
     impl PRNG for ChaCha20PRNG {
+        fn wipe(&mut self) {
+            use zeroize::Zeroize;
+            self.state.zeroize();
+            self.buf.zeroize();
+            self.ptr.zeroize();
+        }
+
         fn new(seed: &[u8]) -> Self {
             let mut p = Self {
                 buf: [0u8; 512],

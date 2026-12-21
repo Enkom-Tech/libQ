@@ -329,6 +329,16 @@ jobs:
           cargo build -p lib-q-ml-kem --locked --no-default-features --target thumbv7em-none-eabihf
           cargo build -p lib-q-ml-kem --locked --no-default-features --target wasm32-unknown-unknown
 
+      # ci.yml "Test ML-KEM integration": lib-q-core is a cdylib, and a bare no_std (no `alloc`)
+      # build of it must not link the `alloc` crate (a cdylib then demands a #[global_allocator]).
+      # A transitive crate gaining a `zeroize` dependency broke this with every other check green.
+      - name: no_std build of lib-q-core (dev-no-std profile, cdylib must link without alloc)
+        if: success() || failure()
+        run: |
+          cd lib-q-core
+          rm -rf target/dev-no-std
+          cargo build --locked --profile dev-no-std --no-default-features --features "no_std,getrandom"
+
   test:
     name: Tests and known-answer suites
     runs-on: heavy
@@ -432,6 +442,19 @@ jobs:
             echo "Tests failed in:$failed" >&2
             exit 1
           fi
+
+      # `lib-q-fn-dsa-comm`'s `shake256x4_wipe_clears_state` is behind the opt-in `shake256x4`
+      # feature, so the default-feature run above never compiles it. Without this step the
+      # `PRNG::wipe` impl for `SHAKE256x4` can be replaced with `()` and every job still passes
+      # (surviving cargo-mutants mutant in review 9474). Run on every pull request rather than
+      # only when that crate changes: the implementation it guards is a wipe contract, and a
+      # caller-only change must not be able to disable it unnoticed.
+      - name: FN-DSA SHAKE256x4 PRNG wipe test
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test -p lib-q-fn-dsa-comm --features shake256x4 --profile release-ci --locked -- shake256x4_wipe_clears_state
 
       # The known-answer suites of the primitives most of the workspace is built on, run on every
       # pull request whatever it changes (ci.yml "ML-KEM Tests", "ML-DSA Compliance" and the

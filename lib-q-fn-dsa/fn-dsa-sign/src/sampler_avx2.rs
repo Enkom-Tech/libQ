@@ -14,9 +14,11 @@ use crate::flr::Flr;
 // Its use is ultimately gated by a runtime check of AVX2 support in the
 // current CPU.
 
-#[derive(Clone, Copy, Debug)]
+// Not Copy/Clone: the PRNG state is secret and is wiped when the
+// sampler is dropped (each signing attempt, including retries).
+#[derive(Debug)]
 pub(crate) struct Sampler<T: PRNG> {
-    rng: T,
+    rng: fn_dsa_comm::WipeOnDrop<T>,
     logn: u32,
 }
 
@@ -97,7 +99,7 @@ const INV_LOG2: Flr = Flr::scaled(6497320848556798, -52);
 
 impl<T: PRNG> Sampler<T> {
     pub(crate) fn new(logn: u32, seed: &[u8]) -> Self {
-        let rng = T::new(seed);
+        let rng = fn_dsa_comm::WipeOnDrop::new(seed);
         Self { rng, logn }
     }
 
@@ -481,6 +483,12 @@ mod tests {
         }
         fn next_u64(&mut self) -> u64 {
             NotARealRNG::next_u64(self)
+        }
+        fn wipe(&mut self) {
+            use zeroize::Zeroize;
+            self.buf.zeroize();
+            self.ptr = 0;
+            self.len = 0;
         }
     }
 

@@ -209,23 +209,6 @@ fn test_nist_compliance() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn test_memory_zeroization() -> TestResult {
-    let fn_dsa = FnDsa512::new();
-    let keypair = fn_dsa.generate_keypair()?;
-
-    let message = b"Test message for zeroization";
-    let _signature = fn_dsa.sign(&keypair.secret_key, message)?;
-
-    let signature2 = fn_dsa.sign(&keypair.secret_key, message)?;
-    let verification = fn_dsa.verify(&keypair.public_key, message, &signature2)?;
-    assert!(verification, "Key should still be usable after signing");
-
-    let signature3 = fn_dsa.sign(&keypair.secret_key, message)?;
-    let verification3 = fn_dsa.verify(&keypair.public_key, message, &signature3)?;
-    assert!(
-        verification3,
-        "Key should still be usable after multiple operations"
-    );
-    Ok(())
-}
+// test_memory_zeroization removed: it only re-signed with a live
+// key and was not erasure evidence. Wipe tests live in fn-dsa-comm
+// (shake.rs, lib.rs wipe_on_drop_tests).

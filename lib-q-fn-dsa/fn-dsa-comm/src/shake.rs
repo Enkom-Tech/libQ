@@ -10,12 +10,19 @@
 //! from AVX2 optimizations on x86 CPUs that support these opcodes.
 
 use super::PRNG;
+use zeroize::Zeroize;
 
 // Keccak state (25*8 = 200 bytes).
 #[derive(Copy, Clone, Debug)]
 struct KeccakState([u64; 25]);
 
 impl KeccakState {
+    // Volatile overwrite of the 200-byte state (zeroize uses volatile
+    // writes plus a compiler fence, so the stores are not elided).
+    fn wipe(&mut self) {
+        self.0.zeroize();
+    }
+
     const RC: [u64; 24] = [
         0x0000000000000001,
         0x0000000000008082,
@@ -765,6 +772,14 @@ impl PRNG for SHAKE256_PRNG {
         }
     }
 
+    fn wipe(&mut self) {
+        self.sh.state.wipe();
+        self.sh.ptr.zeroize();
+        self.sh.flipped.zeroize();
+        self.buf.zeroize();
+        self.ptr.zeroize();
+    }
+
     fn next_u8(&mut self) -> u8 {
         if self.ptr == self.buf.len() {
             self.refill();
@@ -946,6 +961,14 @@ impl SHAKE256x4 {
 
 #[cfg(feature = "shake256x4")]
 impl PRNG for SHAKE256x4 {
+    fn wipe(&mut self) {
+        for st in self.state.iter_mut() {
+            st.wipe();
+        }
+        self.buf.zeroize();
+        self.ptr.zeroize();
+    }
+
     fn new(seed: &[u8]) -> Self {
         SHAKE256x4::new(seed)
     }
@@ -2073,5 +2096,50 @@ mod tests {
                 }
             }
         }
+    }
+
+    // wipe() must overwrite the instance's actual storage. The
+    // fields are inspected in place on a live value (no freed memory read).
+    #[test]
+    fn shake256_prng_wipe_clears_state() {
+        let mut p = <SHAKE256_PRNG as PRNG>::new(b"prng wipe seed");
+        for _ in 0..200 {
+            p.next_u8();
+        }
+        assert!(p.sh.state.0.iter().any(|&w| w != 0));
+        assert!(p.buf.iter().any(|&b| b != 0));
+        p.wipe();
+        assert!(p.sh.state.0.iter().all(|&w| w == 0));
+        assert!(p.buf.iter().all(|&b| b == 0));
+        assert_eq!(p.ptr, 0);
+        assert_eq!(p.sh.ptr, 0);
+        assert!(!p.sh.flipped);
+    }
+
+    // Adding wipe() must not change output semantics.
+    #[test]
+    fn shake256_prng_output_unchanged_by_wipe_of_other_instance() {
+        let mut a = <SHAKE256_PRNG as PRNG>::new(b"seed");
+        let mut b = <SHAKE256_PRNG as PRNG>::new(b"seed");
+        let mut c = b;
+        c.wipe();
+        for _ in 0..1000 {
+            assert_eq!(a.next_u64(), b.next_u64());
+        }
+    }
+
+    #[cfg(feature = "shake256x4")]
+    #[test]
+    fn shake256x4_wipe_clears_state() {
+        let mut p = <SHAKE256x4 as PRNG>::new(b"prng wipe seed");
+        for _ in 0..600 {
+            p.next_u8();
+        }
+        p.wipe();
+        for st in p.state.iter() {
+            assert!(st.0.iter().all(|&w| w == 0));
+        }
+        assert!(p.buf.iter().all(|&b| b == 0));
+        assert_eq!(p.ptr, 0);
     }
 }

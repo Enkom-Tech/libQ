@@ -203,9 +203,9 @@ pub(crate) unsafe fn sign_avx2_inner<T: CryptoRng + Rng, P: PRNG>(
             // We initialize the PRNG with a 56-byte seed, to match the
             // practice from the C code (it makes it simpler to reproduce
             // test vectors). Any seed of at least 32 bytes would be fine.
-            let mut seed = [0u8; 56];
-            rng.fill_bytes(&mut seed);
-            let mut samp = sampler_avx2::Sampler::<P>::new(logn, &seed);
+            let mut seed = zeroize::Zeroizing::new([0u8; 56]);
+            rng.fill_bytes(&mut seed[..]);
+            let mut samp = sampler_avx2::Sampler::<P>::new(logn, &seed[..]);
 
             // Lattice basis is B = [[g, -f], [G, -F]]. We need it in FFT
             // format, then we compute the Gram matrix G = B*adj(B).

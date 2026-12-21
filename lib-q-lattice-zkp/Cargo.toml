@@ -58,6 +58,21 @@ path = "tests/lazer_anon_cred_pp_kat.rs"
 required-features = ["lazer-compat"]
 
 [[test]]
+name = "lazer_grandom_kat"
+path = "tests/lazer_grandom_kat.rs"
+required-features = ["lazer-compat"]
+
+[[test]]
+name = "lazer_coder_kat"
+path = "tests/lazer_coder_kat.rs"
+required-features = ["lazer-compat"]
+
+[[test]]
+name = "lazer_proof_kat"
+path = "tests/lazer_proof_kat.rs"
+required-features = ["lazer-compat"]
+
+[[test]]
 name = "hardened_masked_witness"
 path = "tests/hardened_masked_witness.rs"
 required-features = ["hardened"]
@@ -83,7 +98,11 @@ no_std = ["alloc", "lib-q-ring/no_std"]
 random = ["dep:lib-q-random", "lib-q-random/secure", "lib-q-random/getrandom"]
 # Byte-exact LaZer building blocks (BLNS presentation L4, first slice). Opt-in: pulls AES-256, which
 # libQ admits only where interoperability requires it (docs/security.md).
-lazer-compat = ["alloc", "dep:aes"]
+#
+# `aes/zeroize` is part of the feature, not optional: LazerRng is keyed with the caller's secret seed
+# (mask_randomness), and aes 0.9 wipes its round-key schedule on drop only with that feature.
+# `lazer::rng::tests::key_material_is_zeroize_on_drop` fails to compile if it is ever dropped.
+lazer-compat = ["alloc", "dep:aes", "aes/zeroize"]
 # Attested builds: structured prover loops + workspace CSPRNG (`lib-q-random` via `random`).
 hardened = ["random"]
 # Browser / wasm32-unknown-unknown: use JS-backed RNG when `random` is enabled.

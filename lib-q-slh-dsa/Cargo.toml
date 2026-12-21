@@ -30,7 +30,7 @@ rand_core = { workspace = true }
 signature = { version = "3.0.0", features = ["rand_core"] }
 digest = { workspace = true }
 pkcs8 = { version = "0.11.0", default-features = false, features = ["alloc"] }
-const-oid = { version = "0.10.2", features = ["db"] }
+const-oid = { version = "0.10.3", features = ["db"] }
 zeroize = { workspace = true, default-features = false, features = ["alloc"] }
 subtle = { workspace = true, default-features = false }
 getrandom = { workspace = true, optional = true, default-features = false }
