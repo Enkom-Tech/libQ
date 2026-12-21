@@ -137,7 +137,7 @@ const WINDOW_CRED0_PHASES: usize = RANGE_BITS - ROWS_PER_PERM; // 7
 const _: () = assert!(RANGE_BITS > ROWS_PER_PERM && WINDOW_CRED0_PHASES < ROWS_PER_PERM);
 const _: () = assert!(PUB_SIGNAL + CRED_SIGNAL_ELEMS == CRED_NUM_PUBLIC);
 
-fn domain_of(s: &str) -> [BabyBear; DOMAIN_ELEMS] {
+pub(crate) fn domain_of(s: &str) -> [BabyBear; DOMAIN_ELEMS] {
     let felts: Vec<BabyBear> = s.bytes().map(|b| BabyBear::new(b as u32)).collect();
     let h = poseidon2_wide_hash_bb(&felts);
     core::array::from_fn(|i| h[i])
@@ -1223,6 +1223,44 @@ mod tests {
         assert!(!verify_credential_bb_zk(&cfg, depth, &proof, &other_signal));
     }
 
+    /// The phone profile (early-stopped FRI, 67 queries) proves and verifies, its packed wire form
+    /// round-trips to identical bytes and verifies after decoding, and a flipped byte anywhere in
+    /// the packed form or a verifier with other FRI parameters is refused.
+    #[test]
+    fn phone_profile_packed_wire_round_trip_and_tamper() {
+        use crate::stark_phone_profile::phone_zk_config_bb;
+        use crate::wire::proof_pack::{pack, unpack};
+        let cfg = phone_zk_config_bb([1u8; 32], [2u8; 32]);
+        let depth = 8;
+        let (w, _) = witness(depth, 23);
+        let (st, proof) =
+            prove_credential_bb_zk(&cfg, &w, &ctx(23), &BOUNDS, &signal(23)).expect("prove");
+        assert!(verify_credential_bb_zk(&cfg, depth, &proof, &st));
+
+        let raw = postcard::to_allocvec(&proof).unwrap();
+        let packed = pack(&raw);
+        assert!(packed.len() < raw.len(), "{} < {}", packed.len(), raw.len());
+        assert_eq!(unpack(&packed).unwrap(), raw);
+        let decoded: lib_q_stark::Proof<ZkBbConfig> =
+            postcard::from_bytes(&unpack(&packed).unwrap()).unwrap();
+        assert!(verify_credential_bb_zk(&cfg, depth, &decoded, &st));
+
+        // Any single-byte change of the packed form is refused: the packing layer rejects
+        // non-canonical forms and the proof layer rejects altered contents.
+        for at in [packed.len() / 3, packed.len() / 2, packed.len() - 1] {
+            let mut bad = packed.clone();
+            bad[at] ^= 1;
+            let accepted = unpack(&bad)
+                .ok()
+                .and_then(|r| postcard::from_bytes::<lib_q_stark::Proof<ZkBbConfig>>(&r).ok())
+                .is_some_and(|p| verify_credential_bb_zk(&cfg, depth, &p, &st));
+            assert!(!accepted, "flip at {at} accepted");
+        }
+        // A verifier with the default FRI parameters does not accept the phone-profile proof.
+        let default_cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
+        assert!(!verify_credential_bb_zk(&default_cfg, depth, &proof, &st));
+    }
+
     /// FRI-parameter sweep for the S2 credential proof (hiding config, depth 20), the data behind
     /// the size table in `docs/credential-narrow-trace-s2.md`.
     /// `cargo test -p lib-q-zkp --release --lib narrow_credential_baby_bear::tests::measure_credential_fri_sweep -- --ignored --nocapture`
@@ -1231,23 +1269,23 @@ mod tests {
     fn measure_credential_fri_sweep() {
         use std::time::Instant;
 
-        use crate::stark_baby_bear::zk_config_bb;
+        use crate::stark_baby_bear::zk_config_bb_tuned;
         let depth = 20;
         let (w, _) = witness(depth, 77);
         let (c, s) = (ctx(77), signal(77));
         println!(
-            "SWEEP,log_blowup,queries,pow,prove_ms,verify_ms,bytes,commitments,opened_values,opening_proof"
+            "SWEEP,log_blowup,log_final_poly_len,queries,pow,prove_ms,verify_ms,bytes,commitments,opened_values,opening_proof,input_proofs,commit_openings,final_poly"
         );
-        for (lb, q, pow) in [
-            (4usize, 96usize, 20usize),
-            (4, 67, 20),
-            (4, 30, 20),
-            (5, 52, 20),
-            (5, 24, 20),
-            (6, 43, 20),
-            (6, 20, 20),
+        for (lb, fpl, q, pow) in [
+            (4usize, 0usize, 96usize, 20usize),
+            (4, 0, 67, 20),
+            (4, 8, 67, 20),
+            (5, 0, 52, 20),
+            (5, 8, 52, 20),
+            (6, 0, 43, 20),
+            (6, 8, 43, 20),
         ] {
-            let cfg = zk_config_bb(lb, q, pow, [3u8; 32], [4u8; 32]);
+            let cfg = zk_config_bb_tuned(lb, fpl, q, pow, [3u8; 32], [4u8; 32]);
             let t0 = Instant::now();
             let (st, proof) = prove_credential_bb_zk(&cfg, &w, &c, &BOUNDS, &s).expect("prove");
             let pm = t0.elapsed().as_secs_f64() * 1e3;
@@ -1258,7 +1296,25 @@ mod tests {
             let cm = postcard::to_allocvec(&proof.commitments).unwrap().len();
             let ov = postcard::to_allocvec(&proof.opened_values).unwrap().len();
             let op = postcard::to_allocvec(&proof.opening_proof).unwrap().len();
-            println!("SWEEP,{lb},{q},{pow},{pm:.0},{vm:.1},{bytes},{cm},{ov},{op}");
+            let fri = &proof.opening_proof.1;
+            let ip: usize = fri
+                .query_proofs
+                .iter()
+                .map(|x| postcard::to_allocvec(&x.input_proof).unwrap().len())
+                .sum();
+            let co: usize = fri
+                .query_proofs
+                .iter()
+                .map(|x| {
+                    postcard::to_allocvec(&x.commit_phase_openings)
+                        .unwrap()
+                        .len()
+                })
+                .sum();
+            let fp = postcard::to_allocvec(&fri.final_poly).unwrap().len();
+            println!(
+                "SWEEP,{lb},{fpl},{q},{pow},{pm:.0},{vm:.1},{bytes},{cm},{ov},{op},{ip},{co},{fp}"
+            );
         }
     }
 }

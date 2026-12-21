@@ -71,6 +71,21 @@ impl CryptographicHasher<u8, [u8; 32]> for Shake256Hash {
         output
     }
 
+    fn prefix_probe<'a>(
+        &'a self,
+        prefix: &[u8],
+    ) -> Option<lib_q_stark_symmetric::PrefixProbe<'a, u8, [u8; 32]>> {
+        let mut base = Shake256::default();
+        base.update(prefix);
+        Some(alloc::boxed::Box::new(move |suffix: &[u8]| {
+            let mut hasher = base.clone();
+            hasher.update(suffix);
+            let mut output = [0u8; 32];
+            hasher.finalize_xof().read(&mut output);
+            output
+        }))
+    }
+
     fn hash_iter_slices<'a, I>(&self, input: I) -> [u8; 32]
     where
         I: IntoIterator<Item = &'a [u8]>,

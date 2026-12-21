@@ -867,6 +867,19 @@ origin = "self-generated"
 generator = "lib-q-zkp tests kat_regenerate_recovery_policy_hybrid_vectors (cargo test -p lib-q-zkp kat_regenerate_recovery_policy_hybrid_vectors -- --ignored --release); schema recovery-zkp-kat-v1"
 sha3_256 = "d658d2861ba6e1143252ad9a87fb03a1a499030f0be374df83952bf4c706dbc9"
 
+# --- lib-q-zkp/tests/vectors/anon-v0 -- self-generated fixed-seed anonymous-credential wire vectors ---
+[[kat]]
+path = "lib-q-zkp/tests/vectors/anon-v0/presentation_kat.txt"
+origin = "self-generated"
+generator = "lib-q-zkp test anon::tests_cred::kat_regenerate (cargo test -p lib-q-zkp --features anon --release --lib anon::tests_cred::kat_regenerate -- --ignored --nocapture)"
+sha3_256 = "f444f19479d8bd85c41677fd6675232c149ffa37ddfabec81d6d5cb5ebdad924"
+
+[[kat]]
+path = "lib-q-zkp/tests/vectors/anon-v0/unique_spend_kat.txt"
+origin = "self-generated"
+generator = "lib-q-zkp test anon::tests_flows::kat_regenerate (cargo test -p lib-q-zkp --features anon --release --lib anon::tests_flows::kat_regenerate -- --ignored --nocapture)"
+sha3_256 = "c955b14428d306c9de212e6158711dc672e779a5e89dfa710ccd194e5a7dccd6"
+
 # --- lib-q-prf/tests/reference_vectors.txt -- self-generated, header-carrying ------------------
 [[kat]]
 path = "lib-q-prf/tests/reference_vectors.txt"

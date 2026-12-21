@@ -127,10 +127,26 @@ where
     }
 }
 
+/// Byte-level challengers that can expose the fast proof-of-work probe of
+/// [`HashChallenger::observe_then_squeeze_probe`].
+pub trait GrindProbe {
+    /// See [`HashChallenger::observe_then_squeeze_probe`]; `None` means "no fast path".
+    fn probe(&self) -> Option<lib_q_stark_symmetric::PrefixProbe<'_, u8, [u8; 32]>>;
+}
+
+impl<H> GrindProbe for HashChallenger<u8, H, 32>
+where
+    H: CryptographicHasher<u8, [u8; 32]>,
+{
+    fn probe(&self) -> Option<lib_q_stark_symmetric::PrefixProbe<'_, u8, [u8; 32]>> {
+        self.observe_then_squeeze_probe()
+    }
+}
+
 impl<F, Inner> GrindingChallenger for SerializingChallenger32<F, Inner>
 where
     F: PrimeField32,
-    Inner: CanSample<u8> + CanObserve<u8> + Clone + Send + Sync,
+    Inner: CanSample<u8> + CanObserve<u8> + GrindProbe + Clone + Send + Sync,
 {
     type Witness = F;
 
@@ -138,6 +154,28 @@ where
     fn grind(&mut self, bits: usize) -> Self::Witness {
         assert!(bits < (usize::BITS as usize));
         assert!((1 << bits) < F::ORDER_U32);
+        let fast = self.inner.probe().map(|probe| {
+            // Same predicate as `check_witness`: observe the witness bytes, then the first
+            // sampled u32 is the little-endian read of the digest's last four bytes, reversed
+            // (`sample` pops from the end), masked to `bits`. The transcript is not changed;
+            // the final `check_witness` below re-derives the answer the slow way.
+            let mask = (1u32 << bits) - 1;
+            (0..F::ORDER_U32)
+                .into_par_iter()
+                .map(|i| unsafe {
+                    // i < F::ORDER_U32 by construction so this is safe.
+                    F::from_canonical_unchecked(i)
+                })
+                .find_first(|w| {
+                    let d = probe(&w.to_unique_u32().to_le_bytes());
+                    u32::from_le_bytes([d[31], d[30], d[29], d[28]]) & mask == 0
+                })
+                .expect("failed to find witness")
+        });
+        if let Some(witness) = fast {
+            assert!(self.check_witness(bits, witness));
+            return witness;
+        }
         let witness = (0..F::ORDER_U32)
             .into_par_iter()
             .map(|i| unsafe {

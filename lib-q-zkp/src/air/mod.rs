@@ -25,11 +25,8 @@
 //! use lib_q_stark_mersenne31::Mersenne31;
 //!
 //! type Val = Complex<Mersenne31>;
-//!
-//! // Create an AIR for 3 multiplication operations
 //! let air = ArithmeticAir::new(3).unwrap();
 //!
-//! // Generate a trace
 //! let inputs = vec![(Val::from(2u32), Val::from(3u32))];
 //! let trace = air.generate_trace(&inputs)?;
 //! ```
@@ -47,6 +44,9 @@ use lib_q_stark_mersenne31::Mersenne31;
 
 #[cfg(feature = "recursive-proofs-experimental")]
 pub mod air_poseidon_mmcs;
+pub(crate) mod anon_hash_v1;
+pub(crate) mod anon_v1_engine;
+pub(crate) mod anon_v1_trace;
 pub mod anonymous_auth;
 pub mod arithmetic;
 pub mod batch_stark_verifier;
@@ -57,15 +57,19 @@ pub mod fri_verifier;
 pub mod hash_preimage;
 pub mod hash_preimage_nist;
 pub mod identity_proof;
+pub(crate) mod issuance_request_baby_bear;
 pub mod merkle_inclusion;
 pub mod narrow_credential_baby_bear;
+pub(crate) mod narrow_credential_v1;
 pub mod narrow_membership_baby_bear;
+pub(crate) mod narrow_membership_v1;
 pub mod opening_verifier;
 pub mod poseidon2_gadget;
 pub mod poseidon2_rows_baby_bear;
 pub mod poseidon_gadget;
 pub mod poseidon_hash;
 pub mod range_proof;
+pub(crate) mod rate_limited_token_baby_bear;
 pub mod recovery_policy;
 pub mod recovery_policy_hybrid;
 pub mod recursive_types;

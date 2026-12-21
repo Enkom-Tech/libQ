@@ -1432,6 +1432,7 @@ dependencies = [
  "lib-q-zkp",
  "nix 0.32.0",
  "postcard",
+ "serde",
 ]
 
 [[package]]
@@ -2207,6 +2208,7 @@ dependencies = [
  "hex",
  "js-sys",
  "lib-q-core",
+ "lib-q-ml-dsa",
  "lib-q-ml-kem",
  "lib-q-plonky",
  "lib-q-poseidon",
@@ -2229,8 +2231,10 @@ dependencies = [
  "serde",
  "serde-wasm-bindgen",
  "serde_json",
+ "subtle",
  "wasm-bindgen",
  "wasm-bindgen-test",
+ "zeroize",
 ]
 
 [[package]]

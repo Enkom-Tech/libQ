@@ -100,6 +100,10 @@ pub mod stark;
 #[cfg(feature = "zkp")]
 pub mod stark_baby_bear;
 
+/// Phone-profile FRI parameters for the hiding BabyBear config (S1/S2 proofs).
+#[cfg(feature = "zkp")]
+pub mod stark_phone_profile;
+
 /// Circuit builder for arithmetic constraints
 #[cfg(feature = "zkp")]
 pub mod circuit;
@@ -135,6 +139,11 @@ pub mod wire;
 /// nullifier shape over the Poseidon-256 wide-digest Merkle tree. RED (membership freeze-gate).
 #[cfg(feature = "zkp")]
 pub mod membership;
+
+/// Anonymous credentials, blind issuance, proof of personhood and rate-limited tokens
+/// (`libq.anon.v0`) over the Poseidon2-BabyBear narrow-trace STARKs. RED until reviewed.
+#[cfg(feature = "anon")]
+pub mod anon;
 
 #[cfg(feature = "zkp")]
 pub use api::{

@@ -44,6 +44,21 @@ where
     }
 }
 
+impl<H> HashChallenger<u8, H, 32>
+where
+    H: CryptographicHasher<u8, [u8; 32]>,
+{
+    /// If the hasher supports resuming from a prefix state, a function mapping the bytes
+    /// observed next to the 32-byte block this challenger would then sample (the block is
+    /// consumed from its end, as [`CanSample::sample`] does). Used to make proof-of-work
+    /// grinding independent of the transcript length; the transcript itself is unchanged.
+    pub fn observe_then_squeeze_probe(
+        &self,
+    ) -> Option<lib_q_stark_symmetric::PrefixProbe<'_, u8, [u8; 32]>> {
+        self.hasher.prefix_probe(&self.input_buffer)
+    }
+}
+
 impl<T, H, const OUT_LEN: usize> CanObserve<T> for HashChallenger<T, H, OUT_LEN>
 where
     T: Clone,

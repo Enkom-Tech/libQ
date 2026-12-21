@@ -1,5 +1,6 @@
 //! Wire codecs for recovery policy STARK proofs.
 
+pub mod proof_pack;
 pub mod recovery_proof_v0;
 pub mod recovery_proof_v1;
 

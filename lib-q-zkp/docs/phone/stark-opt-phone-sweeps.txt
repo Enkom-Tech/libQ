@@ -1,0 +1,15 @@
+stark.credential_s2_zk 4,0,96,20 T=318/319 prove_med=4293.939 verify=20.126 bytes=760482 rss_kib=139212 prove_min=3251.781
+stark.credential_s2_zk 4,0,96,0 T=319/319 prove_med=2769.669 verify=20.175 bytes=760513 rss_kib=139208 prove_min=2739.589
+stark.credential_s2_zk 4,8,67,20 T=319/319 prove_med=2804.074 verify=9.946 bytes=383619 rss_kib=137384 prove_min=2706.288
+stark.credential_s2_zk 4,6,67,20 T=319/319 prove_med=3986.258 verify=11.328 bytes=429517 rss_kib=137768 prove_min=2852.614
+stark.credential_s2_zk 4,10,67,20 T=319/319 prove_med=3044.333 verify=8.788 bytes=351608 rss_kib=135932 prove_min=2809.452
+stark.credential_s2_zk 5,8,52,20 T=319/319 prove_med=5356.742 verify=8.256 bytes=315014 rss_kib=257100 prove_min=5214.215
+stark.credential_s2_zk 5,10,52,20 T=319/323 prove_med=5575.810 verify=7.451 bytes=293626 rss_kib=254260 prove_min=5318.387
+stark.credential_s2_zk 4,8,30,20 T=323/323 prove_med=2913.399 verify=5.268 bytes=185823 rss_kib=136572 prove_min=2867.242
+stark.credential_s2_zk d=20 pack=0 4,0,96,20 T=328/330 prove_med=3423.477 verify=20.518 bytes=760522 rss_kib=140216 prove_min=2806.547
+stark.credential_s2_zk d=20 pack=0 4,8,67,20 T=330/329 prove_med=3122.109 verify=10.250 bytes=383618 rss_kib=138116 prove_min=2693.947
+stark.credential_s2_zk d=20 pack=1 4,8,67,20 T=329/332 prove_med=3289.622 verify=22.951 bytes=310528 rss_kib=138636 prove_min=2910.031
+stark.credential_s2_zk d=20 pack=1 4,8,30,20 T=332/332 prove_med=3235.783 verify=11.684 bytes=162566 rss_kib=137504 prove_min=2818.886
+stark.membership_s1_zk d=20 pack=1 4,8,67,20 T=332/337 prove_med=3099.674 verify=23.480 bytes=303732 rss_kib=133568 prove_min=2985.018
+stark.credential_s2_zk d=8 pack=1 4,8,67,20 T=337/337 prove_med=1863.133 verify=21.704 bytes=276164 rss_kib=78784 prove_min=1688.971
+stark.credential_s2_zk d=32 pack=1 4,8,67,20 T=337/348 prove_med=6556.246 verify=28.049 bytes=349269 rss_kib=259628 prove_min=6047.780

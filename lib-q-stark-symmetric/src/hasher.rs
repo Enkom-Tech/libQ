@@ -1,3 +1,7 @@
+/// A function hashing `prefix ‖ suffix` for a fixed, already-absorbed `prefix`; see
+/// [`CryptographicHasher::prefix_probe`].
+pub type PrefixProbe<'a, Item, Out> = alloc::boxed::Box<dyn Fn(&[Item]) -> Out + Send + Sync + 'a>;
+
 /// A generic trait for cryptographic hashers that consume an arbitrary sequence of input items
 /// and produce a fixed-size output.
 ///
@@ -49,5 +53,13 @@ pub trait CryptographicHasher<Item: Clone, Out>: Clone {
     /// A fixed-size digest of type `Out`.
     fn hash_item(&self, input: Item) -> Out {
         self.hash_slice(&[input])
+    }
+
+    /// Optional fast path for hashing many inputs that share a long prefix (proof-of-work
+    /// grinding). Returns a function `f` with `f(suffix) == hash_slice(prefix ‖ suffix)` that
+    /// absorbs `prefix` once, or `None` if the hasher cannot resume from a prefix state (the
+    /// default), in which case callers hash the whole input each time.
+    fn prefix_probe<'a>(&'a self, _prefix: &[Item]) -> Option<PrefixProbe<'a, Item, Out>> {
+        None
     }
 }

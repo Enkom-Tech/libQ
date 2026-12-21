@@ -164,6 +164,27 @@ pub fn zk_config_bb(
     val_seed: [u8; 32],
     pcs_seed: [u8; 32],
 ) -> ZkBbConfig {
+    zk_config_bb_tuned(
+        log_blowup,
+        0,
+        num_queries,
+        proof_of_work_bits,
+        val_seed,
+        pcs_seed,
+    )
+}
+
+/// [`zk_config_bb`] with an early-stopped FRI: folding ends at a final polynomial of
+/// `2^log_final_poly_len` coefficients that the proof carries in the clear (the verifier checks
+/// its degree directly), which removes the last `log_final_poly_len` fold rounds from every query.
+pub fn zk_config_bb_tuned(
+    log_blowup: usize,
+    log_final_poly_len: usize,
+    num_queries: usize,
+    proof_of_work_bits: usize,
+    val_seed: [u8; 32],
+    pcs_seed: [u8; 32],
+) -> ZkBbConfig {
     let shake = Shake256Hash {};
     let hash = SerializingHasher::new(shake);
     let compress = CompressionFunctionFromHasher::new(shake);
@@ -172,7 +193,7 @@ pub fn zk_config_bb(
     let dft = BabyBearDft::default();
     let fri_params = FriParameters {
         log_blowup,
-        log_final_poly_len: 0,
+        log_final_poly_len,
         num_queries,
         proof_of_work_bits,
         mmcs: challenge_mmcs,

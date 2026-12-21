@@ -36,7 +36,9 @@ use lib_q_zkp::merkle::wide_node_hash;
 use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
 use lib_q_zkp::stark_baby_bear::{
     ZkBbConfig, default_zk_config_bb, prove_membership_bb_zk, verify_membership_bb_zk,
+    zk_config_bb_tuned,
 };
+use lib_q_zkp::wire::proof_pack::{pack, unpack};
 
 /// Raw result of one workload run.
 pub struct Measure {
@@ -381,7 +383,43 @@ fn zk_config_for(st: u64, i: usize) -> ZkBbConfig {
     for c in v.chunks_mut(8).chain(p.chunks_mut(8)) {
         c.copy_from_slice(&stream(&mut s2).to_le_bytes());
     }
-    default_zk_config_bb(v, p)
+    let [lb, fpl, q, pow] = fri_override().unwrap_or([4, 0, 96, 20]);
+    zk_config_bb_tuned(lb, fpl, q, pow, v, p)
+}
+
+/// `true` when `PHONE_BENCH_PACK` is set: S1/S2 are then measured in their packed wire form
+/// (`lib_q_zkp::wire::proof_pack`), and verification includes unpacking and decoding.
+#[allow(clippy::disallowed_methods)] // measurement-only knob of a publish=false bench harness, never read by library code
+fn pack_mode() -> bool {
+    std::env::var_os("PHONE_BENCH_PACK").is_some()
+}
+
+fn proof_wire<P: serde::Serialize>(proof: &P) -> Result<Vec<u8>, String> {
+    let raw = postcard::to_allocvec(proof).map_err(|e| format!("encode: {e:?}"))?;
+    Ok(if pack_mode() { pack(&raw) } else { raw })
+}
+
+/// Decode what [`proof_wire`] produced; `None` outside pack mode (the caller verifies the
+/// in-memory proof, as before).
+fn proof_from_wire<P: serde::de::DeserializeOwned>(wire: &[u8]) -> Option<P> {
+    if !pack_mode() {
+        return None;
+    }
+    let raw = unpack(wire).expect("packed proof must unpack");
+    Some(postcard::from_bytes(&raw).expect("unpacked proof must decode"))
+}
+
+/// Measurement-only FRI override: `PHONE_BENCH_FRI=log_blowup,log_final_poly_len,queries,pow_bits`.
+/// Unset means the shipped default (4,0,96,20). The chosen tuple is part of what a run measures,
+/// so record it in the run label.
+#[allow(clippy::disallowed_methods)] // measurement-only knob of a publish=false bench harness, never read by library code
+fn fri_override() -> Option<[usize; 4]> {
+    let s = std::env::var("PHONE_BENCH_FRI").ok()?;
+    let v: Vec<usize> = s
+        .split(',')
+        .map(|x| x.trim().parse().expect("PHONE_BENCH_FRI: integers"))
+        .collect();
+    Some(v.try_into().expect("PHONE_BENCH_FRI needs 4 values"))
 }
 
 /// Random path of `depth` levels above `leaf`; returns `(bits, siblings, root)`.
@@ -429,11 +467,13 @@ fn stark_membership_s1_zk(iters: usize, depth: usize) -> Result<Measure, String>
             return Err("S1 trace reached a different root".into());
         }
         m.prove_ns.push(ns);
-        m.wire_bytes = postcard::to_allocvec(&proof)
-            .map_err(|e| format!("encode: {e:?}"))?
-            .len();
+        let wire = proof_wire(&proof)?;
+        m.wire_bytes = wire.len();
         let pubs = membership_public_values_bb(&root, &ctx, &null);
-        let (ok, ns) = time(|| lib_q_stark::verify(&config, &air, &proof, &pubs).is_ok());
+        let (ok, ns) = time(|| {
+            let proof = proof_from_wire(&wire).unwrap_or(proof);
+            lib_q_stark::verify(&config, &air, &proof, &pubs).is_ok()
+        });
         if !ok {
             return Err("S1 membership proof failed to verify".into());
         }
@@ -483,10 +523,12 @@ fn stark_credential_s2_zk(iters: usize, depth: usize) -> Result<Measure, String>
             return Err("S2 trace reached a different root".into());
         }
         m.prove_ns.push(ns);
-        m.wire_bytes = postcard::to_allocvec(&proof)
-            .map_err(|e| format!("encode: {e:?}"))?
-            .len();
-        let (ok, ns) = time(|| verify_credential_bb_zk(&config, depth, &proof, &stmt));
+        let wire = proof_wire(&proof)?;
+        m.wire_bytes = wire.len();
+        let (ok, ns) = time(|| {
+            let proof = proof_from_wire(&wire).unwrap_or(proof);
+            verify_credential_bb_zk(&config, depth, &proof, &stmt)
+        });
         if !ok {
             return Err("S2 credential proof failed to verify".into());
         }
