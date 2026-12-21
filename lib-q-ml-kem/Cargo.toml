@@ -20,6 +20,10 @@ exclude = ["tests/key-gen.rs", "tests/key-gen.json", "tests/encap-decap.rs", "te
 ignored = [
     "crypto-common",
 ]
+# The third-party reference test needs `deterministic`, which is off by default, so plain
+# `cargo test -p lib-q-ml-kem` would skip it. Forge PR CI reads this to run it.
+[package.metadata.libq-ci]
+pr-test-features = ["deterministic"]
 [features]
 default = ["std"]
 std = ["lib-q-random?/std"] # When enabled, the crate is not `#![no_std]`. `no_std` + `alloc` consumers use `default-features = false`.
@@ -41,6 +45,8 @@ getrandom = ["dep:getrandom"]
 # Atomic side-channel hardening gate: masks decapsulation path, NTT randomisation, subtle comparisons.
 # Partial enabling is unsafe; do not split into separate CT/masking features.
 hardened = ["random", "getrandom"]
+# Dudect-style timing smoke test gate. Enabled only by the dedicated SCA job.
+dudect-smoke-tests = ["hardened"]
 # PKCS#8 / SPKI key serialization (draft-ietf-lamps-kyber-certificates). Off by default; pulls the
 # pure-Rust `der` codec only. Encodes the FIPS-203 expanded decapsulation key (`expandedKey` arm)
 # and decodes either the `seed [0]` or `expandedKey` arm.
@@ -49,8 +55,8 @@ pkcs8 = ["dep:der"]
 [dependencies]
 hybrid-array = { workspace = true, features = ["extra-sizes"] }
 rand_core = { workspace = true }
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.0.12", features = ["zeroize"] }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", optional = true, default-features = false }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", features = ["zeroize"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true, default-features = false }
 zeroize = { workspace = true, default-features = false, features = ["alloc"] }
 subtle = { workspace = true, default-features = false }
 getrandom = { workspace = true, optional = true, default-features = false }
@@ -76,11 +82,11 @@ path = "src/lib.rs"
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]
 # Conformance test only: `lib-q-types` holds the sizes `lib-q-core::SecurityConstants` reads;
 # this crate asserts its own real computed sizes match, so drift fails CI on either side.
-lib-q-types = { path = "../lib-q-types", version = "0.0.12", default-features = false }
+lib-q-types = { path = "../lib-q-types", version = "0.1.0-rc.1", default-features = false }
 hex = { workspace = true, features = ["serde"] }
 hex-literal = { workspace = true }
 num-rational = { version = "0.4.2", default-features = false, features = ["num-bigint"] }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", features = ["std"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
 crypto-common = { version = "0.2.2", features = ["rand_core"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -92,13 +98,24 @@ path = "tests/wasm_smoke.rs"
 required-features = ["wasm"]
 
 [[test]]
+name = "third_party_reference"
+path = "tests/third_party_reference.rs"
+required-features = ["deterministic"]
+
+[[test]]
 name = "hardened_dudect_smoke"
 path = "tests/hardened_dudect_smoke.rs"
-required-features = ["hardened"]
+# Gated behind its own feature (same convention as lib-q-ml-dsa / lib-q-mayo) so no workspace
+# feature unification can turn it on in the GitHub std test matrix. Runs only in the SCA
+# constant-time job (release build).
+required-features = ["dudect-smoke-tests"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = { workspace = true }
 lib-q-sca-test = { path = "../lib-q-sca-test", default-features = false }
+# Independent pure-Rust FIPS 203 implementation (not derived from libQ) used only as a
+# third-party reference in tests/third_party_reference.rs.
+fips203 = { version = "0.5.0", default-features = false, features = ["ml-kem-512", "ml-kem-768", "ml-kem-1024"] }
 
 [[bench]]
 name = "mlkem"

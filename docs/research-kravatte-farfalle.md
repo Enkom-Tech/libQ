@@ -3,8 +3,7 @@
 Status: research note, no code changed. Question: should lib-Q carry the Keccak team's Farfalle
 constructions — Kravatte-SANSE (nonce-misuse-resistant session AEAD) and Kravatte-WBC (tweakable
 wide-block cipher) — for the places in the downstream ecosystem where nonce uniqueness is hard or a
-wide block would help? Keyak is out of scope (CAESAR finalist, not in the final portfolio, nothing it
-does that the TurboSHAKE duplex AEAD does not).
+wide block would help? Keyak is out of scope (CAESAR finalist, not in the final portfolio).
 
 Legend: **[V]** verified here by reading source, fetching the cited page or running the command
 shown; **[I]** inferred or taken from the literature without re-derivation here. Every number
@@ -35,8 +34,7 @@ below is tagged one way or the other.
 4. **Cryptanalytic margin is the thinnest in the Keccak family and the designers have moved on.**
    [V] Kravatte uses Keccak-p[1600] reduced to **6 rounds** in every layer; the 2018 attacks reached
    the full pre-tweak function and were stopped only by the Achouffe tweak (§2). The designers' own
-   AE work since 2022 is built on SHAKE / TurboSHAKE (12 rounds) duplex and deck ciphers, i.e. the
-   family lib-Q's `aead_id = 17` TurboSHAKE duplex already belongs to.
+   AE work since 2022 is built on SHAKE / TurboSHAKE (12 rounds) duplex and deck ciphers.
 
 What *would* justify revisiting (§5): a bulk at-rest path (disk, backup streams) that needs
 Keccak-only, parallel, misuse-resistant or length-preserving encryption at high throughput. Farfalle's
@@ -96,7 +94,7 @@ construction's *claim* (no proof reduces it to the permutation). The best publis
 12 rounds on that path (6 + 6). For comparison [V, same third-party page], the best keyed-mode
 results on Keccak-p[1600] constructions with more rounds are KMAC256 reduced to 9 rounds at 2^139
 (Li et al., ToSC 2019) and "a general attack on the full-state keyed duplex with Keccak-p[1600,
-n_r=9] of complexity 2^90" (Song et al., Asiacrypt 2018); TurboSHAKE and the `aead_id = 17` duplex use
+n_r=9] of complexity 2^90" (Song et al., Asiacrypt 2018); TurboSHAKE uses
 12 rounds. Kravatte therefore has about one third the round margin of the TurboSHAKE family for
 roughly the same attack reach, which is the price of its speed.
 
@@ -136,31 +134,25 @@ All lib-Q registry AEADs take a 32-byte key and 16-byte nonce; the misuse-degrad
 here [V]:
 
 ```
-cargo test -p lib-q-aead --features romulus-m,duplex-sponge-aead,saturnin,saturnin-siv \
+cargo test -p lib-q-aead --features romulus-m,saturnin,saturnin-siv \
   --test nonce_misuse -- --nocapture --test-threads=1
-# 22 passed; 0 failed
 ```
 
 | Mode (lib-Q) | Class | Repeated nonce, 600-byte message | Repeated nonce, 64-byte message |
 |---|---|---|---|
 | `SaturninAead` (CTR-Cascade, `aead_id = 1`) | keystream | leak **592/592** bytes (100%) | 56/56 |
 | `Shake256Aead` | keystream | 592/592 (100%) | 56/56 |
-| `DuplexSpongeAead` (`aead_id = 2`) | duplex | **128/592** (21%; bounded by the 136-byte rate) | **56/56** — total below one rate block |
 | `RomulusMAead` (SIV/MRAE, 128-bit) | SIV | 1/592 (chance level) | 0/56 |
 | `SaturninSiv` (256-bit) | SIV | not in this probe; same class as Romulus-M by construction | — |
-
-The TurboSHAKE duplex (`aead_id = 17`, `lib-q-duplex-aead::turboshake`) is documented
-nonce-respecting ("a (key, nonce) pair MUST NOT be used twice") and has the same rate, so the duplex
-row is the expected shape for it [I — not in the probe's registry set].
 
 What this says about the card's alternatives:
 
 - **"Duplex AEAD with a synthetic nonce"** means deriving the nonce from the message (a PRF over
   key, AD and plaintext). That *is* the SIV construction: two passes, deterministic output, equality
-  leak. Done with K12/TurboSHAKE as the PRF and the `aead_id = 17` duplex as the cipher it is a
+  leak. Done with K12/TurboSHAKE as the PRF and a Keccak-based cipher it is a
   Keccak-only SIV with the same security class as Kravatte-SANSE and as `SaturninSiv`. It needs the
   same review as any new mode. Its one advantage over `SaturninSiv` is staying inside the Keccak
-  family the second mandatory AEAD already requires.
+  family.
 - **Kravatte-SANSE versus `SaturninSiv`**: equal misuse behaviour (equality leak only), both
   256-bit key and tag, both unreviewed as modes in lib-Q; SANSE is a *session* scheme (tag chains
   over the session), which none of the candidate consumers below needs; SANSE is parallel and
@@ -197,12 +189,11 @@ or `SaturninSiv`, and by how much.
    double-decker / Mystrium-class) versus per-sector AEAD with stored tags". Decide the primitive
    when the storage layer that needs it is designed, against the designers' *current* wide-block
    work, not against the 2017 mode.
-3. **If a Keccak-only misuse-resistant AEAD is ever wanted for alignment with the TurboSHAKE
-   mandatory AEAD**, prefer an SIV built from K12/TurboSHAKE (tag) and the `aead_id = 17` duplex
-   (cipher) over Kravatte: it reuses 12-round primitives lib-Q already ships and already has KATs
-   for, adds no new permutation variant or rolling function, and lands in the same RED review the
-   duplex is already queued for. Kravatte's only advantage over that is parallel throughput, which
-   none of the current consumers is bounded by.
+3. **If a Keccak-only misuse-resistant AEAD is ever wanted** (for example alongside the SHAKE256
+   HPKE AEAD), prefer an SIV built from K12/TurboSHAKE over Kravatte: it reuses 12-round primitives
+   lib-Q already ships and already has KATs for, adds no new permutation variant or rolling function,
+   and needs the same review as any new mode. Kravatte's only advantage over that is parallel
+   throughput, which none of the current consumers is bounded by.
 4. **Revisit trigger.** A bulk at-rest or disk path that is Keccak-only and throughput-bound. At
    that point benchmark XKCP's Kravatte against lib-Q's AVX2 Keccak-p paths on the target
    hardware before deciding; the designers' 0.92 c/B is an AVX-512 number.
@@ -220,6 +211,4 @@ workshop page; the downstream specifications and source summarised in §4.
 
 Inferred or unverified here [I]: the exact pre-tweak Kravatte 6644 parameters (PDFs returned HTTP
 403 behind a bot challenge from this environment); the MB/s-to-cycles conversion for Saturnin;
-absence from libraries other than crates.io/PyPI; the SANSE commitment status; the expected
-misuse behaviour of the TurboSHAKE duplex (same rate and structure as the probed Keccak-f duplex,
-but not in the probe).
+absence from libraries other than crates.io/PyPI; the SANSE commitment status.

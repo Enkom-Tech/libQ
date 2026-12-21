@@ -6,9 +6,9 @@
 //! # Feature gating — read this before trusting a `cargo bench -p lib-q-aead` run
 //!
 //! `lib-q-aead`'s `default` feature set only enables `Shake256Aead`; `Saturnin`,
-//! `DuplexSpongeAead`, `TweakAead`, `RomulusN`/`RomulusM`, and `RoccaS` are all off by default.
+//! `TweakAead`, and `RomulusN`/`RomulusM` are all off by default.
 //! This bench target has no `required-features` (giving it one would make cargo skip the whole
-//! target silently, which is worse), so `create_aead` for those six returns `Err` under
+//! target silently, which is worse), so `create_aead` for those five returns `Err` under
 //! default features and this file prints a visible `SKIPPED` line for each — rather than
 //! silently only ever measuring SHAKE256, which is what the previous version of this file did
 //! (`grep -c "Algorithm::Shake256Aead"` was 7 of 7 `Algorithm::` occurrences at HEAD 62f52a8; no
@@ -16,12 +16,12 @@
 //!
 //! ```text
 //! CARGO_INCREMENTAL=0 cargo bench -p lib-q-aead \
-//!     --features saturnin,duplex-sponge-aead,tweak-aead,romulus,rocca-s
+//!     --features saturnin,tweak-aead,romulus
 //! ```
 //!
 //! Key/nonce sizes are taken from each algorithm's [`AeadWithMetadata::key_size`] /
 //! [`AeadWithMetadata::nonce_size`] at runtime, not hard-coded — `RomulusN`/`RomulusM` use a
-//! 16-byte key where the other five use 32, and a fixed 32-byte key (the previous shape of this
+//! 16-byte key where the other four use 32, and a fixed 32-byte key (the previous shape of this
 //! file) would fail `Aead::encrypt` for those two the moment they are enabled.
 
 use std::hint::black_box;
@@ -36,11 +36,9 @@ fn algorithms() -> &'static [Algorithm] {
     &[
         Algorithm::Shake256Aead,
         Algorithm::Saturnin,
-        Algorithm::DuplexSpongeAead,
         Algorithm::TweakAead,
         Algorithm::RomulusN,
         Algorithm::RomulusM,
-        Algorithm::RoccaS,
     ]
 }
 
@@ -53,7 +51,7 @@ fn try_create(algorithm: Algorithm) -> Option<Box<dyn AeadWithMetadata>> {
         Err(_) => {
             eprintln!(
                 "SKIPPED {algorithm:?}: feature not enabled — run with \
-                 --features saturnin,duplex-sponge-aead,tweak-aead,romulus,rocca-s to include it"
+                 --features saturnin,tweak-aead,romulus to include it"
             );
             None
         }

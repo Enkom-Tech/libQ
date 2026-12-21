@@ -151,6 +151,49 @@ fn decryption_recovers_every_pinned_plaintext() {
     }
 }
 
+/// The body is `pt XOR keystream`, with the keystream spelled out here block by block rather than
+/// taken from `SaturninStream`: `K_msg = KMAC256(K_enc, "libq.saturnin-siv.v1.msgkey", tag)`, then
+/// block `i` = Saturnin-10-rounds, **domain 14** (`SaturninStream`'s `STREAM_DOMAIN`, moved off
+/// domain 1 by #147), of `tag[..16] || 0x80 || 0^11 || i_be32`, counter starting at 0. This pins
+/// the stream domain in the vector file itself, so a silent domain change cannot be "fixed" by
+/// regenerating vectors without this test also failing.
+#[test]
+fn pinned_bodies_equal_plaintext_xor_the_domain_14_keystream() {
+    use lib_q_hash::Kmac256;
+    use lib_q_saturnin::core::SaturninCore;
+
+    let core = SaturninCore::new(10, 14).expect("10 super-rounds, domain 14");
+    let kmac32 = |key: &[u8], custom: &[u8], msg: &[u8]| {
+        let mut out = [0u8; 32];
+        let mut k = Kmac256::new(key, custom);
+        k.update(msg);
+        k.finalize(&mut out).expect("32-byte KMAC output");
+        out
+    };
+
+    for v in parse(VECTORS) {
+        let k_enc = kmac32(&v.key, b"libq.saturnin-siv.v1.kdf.enc", b"");
+        let (tag, body) = v.ct.split_at(32);
+        let k_msg = kmac32(&k_enc, b"libq.saturnin-siv.v1.msgkey", tag);
+
+        let mut expected = Vec::with_capacity(v.pt.len());
+        for (i, chunk) in v.pt.chunks(32).enumerate() {
+            let mut block = [0u8; 32];
+            block[..16].copy_from_slice(&tag[..16]);
+            block[16] = 0x80;
+            block[28..].copy_from_slice(&(i as u32).to_be_bytes());
+            core.encrypt_block(&k_msg, &mut block).expect("block");
+            expected.extend(chunk.iter().zip(block).map(|(p, k)| p ^ k));
+        }
+        assert_eq!(
+            hex::encode(body),
+            hex::encode(&expected),
+            "vector {}: body is not plaintext XOR the domain-14 Saturnin keystream",
+            v.count
+        );
+    }
+}
+
 #[test]
 fn every_pinned_vector_rejects_a_flipped_tag_byte() {
     // Keeps the KAT file from degenerating into a pure encode-check: each pinned ciphertext must

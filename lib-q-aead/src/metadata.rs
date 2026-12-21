@@ -216,17 +216,6 @@ pub fn get_metadata(algorithm: Algorithm) -> Option<&'static AeadMetadata> {
         true,
     );
 
-    static DUPLEX_SPONGE_AEAD_METADATA: AeadMetadata = AeadMetadata::new(
-        Algorithm::DuplexSpongeAead,
-        32,
-        16,
-        32,
-        4,
-        "Duplex-Sponge-AEAD",
-        "Keccak-f[1600] duplex-sponge authenticated encryption",
-        true,
-    );
-
     static TWEAK_AEAD_METADATA: AeadMetadata = AeadMetadata::new(
         Algorithm::TweakAead,
         32,
@@ -260,25 +249,12 @@ pub fn get_metadata(algorithm: Algorithm) -> Option<&'static AeadMetadata> {
         true,
     );
 
-    static ROCCA_S_METADATA: AeadMetadata = AeadMetadata::new(
-        Algorithm::RoccaS,
-        32, // 256-bit key
-        16, // 128-bit nonce
-        32, // 256-bit tag
-        1,  // Level 1 security
-        "Rocca-S",
-        "Rocca-S high-throughput AES-round AEAD (IETF draft-nakano-rocca-s)",
-        true,
-    );
-
     match algorithm {
         Algorithm::Saturnin => Some(&SATURNIN_METADATA),
         Algorithm::Shake256Aead => Some(&SHAKE256_METADATA),
-        Algorithm::DuplexSpongeAead => Some(&DUPLEX_SPONGE_AEAD_METADATA),
         Algorithm::TweakAead => Some(&TWEAK_AEAD_METADATA),
         Algorithm::RomulusN => Some(&ROMULUS_N_METADATA),
         Algorithm::RomulusM => Some(&ROMULUS_M_METADATA),
-        Algorithm::RoccaS => Some(&ROCCA_S_METADATA),
         _ => None,
     }
 }
@@ -378,7 +354,6 @@ mod tests {
         for alg in [
             Algorithm::Saturnin,
             Algorithm::Shake256Aead,
-            Algorithm::DuplexSpongeAead,
             Algorithm::TweakAead,
             Algorithm::RomulusN,
             Algorithm::RomulusM,

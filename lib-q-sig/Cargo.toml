@@ -18,11 +18,11 @@ ignored = [
     "serde_json",
 ]
 [dependencies]
-lib-q-core = { path = "../lib-q-core", version = "0.0.12", default-features = false, features = ["alloc"] }
-lib-q-ml-dsa = { path = "../lib-q-ml-dsa", version = "0.0.12", optional = true }
-lib-q-fn-dsa = { path = "../lib-q-fn-dsa", version = "0.0.12", optional = true }
-lib-q-slh-dsa = { path = "../lib-q-slh-dsa", version = "0.0.12", optional = true }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", optional = true }
+lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
+lib-q-ml-dsa = { path = "../lib-q-ml-dsa", version = "0.1.0-rc.1", optional = true }
+lib-q-fn-dsa = { path = "../lib-q-fn-dsa", version = "0.1.0-rc.1", optional = true }
+lib-q-slh-dsa = { path = "../lib-q-slh-dsa", version = "0.1.0-rc.1", optional = true }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true }
 rand_core = { workspace = true, optional = true }
 zeroize = { workspace = true, default-features = false, optional = true }
 

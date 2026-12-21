@@ -11,14 +11,21 @@ target trees):
 
   * lib-q dependency pins        lib-q-foo = "0.0.5"                 -> workspace version
                                  lib-q-foo = { version = "0.0.5" }  -> workspace version
+                                 (any MAJOR.MINOR.PATCH[-pre], e.g. 0.1.0-rc.1)
   * Rust-version badge           rustc-1.85+                         -> rustc-<msrv>+
   * MSRV prose                   Rust **1.85**                       -> Rust **<msrv>**
                                  1.85 or higher                      -> <msrv> or higher
                                  lines mentioning MSRV: bare 1.NN    -> <msrv>
 
 Usage:
-  python scripts/sync-readme-versions.py --check   # non-zero exit on drift (CI)
-  python scripts/sync-readme-versions.py --fix     # rewrite in place
+  python scripts/sync-readme-versions.py --check       # non-zero exit on drift (CI)
+  python scripts/sync-readme-versions.py --fix         # rewrite in place
+  python scripts/sync-readme-versions.py --self-test   # run transform() on fixed cases only
+
+--check and --fix run the self-test first, and refuse if it fails. Without it, a regressed pin
+regex would pass --check on any tree whose READMEs are already at the workspace version (a
+narrower pattern simply matches nothing), and it would only show up at the next bump, when --fix
+leaves stale pins behind.
 """
 from __future__ import annotations
 
@@ -54,9 +61,10 @@ def read_workspace_meta() -> tuple[str, str]:
 
 
 def transform(text: str, version: str, msrv: str) -> str:
-    # lib-q dependency pins: capture the prefix up to the opening quote, swap the 0.0.x.
+    # lib-q dependency pins: capture the prefix up to the opening quote, swap the whole
+    # semver (MAJOR.MINOR.PATCH plus any pre-release such as -rc.1), not just a 0.0.x.
     text = re.sub(
-        r'(lib-q[\w-]*\s*=\s*(?:\{[^}\n]*?version\s*=\s*)?")0\.0\.\d+(")',
+        r'(lib-q[\w-]*\s*=\s*(?:\{[^}\n]*?version\s*=\s*)?")\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(")',
         lambda m: f"{m.group(1)}{version}{m.group(2)}",
         text,
     )
@@ -75,6 +83,49 @@ def transform(text: str, version: str, msrv: str) -> str:
     return text
 
 
+# (input, expected) pairs for transform(text, SELF_TEST_VERSION, SELF_TEST_MSRV). Each pin case
+# kills one way of narrowing or loosening the pin regex: 0.0.x only, no pre-release, a mandatory
+# pre-release, single-digit segments, a pre-release without dots, MAJOR.MINOR only, and a
+# pre-release not introduced by "-".
+SELF_TEST_VERSION = "0.1.0"
+SELF_TEST_MSRV = "1.96"
+SELF_TEST_CASES = [
+    # Pins that must be rewritten to the workspace version.
+    ('lib-q-ml-kem = "0.0.12"', 'lib-q-ml-kem = "0.1.0"'),
+    ('lib-q = "10.20.30"', 'lib-q = "0.1.0"'),
+    ('lib-q-ml-dsa = "0.1.0-rc.1"', 'lib-q-ml-dsa = "0.1.0"'),
+    ('lib-q-sig = "0.1.0-alpha.beta-2"', 'lib-q-sig = "0.1.0"'),
+    ('lib-q-kem = { version = "0.0.5", features = ["std"] }',
+     'lib-q-kem = { version = "0.1.0", features = ["std"] }'),
+    ('lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1" }',
+     'lib-q-core = { path = "../lib-q-core", version = "0.1.0" }'),
+    ('lib-q-a = "0.0.12"\nlib-q-b = { version = "0.1.0-rc.1" }',
+     'lib-q-a = "0.1.0"\nlib-q-b = { version = "0.1.0" }'),
+    # Strings that are not a lib-q MAJOR.MINOR.PATCH[-pre] pin and must be left alone.
+    ('lib-q-foo = "0.1.0.4"', 'lib-q-foo = "0.1.0.4"'),
+    ('lib-q-foo = "0.1.0rc1"', 'lib-q-foo = "0.1.0rc1"'),
+    ('lib-q-foo = "0.1"', 'lib-q-foo = "0.1"'),
+    ('serde = "1.0.200"', 'serde = "1.0.200"'),
+    ('lib-q-foo = "0.1.0"', 'lib-q-foo = "0.1.0"'),
+    # MSRV strings.
+    ("![rust](https://img.shields.io/badge/rustc-1.85+-blue)",
+     "![rust](https://img.shields.io/badge/rustc-1.96+-blue)"),
+    ("Requires Rust **1.85**.", "Requires Rust **1.96**."),
+    ("Rust 1.85.0 or higher", "Rust 1.96 or higher"),
+    ("MSRV: 1.90", "MSRV: 1.96"),
+]
+
+
+def self_test() -> list[str]:
+    """Run transform() on SELF_TEST_CASES; return one message per failing case."""
+    failures = []
+    for given, want in SELF_TEST_CASES:
+        got = transform(given, SELF_TEST_VERSION, SELF_TEST_MSRV)
+        if got != want:
+            failures.append(f"transform({given!r}) -> {got!r}, expected {want!r}")
+    return failures
+
+
 def iter_readmes() -> list[pathlib.Path]:
     out = []
     for p in REPO_ROOT.rglob("README.md"):
@@ -90,7 +141,18 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit non-zero if any README is out of sync")
     mode.add_argument("--fix", action="store_true", help="rewrite READMEs in place")
+    mode.add_argument("--self-test", action="store_true", help="check transform() on fixed cases")
     args = ap.parse_args()
+
+    failures = self_test()
+    for f in failures:
+        print(f"  - self-test: {f}", file=sys.stderr)
+    if failures:
+        print(f"sync-readme-versions: SELF-TEST FAILED ({len(failures)} case(s))", file=sys.stderr)
+        return 1
+    if args.self_test:
+        print(f"sync-readme-versions: self-test OK ({len(SELF_TEST_CASES)} cases)")
+        return 0
 
     version, msrv = read_workspace_meta()
     drift: list[pathlib.Path] = []

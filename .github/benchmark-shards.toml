@@ -88,10 +88,6 @@ id = "lib-q-sha3"
 package = "lib-q-sha3"
 
 [[shard]]
-id = "lib-q-duplex-aead"
-package = "lib-q-duplex-aead"
-
-[[shard]]
 id = "lib-q-tweak-aead"
 package = "lib-q-tweak-aead"
 

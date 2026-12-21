@@ -207,6 +207,14 @@ jobs:
         if: success() || failure()
         run: python3 scripts/ci_pr_changed_crates.py --self-test
 
+      # ci.yml "README version/MSRV sync". --check runs the self-test first; the explicit
+      # --self-test line names the failure when it is the pin regex, not README drift.
+      - name: README version/MSRV sync and its self-test
+        if: success() || failure()
+        run: |
+          python3 scripts/sync-readme-versions.py --self-test
+          python3 scripts/sync-readme-versions.py --check
+
       - name: Check formatting
         if: success() || failure()
         run: cargo fmt --all -- --check
@@ -403,13 +411,19 @@ jobs:
           failed=""
           # stdin of every cargo call is /dev/null: the loop reads its run list from stdin.
           while read -r c f; do
+            # lib-q-zk-encryption-proof: five tests peak at 4.1-4.4 GB each, so one test thread
+            # per core (the default) can hold several at once and the kernel kills the test
+            # binary (SIGKILL, "signal: 9"). Two test threads bound the peak near 9 GB; this is
+            # the same limit .github/actions/rust-test applies to the crate.
+            tt=""
+            [ "$c" != lib-q-zk-encryption-proof ] || tt="--test-threads=2"
             if [ -z "$f" ]; then
               echo "::group::cargo test -p $c"
-              cargo test -p "$c" --profile release-ci --locked -- --skip performance </dev/null || failed="$failed $c"
+              cargo test -p "$c" --profile release-ci --locked -- --skip performance $tt </dev/null || failed="$failed $c"
             else
               echo "::group::cargo test -p $c --features $f"
               bash scripts/ci-guard-no-vacuous-tests.sh -- \
-                cargo test -p "$c" --features "$f" --profile release-ci --locked -- --skip performance </dev/null \
+                cargo test -p "$c" --features "$f" --profile release-ci --locked -- --skip performance $tt </dev/null \
                 || failed="$failed $c[$f]"
             fi
             echo "::endgroup::"

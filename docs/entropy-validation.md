@@ -58,7 +58,7 @@ Relaxed validation is implemented **inside `lib-q-core`** behind the feature fla
 
 ```toml
 [dependencies]
-lib-q-core = { path = "../lib-q-core", version = "0.0.12", features = ["relaxed_entropy_validation"] }
+lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", features = ["relaxed_entropy_validation"] }
 ```
 
 There is **no** separate `relaxed_entropy_validation` feature on `lib-q-cb-kem` itself—wire `lib-q-core` features through your dependency edge when you need compile-time relaxed checks in CI or tests.
@@ -103,6 +103,18 @@ let keypair = provider.generate_keypair(Algorithm::CbKem348864, Some(test_seed))
 1. **Never disable entropy validation in production**
 2. **Never use deterministic seeds in production**
 3. **Always use secure randomness for real cryptographic operations**
+
+### What the validator does not check
+
+`SecurityValidator::validate_randomness` checks the length and byte patterns of the seed you pass.
+It cannot measure entropy. A provider that accepts `randomness: Some(seed)` expands that seed with
+a KT128-based generator (for CB-KEM: `ClassicalMcElieceRng`, a KT128 keyed counter-mode stream
+that absorbs the whole seed), so the derived keys are exactly as unpredictable as the seed and no
+more. If a production feature derives keys from a seed (backup, recovery, HSM-injected material),
+the seed must be a uniformly random secret of at least 32 bytes.
+
+Before 0.0.12 the CB-KEM path expanded the seed with a 64-bit LCG that kept about 19 bits of it;
+see the 0.0.12 Security notes in `CHANGELOG.md`.
 
 ### Best Practices
 

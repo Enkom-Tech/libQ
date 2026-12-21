@@ -28,9 +28,8 @@ primitive is involved. Key exchange and signatures stay with the protocol
 - Hardware backends (`AESENC`, `AESE`/`AESMC`) are constant-time.
 - The portable backend (`lib-q-intrinsics`, `aes_round::soft`) evaluates SubBytes
   as a Boolean circuit over bit planes: no table lookups, no secret-dependent
-  branches, no secret-dependent addresses; `xtime` is mask-based. Unlike the scalar
-  fallback in `lib-q-rocca-s`, a build without `simd` (or `no_std`) is slower but
-  still constant-time.
+  branches, no secret-dependent addresses; `xtime` is mask-based. A build without `simd`
+  (or `no_std`) is slower but still constant-time.
 - Tag comparison uses `lib_q_core::Utils::constant_time_compare`. Decryption
   always runs the full schedule before comparing. On failure the output buffer
   is zeroized and no plaintext is returned.

@@ -126,27 +126,6 @@
         "base_nonce": "7f5198181485762d3d38410d3c1dd0e7",
         "exporter_secret": "d508db4d44e89041f9e960cc8f099860dbc49e06c08e7edab07b55e72d0b2793"
       }
-    },
-    {
-      "name": "base_mlkem1024_hkdfsha3_512_duplexspongeaead_empty_info",
-      "mode": "Base",
-      "kem": "MlKem1024",
-      "kdf": "HkdfSha3_512",
-      "aead": "DuplexSpongeAead",
-      "shared_secret": "32333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051",
-      "info": "",
-      "psk": "",
-      "psk_id": "",
-      "expected": {
-        "suite_id": "48504b45002400070006",
-        "psk_id_hash": "7b2e77dd16538a22dfa72a9cf3e7c37f918eeeacf0b76336d059db4c081a36f6538beaa8c2b9939990b5348ce229bacfe7e08fdec0a4cda45aa862e02707f6d2",
-        "info_hash": "7cf4d35bef548259e4806422daf39ee4c884e60cf4b5c1d90ac44b35273644cb516c570736ce3bc1d3769dd55bbbda8166198d08832d74987b63c05dc77a76e6",
-        "key_schedule_context": "007b2e77dd16538a22dfa72a9cf3e7c37f918eeeacf0b76336d059db4c081a36f6538beaa8c2b9939990b5348ce229bacfe7e08fdec0a4cda45aa862e02707f6d27cf4d35bef548259e4806422daf39ee4c884e60cf4b5c1d90ac44b35273644cb516c570736ce3bc1d3769dd55bbbda8166198d08832d74987b63c05dc77a76e6",
-        "secret": "19775e813e4d76b62556985a523613210a0b934cba5d46aa5771fae35eec17a4bc560715bc8ed0d70e88e3f2bd5e3bd5233b10294550dcfd64668e9a6750139d",
-        "key": "e78d3f8fa218198e28713d170e43b32d8ad48f1f60bd08b243ea7864b37920e3",
-        "base_nonce": "ee0554c76f988037487bb9b296b975b0",
-        "exporter_secret": "ad88c0a7778d131cdb1f2731317797fbd564a8ae0956d7e66317907e3a704ee0696b235b7f8f483772b1132c0fc4c4cfa9adb55ba0efa24d48aa2075dc234c0d"
-      }
     }
   ]
 }

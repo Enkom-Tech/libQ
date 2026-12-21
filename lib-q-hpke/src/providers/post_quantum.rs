@@ -3,9 +3,7 @@
 //! AEAD instances used internally by this provider are [`lib_q_core::Aead`] as `Box<dyn Aead>`
 //! (Layer A only). For **Layer B** semantic decrypt (`decrypt_semantic`), use the concrete HPKE
 //! AEAD modules where implemented ([`crate::aead::saturnin::SaturninAeadImpl`],
-//! [`crate::aead::shake256::Shake256AeadImpl`]), or the concrete registry types in `lib-q-aead`
-//! (including the duplex-sponge AEAD registered in `lib-q-aead` when the `duplex-sponge-aead`
-//! feature is enabled).
+//! [`crate::aead::shake256::Shake256AeadImpl`]), or the concrete registry types in `lib-q-aead`.
 
 #[cfg(feature = "alloc")]
 use alloc::boxed::Box;
@@ -77,18 +75,6 @@ impl PostQuantumProvider {
         let algorithm = match aead {
             HpkeAead::Saturnin256 => Algorithm::Saturnin,
             HpkeAead::Shake256 => Algorithm::Shake256Aead,
-            HpkeAead::DuplexSpongeAead => {
-                #[cfg(feature = "duplex-sponge-aead")]
-                {
-                    Algorithm::DuplexSpongeAead
-                }
-                #[cfg(not(feature = "duplex-sponge-aead"))]
-                {
-                    return Err(HpkeError::feature_not_enabled(
-                        "duplex-sponge-aead (enable lib-q-hpke feature duplex-sponge-aead)",
-                    ));
-                }
-            }
             HpkeAead::Export => return Err(HpkeError::not_implemented("Export-only AEAD")),
         };
 
@@ -495,12 +481,7 @@ impl HpkeCryptoProvider for PostQuantumProvider {
         }
 
         // Check AEAD support
-        for aead in [
-            HpkeAead::Saturnin256,
-            HpkeAead::Shake256,
-            HpkeAead::DuplexSpongeAead,
-            HpkeAead::Export,
-        ] {
+        for aead in [HpkeAead::Saturnin256, HpkeAead::Shake256, HpkeAead::Export] {
             if self.supports_aead(aead) {
                 aeads.push(aead);
             }
@@ -570,7 +551,6 @@ mod tests {
         // Test AEAD support
         let saturnin_supported = provider.supports_aead(HpkeAead::Saturnin256);
         let shake256_supported = provider.supports_aead(HpkeAead::Shake256);
-        let duplex_supported = provider.supports_aead(HpkeAead::DuplexSpongeAead);
         let export_supported = provider.supports_aead(HpkeAead::Export);
 
         // Export should always be supported
@@ -588,13 +568,5 @@ mod tests {
             shake256_supported,
             "SHAKE256 AEAD should be supported after migration to lib-q-aead"
         );
-
-        #[cfg(feature = "duplex-sponge-aead")]
-        assert!(
-            duplex_supported,
-            "Duplex-sponge AEAD should be supported when feature is enabled"
-        );
-        #[cfg(not(feature = "duplex-sponge-aead"))]
-        assert!(!duplex_supported);
     }
 }

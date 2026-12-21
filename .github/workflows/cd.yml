@@ -139,7 +139,7 @@ jobs:
           # Same pin as ci.yml's "Core validation" step and for the identical reason: rust-build's
           # "stable" default bypasses rust-toolchain.toml's pin entirely (an explicit `toolchain:`
           # input always wins over file auto-detection), and fmt disagrees between the two.
-          rust-version: "1.99.1"
+          rust-version: "1.100.1"
           # Clippy and tests run once below (workspace --all-features) to avoid triple compile/test.
           run-clippy: "false"
           run-tests: "false"
@@ -186,7 +186,7 @@ jobs:
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master @ 2026-08-05
         with:
           # Match rust-toolchain.toml (directory override), same as ci.yml's aarch64-qemu-execution.
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           components: rust-src
 
       - name: Install aarch64 std for override toolchain
@@ -378,10 +378,8 @@ jobs:
           - package: "lib-q-platform"
           - package: "lib-q-saturnin"
           - package: "lib-q-hqc-traits"
-          - package: "lib-q-duplex-aead"
           - package: "lib-q-tweak-aead"
           - package: "lib-q-romulus"
-          - package: "lib-q-rocca-s"
           - package: "lib-q-ring"
           - package: "lib-q-prf"
     steps:
@@ -398,7 +396,7 @@ jobs:
   # k12 + intrinsics before hash/random; algorithm crates that depend on lib-q-random publish later.
   publish-rust-tier-2-early:
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' }}
-    name: Publish Rust (tier 2 — k12, intrinsics)
+    name: Publish Rust (tier 2 — k12, intrinsics, pwhash)
     needs: [approve-release, publish-rust-tier-1]
     runs-on: ubuntu-latest
     environment: release-publish  # Trusted Publishing (OIDC); see the note at the top of this file
@@ -411,6 +409,7 @@ jobs:
         include:
           - package: "lib-q-k12"
           - package: "lib-q-intrinsics"
+          - package: "lib-q-pwhash"  # deps: lib-q-sha3 (tier 1) only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Authenticate with crates.io
@@ -588,8 +587,6 @@ jobs:
           - package: "lib-q-mayo"  # deps: lib-q-sha3 + external aes only
           # deps: lib-q-core + lib-q-intrinsics (aes_round). first-publish: see the probe step.
           - package: "lib-q-aegis"
-            first-publish: true
-          - package: "lib-q-hiae"
             first-publish: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1377,9 +1374,9 @@ jobs:
             out-dir: "pkg"
           - working-directory: "lib-q-aead"
             package-name: "@lib-q/aead"
-            package-description: "Post-quantum AEAD (Saturnin, Romulus, Rocca-S, duplex-sponge) for Node.js"
-            package-keywords: "cryptography,post-quantum,aead,saturnin,romulus,rocca-s,wasm,nist"
-            features: "wasm,saturnin,romulus,rocca-s,duplex-sponge-aead"
+            package-description: "Post-quantum AEAD (Saturnin, Romulus) for Node.js"
+            package-keywords: "cryptography,post-quantum,aead,saturnin,romulus,wasm,nist"
+            features: "wasm,saturnin,romulus"
             out-dir: "pkg"
           - working-directory: "lib-q-hpke"
             package-name: "@lib-q/hpke"

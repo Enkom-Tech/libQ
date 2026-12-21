@@ -16,7 +16,14 @@ path = "src/lib.rs"
 
 [dependencies]
 wasm-bindgen = { workspace = true }
-lib-q-ml-dsa = { path = "../../lib-q-ml-dsa", version = "0.0.12", default-features = false, features = ["mldsa44"] }
+lib-q-ml-dsa = { path = "../../lib-q-ml-dsa", version = "0.1.0-rc.1", default-features = false, features = ["mldsa44"] }
+
+# Host (non-wasm32) builds only: `cargo test -p wasm-browser-demo`, which forge PR CI runs whenever a
+# PR touches this crate. Without `std`, lib-q-core builds as a `no_std` cdylib under the
+# `panic = "unwind"` test profile and fails ("unwinding panics are not supported without std").
+# The wasm32 build that wasm-pack produces is unchanged: it still has no `std` feature.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+lib-q-ml-dsa = { path = "../../lib-q-ml-dsa", version = "0.1.0-rc.1", default-features = false, features = ["mldsa44", "std"] }
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = false

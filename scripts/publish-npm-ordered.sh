@@ -58,7 +58,7 @@ fi
 # define the release. It drifts two ways, and neither errors at run time: a MISSING row silently
 # never publishes (at 0.0.10: @lib-q/dkg, @lib-q/threshold-raccoon, @lib-q/threshold-kem-lattice),
 # and a wrong `features` column ships a package built differently from CD's (at 0.0.10 @lib-q/aead
-# was built without `rocca-s`, i.e. shipped without a cipher CD includes).
+# was built without a cipher feature CD includes).
 # scripts/ci-guard-publish-order.sh now fails any pull request where a row disagrees with cd.yml
 # on crate dir, features or out-dir. Regenerate rather than hand-edit:
 #
@@ -75,7 +75,7 @@ lib-q-sig|@lib-q/sig|Post-quantum Digital Signatures for Node.js|cryptography,po
 lib-q-hash|@lib-q/hash|Post-quantum Hash Functions for Node.js (SHA-3, SHAKE, cSHAKE, KMAC, TupleHash, ParallelHash)|cryptography,post-quantum,hash,shake,kmac,tuplehash,parallelhash,wasm|alloc,oid|pkg-hash|
 lib-q-utils|@lib-q/utils|Utility functions for post-quantum cryptography|cryptography,post-quantum,utilities,helpers,wasm||pkg-utils|
 lib-q-fn-dsa|@lib-q/fn-dsa|FN-DSA post-quantum digital signatures for Node.js (NIST-selected; FIPS 206 not yet published)|cryptography,post-quantum,fn-dsa,falcon,signature,wasm,nist|wasm,std,rand|pkg|
-lib-q-aead|@lib-q/aead|Post-quantum AEAD (Saturnin, Romulus, Rocca-S, duplex-sponge) for Node.js|cryptography,post-quantum,aead,saturnin,romulus,rocca-s,wasm,nist|wasm,saturnin,romulus,rocca-s,duplex-sponge-aead|pkg|
+lib-q-aead|@lib-q/aead|Post-quantum AEAD (Saturnin, Romulus) for Node.js|cryptography,post-quantum,aead,saturnin,romulus,wasm,nist|wasm,saturnin,romulus|pkg|
 lib-q-hpke|@lib-q/hpke|Post-quantum HPKE (RFC 9180) for Node.js|cryptography,post-quantum,hpke,ml-kem,wasm|wasm,alloc,ml-kem,saturnin,shake256|pkg|
 lib-q-zkp|@lib-q/zkp|Post-quantum zero-knowledge proofs (STARK) for Node.js|cryptography,post-quantum,zkp,stark,wasm|wasm,zkp|pkg|
 lib-q-random|@lib-q/random|Secure random bytes for post-quantum libQ on Node.js and WASM|cryptography,random,entropy,wasm,getrandom|wasm|pkg|

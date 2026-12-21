@@ -40,23 +40,24 @@ extern crate alloc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use lib_q_poseidon::poseidon2_baby_bear::{
-    PARTIAL_ROUNDS, RC_EXTERNAL_FINAL, RC_EXTERNAL_INITIAL, RC_INTERNAL, WIDTH, internal_diag,
-};
+use lib_q_poseidon::poseidon2_baby_bear::WIDTH;
 use lib_q_stark_air::{Air, AirBuilder, BaseAir, WindowAccess};
 use lib_q_stark_baby_bear::BabyBear;
 use lib_q_stark_field::{Field, PrimeCharacteristicRing};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
 
 use crate::air::poseidon2_gadget::external_linear_expr;
+use crate::air::poseidon2_rows_baby_bear::{
+    perm_states, ring_rotation_constraints, round_transition_constraints,
+};
 use crate::air::unlinkable_membership_baby_bear::{
     CTX_ELEMS, MEMBERSHIP_NUM_PUBLIC, SECRET_T_ELEMS, membership_domain_bb,
 };
 use crate::air::wide_merkle_path_baby_bear::WideDigestBb;
 use crate::air::wide_sponge_baby_bear::WIDE_DIGEST_ELEMS;
 
-/// Rows per permutation.
-pub const ROWS_PER_PERM: usize = 22;
+/// Rows per permutation (re-exported from the shared row schedule).
+pub use crate::air::poseidon2_rows_baby_bear::ROWS_PER_PERM;
 
 const STATE: usize = 0;
 const RING: usize = STATE + WIDTH; // 16
@@ -103,13 +104,6 @@ impl<F: Field> BaseAir<F> for NarrowMembershipBbAir {
     fn width(&self) -> usize {
         NARROW_ROW_WIDTH
     }
-}
-
-#[inline]
-fn pow7<E: PrimeCharacteristicRing + Clone>(x: E) -> E {
-    let x2 = x.clone() * x.clone();
-    let x4 = x2.clone() * x2.clone();
-    x4 * x2 * x
 }
 
 impl<AB: AirBuilder<F = BabyBear>> Air<AB> for NarrowMembershipBbAir {
@@ -203,50 +197,10 @@ impl<AB: AirBuilder<F = BabyBear>> Air<AB> for NarrowMembershipBbAir {
         let mut cs: Vec<AB::Expr> = Vec::new();
 
         // Phase ring rotates.
-        for k in 0..ROWS_PER_PERM {
-            cs.push(nring[(k + 1) % ROWS_PER_PERM].clone() - ring[k].clone());
-        }
+        cs.extend(ring_rotation_constraints::<AB>(ring, nring));
 
         // Within-permutation round (phase 0..=20 -> next).
-        {
-            let mut full_gate = zero.clone();
-            let mut part_gate = zero.clone();
-            let mut rc_full: Vec<AB::Expr> = vec![zero.clone(); WIDTH];
-            let mut rc_part = zero.clone();
-            for k in 0..4 {
-                full_gate = full_gate + ring[k].clone();
-                full_gate = full_gate + ring[17 + k].clone();
-                for i in 0..WIDTH {
-                    rc_full[i] = rc_full[i].clone()
-                        + ring[k].clone() * cst(RC_EXTERNAL_INITIAL[k][i])
-                        + ring[17 + k].clone() * cst(RC_EXTERNAL_FINAL[k][i]);
-                }
-            }
-            for k in 0..PARTIAL_ROUNDS {
-                part_gate = part_gate + ring[4 + k].clone();
-                rc_part = rc_part + ring[4 + k].clone() * cst(RC_INTERNAL[k]);
-            }
-            // Full round: next = M_E(sbox(state + rc)).
-            let v: Vec<AB::Expr> = (0..WIDTH)
-                .map(|i| pow7(st[i].clone() + rc_full[i].clone()))
-                .collect();
-            let full_next = external_linear_expr(&v);
-            // Partial round: sbox on lane 0 only, then M_I = diag + all-ones.
-            let w0 = pow7(st[0].clone() + rc_part);
-            let mut sum = w0.clone();
-            for i in 1..WIDTH {
-                sum = sum + st[i].clone();
-            }
-            let diag = internal_diag();
-            for i in 0..WIDTH {
-                let wi = if i == 0 { w0.clone() } else { st[i].clone() };
-                let part_next = cst(diag[i]) * wi + sum.clone();
-                cs.push(
-                    full_gate.clone() * (nst[i].clone() - full_next[i].clone())
-                        + part_gate.clone() * (nst[i].clone() - part_next),
-                );
-            }
-        }
+        cs.extend(round_transition_constraints::<AB>(ring, st, nst));
 
         // Permutation boundary (phase 21 -> next phase 0).
         {
@@ -341,50 +295,6 @@ impl<AB: AirBuilder<F = BabyBear>> Air<AB> for NarrowMembershipBbAir {
 }
 
 // ============================= trace generation =============================
-
-fn pow7_v(x: BabyBear) -> BabyBear {
-    let x2 = x * x;
-    let x4 = x2 * x2;
-    x4 * x2 * x
-}
-
-fn me_v(s: [BabyBear; WIDTH]) -> [BabyBear; WIDTH] {
-    let v = external_linear_expr::<BabyBear>(&s);
-    core::array::from_fn(|i| v[i])
-}
-
-/// The 22 row-states of one permutation whose (pre-mix) input is `input`.
-fn perm_states(input: [BabyBear; WIDTH]) -> [[BabyBear; WIDTH]; ROWS_PER_PERM] {
-    let diag = internal_diag();
-    let mut rows = [[BabyBear::ZERO; WIDTH]; ROWS_PER_PERM];
-    let mut s = me_v(input);
-    rows[0] = s;
-    for p in 0..ROWS_PER_PERM - 1 {
-        if !(4..17).contains(&p) {
-            let rc = if p < 4 {
-                &RC_EXTERNAL_INITIAL[p]
-            } else {
-                &RC_EXTERNAL_FINAL[p - 17]
-            };
-            let v: [BabyBear; WIDTH] = core::array::from_fn(|i| pow7_v(s[i] + rc[i]));
-            s = me_v(v);
-        } else {
-            let w0 = pow7_v(s[0] + RC_INTERNAL[p - 4]);
-            let mut sum = w0;
-            for x in s.iter().skip(1) {
-                sum = sum + *x;
-            }
-            let mut ns = [BabyBear::ZERO; WIDTH];
-            ns[0] = diag[0] * w0 + sum;
-            for i in 1..WIDTH {
-                ns[i] = diag[i] * s[i] + sum;
-            }
-            s = ns;
-        }
-        rows[p + 1] = s;
-    }
-    rows
-}
 
 struct PermSpec {
     stage: usize,

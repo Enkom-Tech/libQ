@@ -15,13 +15,14 @@ name = "phone-bench"
 path = "src/main.rs"
 
 [dependencies]
-lib-q-lattice-zkp = { path = "../lib-q-lattice-zkp", version = "0.0.12" }
-lib-q-ring = { path = "../lib-q-ring", version = "0.0.12" }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", features = ["std"] }
-lib-q-zkp = { path = "../lib-q-zkp", version = "0.0.12", features = ["zkp", "std"] }
-lib-q-stark-baby-bear = { path = "../lib-q-stark-baby-bear", version = "0.0.12" }
-lib-q-stark-field = { path = "../lib-q-stark-field", version = "0.0.12" }
-lib-q-stark-mersenne31 = { path = "../lib-q-stark-mersenne31", version = "0.0.12" }
+lib-q-lattice-zkp = { path = "../lib-q-lattice-zkp", version = "0.1.0-rc.1" }
+lib-q-ring = { path = "../lib-q-ring", version = "0.1.0-rc.1" }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
+lib-q-zkp = { path = "../lib-q-zkp", version = "0.1.0-rc.1", features = ["zkp", "std"] }
+lib-q-stark = { path = "../lib-q-stark", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
+lib-q-stark-baby-bear = { path = "../lib-q-stark-baby-bear", version = "0.1.0-rc.1" }
+lib-q-stark-field = { path = "../lib-q-stark-field", version = "0.1.0-rc.1" }
+lib-q-stark-mersenne31 = { path = "../lib-q-stark-mersenne31", version = "0.1.0-rc.1" }
 
 postcard = { workspace = true, features = ["alloc"] }
 

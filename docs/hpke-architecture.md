@@ -13,7 +13,7 @@ lib-q-hpke
 ├── PostQuantumProvider
 │   ├── KEM: ML-KEM-512, ML-KEM-768, ML-KEM-1024 (see interoperability note below)
 │   ├── KDF: HKDF-SHAKE128, HKDF-SHAKE256, HKDF-SHA3-256, HKDF-SHA3-512
-│   └── AEAD: Saturnin-256, SHAKE256, duplex-sponge AEAD (optional feature), Export-only
+│   └── AEAD: Saturnin-256, SHAKE256, Export-only
 ├── Security Layer
 │   ├── Side-channel protection
 │   ├── Memory safety
@@ -131,18 +131,6 @@ impl PostQuantumProvider {
         let algorithm = match aead {
             HpkeAead::Saturnin256 => Algorithm::Saturnin,
             HpkeAead::Shake256 => Algorithm::Shake256Aead,
-            HpkeAead::DuplexSpongeAead => {
-                #[cfg(feature = "duplex-sponge-aead")]
-                {
-                    Algorithm::DuplexSpongeAead
-                }
-                #[cfg(not(feature = "duplex-sponge-aead"))]
-                {
-                    return Err(HpkeError::feature_not_enabled(
-                        "duplex-sponge-aead (enable lib-q-hpke feature duplex-sponge-aead)",
-                    ));
-                }
-            }
             HpkeAead::Export => return Err(HpkeError::not_implemented("Export-only AEAD")),
         };
         create_aead(algorithm)
@@ -184,7 +172,7 @@ The HPKE implementation provides comprehensive security guarantees:
 ### Post-Quantum Security
 - **KEM Security**: All supported KEM parameter sets (ML-KEM-512, ML-KEM-768, ML-KEM-1024) are used as specified in FIPS 203 for the HPKE KEM role
 - **Key Derivation**: HKDF with post-quantum hash functions (SHAKE128/256, SHA3-256/512) per suite selection
-- **AEAD Security**: [`HpkeAead::Saturnin256`](../lib-q-hpke/src/types.rs) uses a 32-byte authentication tag; SHAKE256 and duplex-sponge AEAD options are also available (see `HpkeAead::tag_len` in `types.rs`)
+- **AEAD Security**: [`HpkeAead::Saturnin256`](../lib-q-hpke/src/types.rs) uses a 32-byte authentication tag; SHAKE256 AEAD is also available (see `HpkeAead::tag_len` in `types.rs`)
 
 ### Implementation Security
 
@@ -224,7 +212,7 @@ The HPKE implementation is designed to integrate seamlessly with the broader lib
 - **lib-q-aead**: `create_aead()` for encrypt/decrypt in the data plane
 
 ### Algorithm Support
-- **Current**: ML-KEM-512, ML-KEM-768, ML-KEM-1024; KDFs `HKDF-SHAKE128/256`, `HKDF-SHA3-256/512`; AEADs **Saturnin-256**, **SHAKE256**, **duplex-sponge AEAD** (enable crate feature `duplex-sponge-aead` on `lib-q-hpke`, and when using the `lib-q` metacrate the `hpke-duplex-aead` feature), **export-only** (see [`HpkeKdf`](../lib-q-hpke/src/types.rs) / [`HpkeAead`](../lib-q-hpke/src/types.rs))
+- **Current**: ML-KEM-512, ML-KEM-768, ML-KEM-1024; KDFs `HKDF-SHAKE128/256`, `HKDF-SHA3-256/512`; AEADs **Saturnin-256**, **SHAKE256**, **export-only** (see [`HpkeKdf`](../lib-q-hpke/src/types.rs) / [`HpkeAead`](../lib-q-hpke/src/types.rs))
 - **Future**: Additional post-quantum algorithms as they become available and are wired through the HPKE provider
 
 ## Usage Examples

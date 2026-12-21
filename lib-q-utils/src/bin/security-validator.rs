@@ -154,8 +154,8 @@ mod tests {
 
     #[test]
     fn run_command_validate_timing_passes_on_clean_tree() {
-        // Every AEAD/MAC crate (lib-q-mac, lib-q-aead, lib-q-duplex-aead, lib-q-tweak-aead,
-        // lib-q-rocca-s, lib-q-romulus, lib-q-saturnin, lib-q-hpke) references a constant-time
+        // Every AEAD/MAC crate (lib-q-mac, lib-q-aead, lib-q-tweak-aead,
+        // lib-q-romulus, lib-q-saturnin, lib-q-hpke) references a constant-time
         // comparison primitive somewhere in its source today.
         assert_eq!(run_command("validate-timing", None), 0);
     }

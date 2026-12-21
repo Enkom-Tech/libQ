@@ -118,11 +118,9 @@ impl WasmConversions {
             // AEAD algorithms
             "saturnin" => Ok(Algorithm::Saturnin),
             "shake256aead" | "shake256-aead" => Ok(Algorithm::Shake256Aead),
-            "duplexspongeaead" | "duplex-sponge-aead" => Ok(Algorithm::DuplexSpongeAead),
             "tweakaead" | "tweak-aead" => Ok(Algorithm::TweakAead),
             "romulus-n" | "romulusn" => Ok(Algorithm::RomulusN),
             "romulus-m" | "romulusm" => Ok(Algorithm::RomulusM),
-            "rocca-s" | "roccas" => Ok(Algorithm::RoccaS),
 
             _ => Err(crate::error::Error::UnsupportedAlgorithm {
                 algorithm: algorithm_str.to_string(),
@@ -176,11 +174,9 @@ impl WasmConversions {
             // AEAD algorithms
             Algorithm::Saturnin => "saturnin".to_string(),
             Algorithm::Shake256Aead => "shake256-aead".to_string(),
-            Algorithm::DuplexSpongeAead => "duplex-sponge-aead".to_string(),
             Algorithm::TweakAead => "tweak-aead".to_string(),
             Algorithm::RomulusN => "romulus-n".to_string(),
             Algorithm::RomulusM => "romulus-m".to_string(),
-            Algorithm::RoccaS => "rocca-s".to_string(),
 
             // Other algorithms (add as needed)
             _ => format!("{:?}", algorithm).to_lowercase().replace('_', "-"),

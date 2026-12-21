@@ -177,10 +177,10 @@ pub fn encode_attr_bits(clearance: u32, role_tag: &[u8; 16], parent_digest: &[u8
     let mut out: Vec<Poly> = Vec::with_capacity(ACC_NODE_LEN);
     for slot in 0..ACC_NODE_LEN {
         let mut p = Poly::zero();
-        for c in 0..N {
+        for (c, coeff) in p.coeffs.iter_mut().enumerate() {
             let idx = slot * N + c;
             if idx < bits.len() {
-                p.coeffs[c] = bits[idx] as i32;
+                *coeff = bits[idx] as i32;
             }
         }
         out.push(p);
@@ -290,9 +290,8 @@ mod tests {
         let mut polys = Vec::new();
         for j in 0..ACC_K_ACC {
             let mut p = Poly::zero();
-            for c in 0..N {
-                p.coeffs[c] =
-                    (((c as i64 * 7919 + j as i64 * 104_729) % Q) as i32).rem_euclid(Q as i32);
+            for (c, coeff) in p.coeffs.iter_mut().enumerate() {
+                *coeff = (((c as i64 * 7919 + j as i64 * 104_729) % Q) as i32).rem_euclid(Q as i32);
             }
             polys.push(p);
         }

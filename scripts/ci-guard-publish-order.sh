@@ -9,15 +9,15 @@
 #
 #   * scripts/publish-crates-io-ordered.ps1 -- the crates.io fallback an operator reaches for when
 #     the tag-triggered CD path is unavailable. At 0.0.10 its header claimed to mirror cd.yml while
-#     listing 65 of cd.yml's 80 crates. The 15 it omitted (lib-q-rocca-s, lib-q-mayo, lib-q-mac,
+#     listing 65 of cd.yml's 80 crates. The 14 it omitted (lib-q-mayo, lib-q-mac,
 #     lib-q-threshold-kem, lib-q-double-kem, lib-q-fhe, lib-q-blind-pcs, lib-q-dkg,
 #     lib-q-blind-token, lib-q-threshold-raccoon, lib-q-threshold-kem-lattice,
 #     lib-q-stark-baby-bear, lib-q-mve, lib-q-transcript, lib-q-zk-encryption-proof) would not
 #     error -- they would simply never publish, under a closing banner that says the run succeeded.
 #     crates.io versions are immutable, so an incomplete release is permanent.
 #   * scripts/publish-npm-ordered.sh -- same failure mode on the npm side, and it can also drift on
-#     BUILD PARAMETERS rather than membership: at 0.0.10 it built @lib-q/aead without the `rocca-s`
-#     feature cd.yml builds it with, which ships a package that silently lacks a cipher.
+#     BUILD PARAMETERS rather than membership: at 0.0.10 it built @lib-q/aead with a different
+#     feature set than cd.yml, which ships a package that silently lacks a cipher.
 #   * docs/npm-publish.md "Package list (CD order)" -- the table an operator reads to decide what
 #     a release should contain. At 0.0.10 it claimed "Total: 22 packages" against cd.yml's 30.
 #

@@ -250,8 +250,6 @@ mod thread_safety_tests {
             let mut v = vec![Algorithm::Shake256Aead];
             #[cfg(feature = "saturnin")]
             v.push(Algorithm::Saturnin);
-            #[cfg(feature = "duplex-sponge-aead")]
-            v.push(Algorithm::DuplexSpongeAead);
             #[cfg(feature = "tweak-aead")]
             v.push(Algorithm::TweakAead);
             #[cfg(feature = "romulus-n")]

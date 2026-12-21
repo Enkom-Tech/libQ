@@ -40,8 +40,16 @@ impl FieldElement {
     const BARRETT_MULTIPLIER: u64 = (1 << Self::BARRETT_SHIFT) / Self::Q64;
 
     // A fast modular reduction for small numbers `x < 2*q`
+    /// Branchless `x mod q` for `x < 2q`: operands are secret-derived, so no compare-and-branch.
     fn small_reduce(x: u16) -> u16 {
-        if x < Self::Q { x } else { x - Self::Q }
+        let t = x.wrapping_sub(Self::Q);
+        // `t >> 15` is 1 exactly when `x < q` (the subtraction wrapped; `x < 2q < 2^15`): add `q` back.
+        let below_q = subtle::Choice::from((t >> 15) as u8);
+        <u16 as subtle::ConditionallySelectable>::conditional_select(
+            &t,
+            &t.wrapping_add(Self::Q),
+            below_q,
+        )
     }
 
     fn barrett_reduce(x: u32) -> u16 {
@@ -70,10 +78,12 @@ impl FieldElement {
     }
 
     /// Reduce `v` into the prime field (used by hardened-path RNG plumbing).
+    ///
+    /// The input is fresh mask randomness (secret), so this uses Barrett reduction rather than `%`,
+    /// which may lower to a variable-time division on targets without a fast multiplier.
     #[cfg(feature = "hardened")]
-    #[allow(clippy::integer_division_remainder_used)]
     pub(crate) fn from_u16_reduced(v: u16) -> Self {
-        Self(v % Self::Q)
+        Self(Self::barrett_reduce(u32::from(v)))
     }
 
     /// Modular inverse mod `Q` (3329). Returns `None` if `self == 0`.
@@ -770,6 +780,37 @@ mod test {
 
     use super::*;
     use crate::util::Flatten;
+
+    #[test]
+    fn small_reduce_matches_remainder_for_all_inputs_below_2q() {
+        for x in 0..2 * FieldElement::Q {
+            assert_eq!(
+                FieldElement::small_reduce(x),
+                x % FieldElement::Q,
+                "x = {x}"
+            );
+        }
+    }
+
+    #[test]
+    fn barrett_reduce_matches_remainder_for_every_u16() {
+        for x in 0..=u16::MAX {
+            let got = FieldElement::barrett_reduce(u32::from(x));
+            assert_eq!(got, x % FieldElement::Q, "x = {x}");
+        }
+    }
+
+    #[cfg(feature = "hardened")]
+    #[test]
+    fn from_u16_reduced_matches_remainder_for_every_u16() {
+        for x in 0..=u16::MAX {
+            assert_eq!(
+                FieldElement::from_u16_reduced(x).0,
+                x % FieldElement::Q,
+                "x = {x}"
+            );
+        }
+    }
 
     #[test]
     fn polynomial_vector_zeroize_clears_coefficients() {

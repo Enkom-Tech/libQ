@@ -473,15 +473,6 @@ impl AlgorithmRegistry {
         });
 
         self.register(AlgorithmMetadata {
-            algorithm: Algorithm::DuplexSpongeAead,
-            category: AlgorithmCategory::Aead,
-            security_level: 4,
-            name: "Duplex-Sponge-AEAD",
-            description: "Keccak-f[1600] duplex-sponge authenticated encryption (SHA-3 family permutation)",
-            enabled: true,
-        });
-
-        self.register(AlgorithmMetadata {
             algorithm: Algorithm::TweakAead,
             category: AlgorithmCategory::Aead,
             security_level: 4,
@@ -505,15 +496,6 @@ impl AlgorithmRegistry {
             security_level: 1,
             name: "Romulus-M",
             description: "Romulus-M misuse-resistant AEAD (SKINNY-128-384+), LWC v1.3",
-            enabled: true,
-        });
-
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::RoccaS,
-            category: AlgorithmCategory::Aead,
-            security_level: 1,
-            name: "Rocca-S",
-            description: "Rocca-S high-throughput AES-round AEAD (IETF draft-nakano-rocca-s); 256-bit key/tag, 128-bit nonce",
             enabled: true,
         });
 
@@ -670,7 +652,6 @@ impl AlgorithmRegistry {
             AlgorithmCategory::Aead => &[
                 Algorithm::Saturnin,
                 Algorithm::Shake256Aead,
-                Algorithm::DuplexSpongeAead,
                 Algorithm::TweakAead,
                 Algorithm::RomulusN,
                 Algorithm::RomulusM,
@@ -852,7 +833,6 @@ pub fn algorithms_by_category(category: AlgorithmCategory) -> &'static [Algorith
         AlgorithmCategory::Aead => &[
             Algorithm::Saturnin,
             Algorithm::Shake256Aead,
-            Algorithm::DuplexSpongeAead,
             Algorithm::TweakAead,
             Algorithm::RomulusN,
             Algorithm::RomulusM,
@@ -910,7 +890,6 @@ const SECURITY_LEVEL_1_ALGORITHMS: &[Algorithm] = &[
     Algorithm::Shake256Aead,
     Algorithm::RomulusN,
     Algorithm::RomulusM,
-    Algorithm::RoccaS,
 ];
 
 #[cfg(any(not(feature = "alloc"), test))]
@@ -932,11 +911,10 @@ const SECURITY_LEVEL_3_ALGORITHMS: &[Algorithm] = &[
 
 // The AEAD entries registered at 4. NIST PQC categories do not apply to AEADs, and the other
 // AEADs in the table sit at 1, so this value is questionable on its own terms -- but that is a
-// separate question from the drift being fixed here, and these two are reproduced at whatever
+// separate question from the drift being fixed here, and these entries are reproduced at whatever
 // the metadata table says rather than silently renumbered.
 #[cfg(any(not(feature = "alloc"), test))]
-const SECURITY_LEVEL_4_ALGORITHMS: &[Algorithm] =
-    &[Algorithm::DuplexSpongeAead, Algorithm::TweakAead];
+const SECURITY_LEVEL_4_ALGORITHMS: &[Algorithm] = &[Algorithm::TweakAead];
 
 #[cfg(any(not(feature = "alloc"), test))]
 const SECURITY_LEVEL_5_ALGORITHMS: &[Algorithm] = &[

@@ -8,25 +8,9 @@
 //! - A **keystream** construction (CTR-style, or any mode whose ciphertext is `pt XOR f(key,
 //!   nonce, position)`) leaks `P1 XOR P2` over the **entire** message. Total confidentiality loss
 //!   for both messages, recoverable with ordinary crib-dragging.
-//! - A **duplex sponge** re-seeds its state from the *ciphertext* of each block before permuting
-//!   (`lib-q-duplex-aead/src/state.rs:duplex_encrypt_chunk` -> `set_rate_from_bytes(state,
-//!   &c_full); f1600(state)`), so once two messages differ, the keystreams diverge at the next
-//!   block boundary. The leak is bounded by the rate (`RATE_BYTES = 136`) rather than by the
-//!   message length.
 //! - An **MRAE / SIV** mode (Romulus-M) derives its encryption state from a tag computed over the
 //!   whole plaintext, so distinct plaintexts give unrelated ciphertexts even under a repeated
 //!   nonce. The only residual leak is *equality* of plaintexts.
-//!
-//! The work item recorded the duplex behaviour as an assumption ("sponge constructions sometimes do,
-//! but this must be tested rather than assumed"). These tests measure it instead.
-//!
-//! # The result that is easy to get wrong
-//!
-//! The duplex's advantage is **conditional on the message exceeding one rate block**. For a
-//! record of 136 bytes or fewer there is exactly one duplex step, no second block in which to
-//! diverge, and the leak is total — identical to a stream cipher. `short_messages_leak_totally`
-//! pins that down. Protocol records are frequently smaller than 136 bytes, so "the sponge
-//! degrades gracefully" must not be quoted without the length qualifier.
 //!
 //! # Why the measurements here are falsifiable
 //!
@@ -46,10 +30,9 @@
 //! The measurement is confined to **one** failure mode: whether `P1 XOR P2` can be read directly
 //! off two ciphertexts. Nonce reuse also enables, depending on the construction, tag forgery,
 //! internal-state recovery, and key recovery — none of which is probed here. In particular a low
-//! score for `RomulusNAead` or `RoccaSAead` means only that their state chaining desynchronises
-//! the keystream quickly; it is **not** a misuse-resistance claim, and neither mode makes one.
-//! Rocca-family designs specifically document state-recovery exposure under repeated nonces. Only
-//! `RomulusM` targets the MRAE security goal, and only it is asserted against here.
+//! score for `RomulusNAead` means only that its state chaining desynchronises the keystream
+//! quickly; it is **not** a misuse-resistance claim, and it makes none. Only `RomulusM` targets
+//! the MRAE security goal, and only it is asserted against here.
 //!
 //! # Nonce extension (XChaCha-style) — evaluated separately and rejected
 //!
@@ -90,12 +73,9 @@ impl Rng {
     }
 }
 
-/// Duplex rate, mirrored from `lib-q-duplex-aead/src/params.rs:4`. The expected leak ceiling.
-const DUPLEX_RATE: usize = 136;
-
-/// Long enough to span several duplex blocks.
+/// Long enough to span several cipher blocks.
 const LONG_LEN: usize = 600;
-/// Shorter than one duplex block, like a small protocol record.
+/// Short, like a small protocol record.
 const SHORT_LEN: usize = 64;
 /// Index of the first differing plaintext byte; everything at or after this differs.
 const FIRST_DIFF: usize = 8;
@@ -315,8 +295,8 @@ macro_rules! misuse_case {
                 let pct = (leak * 100) / total;
                 println!(
                     "{}: REPEATED nonce, {}-byte message -> leak {}/{} bytes ({}%), contiguous \
-                     run {} bytes from first difference [duplex rate = {}]",
-                    $label, LONG_LEN, leak, total, pct, run, DUPLEX_RATE
+                     run {} bytes from first difference",
+                    $label, LONG_LEN, leak, total, pct, run
                 );
                 if $expect_mrae {
                     assert!(
@@ -330,16 +310,15 @@ macro_rules! misuse_case {
                 }
             }
 
-            /// The qualifier that matters: below one duplex rate there is no room to diverge.
+            /// Short-message probe, like a small protocol record.
             #[test]
             fn short_message_leak_under_repeated_nonce() {
                 let (a, kl, nl) = build();
                 let (leak, run) = leak_under_repeated_nonce($label, &a, kl, nl, SHORT_LEN);
                 let total = measurable(SHORT_LEN);
                 println!(
-                    "{}: REPEATED nonce, {}-byte message (< duplex rate {}) -> leak {}/{} bytes, \
-                     contiguous run {} bytes",
-                    $label, SHORT_LEN, DUPLEX_RATE, leak, total, run
+                    "{}: REPEATED nonce, {}-byte message -> leak {}/{} bytes, contiguous run {} bytes",
+                    $label, SHORT_LEN, leak, total, run
                 );
                 if $expect_mrae {
                     assert!(
@@ -406,13 +385,6 @@ misuse_case!(
     false
 );
 misuse_case!(
-    "duplex-sponge-aead",
-    duplex,
-    lib_q_aead::DuplexSpongeAead,
-    "DuplexSpongeAead",
-    false
-);
-misuse_case!(
     "tweak-aead",
     tweak,
     lib_q_aead::TweakAead,
@@ -432,11 +404,4 @@ misuse_case!(
     lib_q_aead::RomulusMAead,
     "RomulusMAead (SIV/MRAE)",
     true
-);
-misuse_case!(
-    "rocca-s",
-    rocca_s,
-    lib_q_aead::RoccaSAead,
-    "RoccaSAead",
-    false
 );

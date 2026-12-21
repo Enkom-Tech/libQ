@@ -2358,8 +2358,8 @@ mod tests {
             for (e, psi_r) in w.e.iter().map(rq_coeffs_zq).zip(pd.psi_a.iter()) {
                 w_a.push(generate_dot_trace(&e, psi_r)?.1);
             }
-            for k in 0..KAPPA {
-                w_a.push(generate_dot_trace(&rq_coeffs_zq(&w.f[k]), &pd.kappa)?.1);
+            for f in w.f.iter() {
+                w_a.push(generate_dot_trace(&rq_coeffs_zq(f), &pd.kappa)?.1);
             }
             generate_relation_trace(&pd.a_a, &w_a, pd.c_a).map(|_| ())
         };

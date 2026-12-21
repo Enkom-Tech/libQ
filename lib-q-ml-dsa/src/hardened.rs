@@ -55,6 +55,18 @@ fn fresh_mask_entropy() -> Result<[u8; FRESH_MASK_ENTROPY_SIZE], ()> {
     Ok(fresh)
 }
 
+/// `v mod q` for the secret mask word `v`, without a hardware division: `q = 8380417 < 2^23`,
+/// `M = ceil(2^55 / q)` has error `M*q - 2^55 < q`, so `floor(v*M / 2^55)` is the exact quotient
+/// for every `v < 2^32` (`v * (M*q - 2^55) < 2^55`).
+#[inline(always)]
+fn mod_field_modulus(v: u32) -> u32 {
+    const Q: u64 = FIELD_MODULUS as u64;
+    const M: u128 = (1u128 << 55).div_ceil(Q as u128);
+    // `v * M` can reach ~2^64, so widen to u128 (still a plain multiply, no division).
+    let quotient = ((u128::from(v) * M) >> 55) as u64;
+    (u64::from(v) - quotient * Q) as u32
+}
+
 /// Sample a field element in `[0, q - 1]` from four XOF bytes via `v % q`.
 ///
 /// **Bias:** `u32` is not divisible by `q`, so residues in `[0, (2^32 mod q) - 1]` appear once more
@@ -69,7 +81,7 @@ fn next_mod_field_coeff(xof: &mut impl Xof, buf: &mut [u8; 136], off: &mut usize
     let chunk: [u8; 4] = buf[*off..*off + 4].try_into().expect("length checked");
     *off += 4;
     let v = u32::from_le_bytes(chunk);
-    (v % FIELD_MODULUS as u32) as i32
+    mod_field_modulus(v) as i32
 }
 
 /// Barrett-style coefficient reduction (matches portable `reduce_element` semantics).
@@ -173,6 +185,26 @@ mod tests {
     use crate::constants::COEFFICIENTS_IN_RING_ELEMENT;
     use crate::hash_functions::portable::Shake256Xof;
     use crate::simd::portable::PortableSIMDUnit;
+
+    #[test]
+    fn mod_field_modulus_matches_remainder() {
+        let q = FIELD_MODULUS as u32;
+        // Every residue boundary (k*q-1, k*q, k*q+1) across the whole u32 range, plus a dense sweep.
+        let mut k = 0u64;
+        while k * u64::from(q) <= u64::from(u32::MAX) + u64::from(q) {
+            let base = k * u64::from(q);
+            for d in [-1i64, 0, 1, i64::from(q) / 2] {
+                if let Ok(v) = u32::try_from(base as i64 + d) {
+                    assert_eq!(mod_field_modulus(v), v % q, "v = {v}");
+                }
+            }
+            k += 1;
+        }
+        for v in (0..=u32::MAX).step_by(4099) {
+            assert_eq!(mod_field_modulus(v), v % q, "v = {v}");
+        }
+        assert_eq!(mod_field_modulus(u32::MAX), u32::MAX % q);
+    }
 
     fn mod_q_i64(x: i64) -> i32 {
         let m = i64::from(FIELD_MODULUS);

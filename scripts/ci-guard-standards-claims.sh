@@ -16,11 +16,10 @@
 #     published yet. Selected, not approved.
 #   * Classic McEliece -- a round-4 submission NIST evaluated and did NOT select for
 #     standardization. There is no NIST/FIPS encoding for it at all.
-#   * Saturnin, Rocca-S, Romulus -- none of these AEADs is a NIST algorithm. Saturnin was a NIST
+#   * Saturnin, Romulus -- none of these AEADs is a NIST algorithm. Saturnin was a NIST
 #     Lightweight Cryptography round-2 candidate that did not advance to the finals; Romulus DID
 #     reach the ten LWC finalists (csrc.nist.gov/projects/lightweight-cryptography/finalists) but
-#     was not selected -- Ascon won that competition (SP 800-232). Rocca-S is an IETF draft
-#     (draft-nakano-rocca-s), never a NIST candidate.
+#     was not selected -- Ascon won that competition (SP 800-232).
 #
 # WHY THIS EXISTS
 # ---------------

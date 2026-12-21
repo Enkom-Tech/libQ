@@ -60,13 +60,7 @@ fn parse_aead(s: &str) -> Result<HpkeAead, JsValue> {
     match norm(s).as_str() {
         "saturnin256" => Ok(HpkeAead::Saturnin256),
         "shake256" => Ok(HpkeAead::Shake256),
-        #[cfg(feature = "duplex-sponge-aead")]
-        "duplexspongeaead" => Ok(HpkeAead::DuplexSpongeAead),
         "export" => Ok(HpkeAead::Export),
-        #[cfg(not(feature = "duplex-sponge-aead"))]
-        "duplexspongeaead" => Err(js_err(
-            "Duplex-sponge AEAD requires lib-q-hpke `duplex-sponge-aead` feature",
-        )),
         _ => Err(js_err(format!("unknown HPKE AEAD: {s}"))),
     }
 }
@@ -196,7 +190,6 @@ fn aead_to_str(a: HpkeAead) -> &'static str {
     match a {
         HpkeAead::Saturnin256 => "saturnin256",
         HpkeAead::Shake256 => "shake256",
-        HpkeAead::DuplexSpongeAead => "duplex_sponge_aead",
         HpkeAead::Export => "export",
     }
 }

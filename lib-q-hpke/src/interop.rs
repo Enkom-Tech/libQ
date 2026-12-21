@@ -5,7 +5,7 @@
 
 use alloc::vec::Vec;
 
-use crate::types::{HpkeAead, HpkeCipherSuite, HpkeMode, HpkePskWireFormat};
+use crate::types::{HpkeCipherSuite, HpkeMode, HpkePskWireFormat};
 
 /// Documented interoperability profile for HPKE on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,7 @@ pub enum HpkeNegotiationError {
     NoCommonMode,
     /// No [`HpkePskWireFormat`] appeared in both advertisements (only checked when needed for PSK modes).
     NoCommonPskWireFormat,
-    /// Local build cannot satisfy a suite the local party listed (for example missing `duplex-sponge-aead`).
+    /// Local build cannot satisfy a suite the local party listed.
     LocalSuiteNotBuildable(HpkeCipherSuite),
 }
 
@@ -86,18 +86,8 @@ impl core::fmt::Display for HpkeNegotiationError {
 #[cfg(feature = "std")]
 impl std::error::Error for HpkeNegotiationError {}
 
-/// Returns `false` when this crate was compiled without the feature required for `suite` (for example duplex AEAD).
-pub fn cipher_suite_supported_by_build(suite: &HpkeCipherSuite) -> bool {
-    if matches!(suite.aead, HpkeAead::DuplexSpongeAead) {
-        #[cfg(feature = "duplex-sponge-aead")]
-        {
-            return true;
-        }
-        #[cfg(not(feature = "duplex-sponge-aead"))]
-        {
-            return false;
-        }
-    }
+/// Returns whether this crate can build `suite`. Every representable suite is buildable.
+pub fn cipher_suite_supported_by_build(_suite: &HpkeCipherSuite) -> bool {
     true
 }
 
@@ -192,7 +182,7 @@ mod tests {
     use alloc::vec;
 
     use super::*;
-    use crate::types::{HpkeKdf, HpkeKem};
+    use crate::types::{HpkeAead, HpkeKdf, HpkeKem};
 
     fn default_suite() -> HpkeCipherSuite {
         HpkeCipherSuite::new(

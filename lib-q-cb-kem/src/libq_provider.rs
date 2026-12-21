@@ -540,6 +540,55 @@ mod tests {
         }
     }
 
+    /// Regression: caller-supplied randomness must reach keygen/encaps through a generator that
+    /// absorbs the whole seed. The removed LCG folded the seed as `sum(byte << (i % 8))`, so two
+    /// seeds differing only by swapping bytes 0 and 8 produced the same keypair and ciphertext.
+    #[cfg(all(
+        feature = "std",
+        any(feature = "cbkem348864", feature = "cbkem348864f")
+    ))]
+    #[test]
+    fn test_provider_caller_randomness_is_fully_absorbed() {
+        let provider = LibQCbKemProvider::new().unwrap();
+        let alg = compiled_cb_kem_algorithm();
+
+        let mut seed = [0u8; 64];
+        for (byte, i) in seed.iter_mut().zip(0u8..) {
+            *byte = i.wrapping_mul(167).wrapping_add(13);
+        }
+        let mut swapped = seed;
+        swapped.swap(0, 8);
+        assert_ne!(seed, swapped);
+
+        let keypair = provider.generate_keypair(alg, Some(&seed)).unwrap();
+        let keypair_swapped = provider.generate_keypair(alg, Some(&swapped)).unwrap();
+        assert_ne!(
+            keypair.public_key.as_bytes(),
+            keypair_swapped.public_key.as_bytes(),
+            "seeds that collided under the old additive fold must give different keypairs"
+        );
+
+        let (ct, ss) = provider
+            .encapsulate(alg, &keypair.public_key, Some(&seed))
+            .unwrap();
+        let (ct_again, ss_again) = provider
+            .encapsulate(alg, &keypair.public_key, Some(&seed))
+            .unwrap();
+        let (ct_swapped, ss_swapped) = provider
+            .encapsulate(alg, &keypair.public_key, Some(&swapped))
+            .unwrap();
+        assert_eq!(
+            (&ct, &ss),
+            (&ct_again, &ss_again),
+            "same seed must reproduce"
+        );
+        assert_ne!(ct, ct_swapped);
+        assert_ne!(ss, ss_swapped);
+
+        let decapsulated = provider.decapsulate(alg, &keypair.secret_key, &ct).unwrap();
+        assert_eq!(decapsulated, ss);
+    }
+
     #[test]
     fn test_provider_derive_public_key_is_unsupported() {
         let provider = LibQCbKemProvider::new().unwrap();

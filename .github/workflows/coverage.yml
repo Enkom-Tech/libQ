@@ -243,15 +243,15 @@ jobs:
   #
   # "Measured here" is load-bearing. The first version of these floors was calibrated on a
   # Windows dev box, and that turned out to describe a different build entirely:
-  #   * Linux read HIGHER on 20 of 23 crates -- lib-q-rocca-s 48.32% on Windows vs 98.21% here
+  #   * Linux read HIGHER on 20 of 23 crates -- one crate read 48.32% on Windows vs 98.21% here
   #   * the DENOMINATOR differed on 17 of 23, because Linux compiles more code
-  #     (lib-q-fn-dsa-kgen 2186 lines -> 3672, lib-q-rocca-s 387 -> 224)
-  # Every floor still passed, which was the problem: lib-q-rocca-s sat 55 points above its
+  #     (lib-q-fn-dsa-kgen 2186 lines -> 3672, another crate 387 -> 224)
+  # Every floor still passed, which was the problem: that crate sat 55 points above its
   # floor, so any regression short of catastrophic would have gone unnoticed. Retuning against
   # this job's own numbers removed ~369 points of accumulated slack across the 23.
   #
   # A local WSL run is NOT a substitute for these numbers either -- it disagreed with CI by up
-  # to 44 points (lib-q-rocca-s again: 53.92% under cargo-tarpaulin 0.35.2 vs 98.21% under the
+  # to 44 points (that crate again: 53.92% under cargo-tarpaulin 0.35.2 vs 98.21% under the
   # 0.37.6 pinned here). Retune from a CI log, not from a laptop.
   extended-coverage:
     name: Test Coverage (previously ungated crates)
@@ -265,7 +265,7 @@ jobs:
         include:
           # Shards are balanced by measured wall clock, not by crate count.
           - shard: aead-and-primitives
-            crates: "lib-q-saturnin lib-q-rocca-s lib-q-aegis lib-q-hiae lib-q-romulus lib-q-duplex-aead lib-q-tweak-aead lib-q-mac lib-q-prf"
+            crates: "lib-q-saturnin lib-q-aegis lib-q-romulus lib-q-tweak-aead lib-q-mac lib-q-prf"
           - shard: signatures-and-kem
             crates: "lib-q-slh-dsa lib-q-mayo lib-q-hqc lib-q-hqc-traits lib-q-random"
           - shard: zk-and-misc
@@ -334,24 +334,17 @@ jobs:
               lib-q-mve)          THRESH=83 ;;  # CI 88.52%
               lib-q-sca-test)     THRESH=63 ;;  # CI 68.22%
               lib-q-mayo)         THRESH=89 ;;  # CI 94.83%
-              lib-q-duplex-aead)  THRESH=84 ;;  # CI 89.58%
               lib-q-fn-dsa-vrfy)  THRESH=63 ;;  # CI 68.15%
               lib-q-fn-dsa-sign)  THRESH=67 ;;  # CI 72.11%
               lib-q-lattice-zkp)  THRESH=79 ;;  # CI 84.08%
               lib-q-random)       THRESH=54 ;;  # CI 59.11%
               lib-q-ring-sig)     THRESH=85 ;;  # CI 90.18%
-              # Re-measured 2026-08-09 at 97.76% (349/357) on Linux after `simd` joined the
-              # crate's default features and `simd/neon.rs` was excluded on non-aarch64 hosts.
-              # The COVERED line count is unchanged at 349 -- only the denominator moved (445 ->
-              # 357), which is the evidence that no test was lost. Floor left at 93.
-              lib-q-rocca-s)      THRESH=93 ;;  # CI 98.21%, re-measured 97.76% post-simd-default
-              # lib-q-aegis / lib-q-hiae: measured 2026-10-06 with this script (tarpaulin 0.37.0,
-              # --engine llvm, Linux x86_64, AES-NI host): aegis 95.92% (235/245), hiae 97.92%
-              # (283/289). Floors ~5-6 points under. Their NEON entry points are a few lines inside
-              # aegis256.rs / hiae.rs that x86_64 cannot run; they are inside these figures, not
-              # excluded. Re-calibrate from the first CI log.
+              # lib-q-aegis: measured 2026-10-06 with this script (tarpaulin 0.37.0,
+              # --engine llvm, Linux x86_64, AES-NI host): 95.92% (235/245). Floor ~5-6 points
+              # under. Its NEON entry points are a few lines inside aegis256.rs that x86_64
+              # cannot run; they are inside these figures, not excluded. Re-calibrate from the
+              # first CI log.
               lib-q-aegis)        THRESH=90 ;;  # Linux 95.92%
-              lib-q-hiae)         THRESH=92 ;;  # Linux 97.92%
               lib-q-prf)          THRESH=55 ;;  # CI 60.20%
               lib-q-mac)          THRESH=72 ;;  # CI 77.27%
               lib-q-tweak-aead)   THRESH=67 ;;  # CI 72.20%

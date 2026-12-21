@@ -5,7 +5,7 @@
 //! Decryption always runs the full bulk decryption and recomputes the tag, then
 //! compares it with the received tag in constant time ([`tags_equal`]). On mismatch the recovered
 //! plaintext is overwritten with zeros before returning, as RFC 10032 Section 4.2
-//! and the HiAE draft Section 3.3 require. Unverified plaintext is never returned.
+//! requires. Unverified plaintext is never returned.
 
 use lib_q_core::Error;
 

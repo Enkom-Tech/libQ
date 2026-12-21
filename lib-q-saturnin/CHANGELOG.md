@@ -424,9 +424,9 @@ will ship as a breaking change in the next release that includes it.
 ### Fixed — documentation
 
 - **Corrected the rationale given for Saturnin-Hash's `2^112` classical / `~2^75` quantum
-  collision-resistance claim, repo-wide.** The numbers were always right and are unchanged; six
-  docs (`lib-q-aead/README.md`, `lib-q-duplex-aead/README.md`, `lib-q-rocca-s/README.md`,
-  `lib-q-romulus/SECURITY.md`, `lib-q-saturnin/README.md`, `lib-q-tweak-aead/README.md`) and
+  collision-resistance claim, repo-wide.** The numbers were always right and are unchanged; five
+  docs (`lib-q-aead/README.md`, `lib-q-duplex-aead/README.md`, `lib-q-romulus/SECURITY.md`,
+  `lib-q-saturnin/README.md`, `lib-q-tweak-aead/README.md`) and
   `src/commit.rs` glossed them as "not the naive `256/2 = 128` bits", implying `2^128` was never a
   real generic bound. The Saturnin designers' own spec §5.4.1 gives `2^128` as the best-known
   generic classical collision cost (birthday bound on a 256-bit random function) and states the

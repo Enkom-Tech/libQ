@@ -28,11 +28,11 @@ ignored = [
 ]
 [dependencies]
 # Core libQ dependencies
-lib-q-core = { path = "../lib-q-core", version = "0.0.12", default-features = false }
-lib-q-types = { path = "../lib-q-types", version = "0.0.12", default-features = false }
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.0.12" }
-lib-q-keccak = { path = "../lib-q-keccak", version = "0.0.12", default-features = false }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", optional = true, default-features = false }
+lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", default-features = false }
+lib-q-types = { path = "../lib-q-types", version = "0.1.0-rc.1", default-features = false }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1" }
+lib-q-keccak = { path = "../lib-q-keccak", version = "0.1.0-rc.1", default-features = false }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true, default-features = false }
 
 # Core cryptographic primitives
 hybrid-array = { workspace = true }
@@ -60,7 +60,7 @@ aes = { workspace = true, default-features = false, optional = true } # AES for 
 
 [dev-dependencies]
 # Test dependencies
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", features = ["std"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
 rand = { workspace = true }
 wasm-bindgen-test = { workspace = true }
 

@@ -43,7 +43,7 @@ impl TryRng for OsRngFill {
 /// Fisher–Yates shuffle of `0..k` into `perm[..k]`.
 ///
 /// Caller supplies a buffer with `perm.len() >= k`. ML-KEM uses `k ≤ 4` (vector dimension).
-#[allow(clippy::needless_range_loop, clippy::integer_division_remainder_used)]
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn shuffle_indices<R: rand_core::Rng>(rng: &mut R, k: usize, perm: &mut [usize]) {
     for i in 0..k {
         perm[i] = i;
@@ -51,9 +51,49 @@ pub(crate) fn shuffle_indices<R: rand_core::Rng>(rng: &mut R, k: usize, perm: &m
     for i in (1..k).rev() {
         let mut buf = [0u8; 8];
         rng.fill_bytes(&mut buf);
-        // `usize` is 32-bit on wasm32; reduce via u64 so the same RNG bytes work on all targets.
-        let j = usize::try_from(u64::from_le_bytes(buf) % (i as u64 + 1))
+        let j = usize::try_from(bounded_index(u64::from_le_bytes(buf), i as u64 + 1))
             .expect("shuffle index fits in usize (k <= 4)");
         perm.swap(i, j);
+    }
+}
+
+/// Map a uniform `u64` (secret shuffle randomness) into `[0, n)` without a division: the high
+/// 64 bits of `r * n` (Lemire). Bias is at most `n / 2^64`, negligible for `n <= 4`.
+#[inline]
+fn bounded_index(r: u64, n: u64) -> u64 {
+    ((u128::from(r) * u128::from(n)) >> 64) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_index_stays_in_range_and_covers_all_values() {
+        for n in 1..=4u64 {
+            // Boundary values and a stride sweep across the whole u64 range.
+            let mut seen = [false; 4];
+            let mut r = 0u64;
+            for _ in 0..1_000_000 {
+                let j = bounded_index(r, n);
+                assert!(j < n);
+                seen[usize::try_from(j).unwrap()] = true;
+                r = r.wrapping_add(0x0000_4189_374B_C6A7);
+            }
+            assert!(bounded_index(u64::MAX, n) == n - 1 && bounded_index(0, n) == 0);
+            assert!(seen[..usize::try_from(n).unwrap()].iter().all(|&s| s));
+        }
+    }
+
+    #[test]
+    fn shuffle_yields_permutation() {
+        let mut rng = OsRngFill;
+        for k in 0..=4 {
+            let mut perm = [0usize; 4];
+            shuffle_indices(&mut rng, k, &mut perm);
+            let mut s = perm[..k].to_vec();
+            s.sort_unstable();
+            assert!(s.iter().copied().eq(0..k));
+        }
     }
 }

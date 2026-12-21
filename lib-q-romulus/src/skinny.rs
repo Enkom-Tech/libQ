@@ -8,7 +8,7 @@
 //! [`sub_cell8`] used to apply the SKINNY-8 S-box via a 256-entry lookup table
 //! (`SBOX_8`) indexed by cipher state bytes, which are a function of the Romulus key
 //! and the tweakey schedule — the textbook AES/SKINNY-style cache-timing surface.
-//! Unlike `lib-q-rocca-s`'s AES round, there is no hardware S-box instruction to fall
+//! Unlike AES on hardware with AES-NI, there is no hardware S-box instruction to fall
 //! back to here, so the table ran on every build, on every platform.
 //!
 //! This is now replaced with a bitsliced, branch-free evaluation (the same house

@@ -32,7 +32,7 @@ Implementations must keep **one shared decrypt core** per algorithm (no duplicat
 |--------------|----------------------------------------|
 | `lib_q_saturnin::SaturninAead`, `lib_q_saturnin::SaturninShortAead` | `Error::VerificationFailed` after full decrypt/verify schedule; ciphertext shorter than tag → `Error::InvalidCiphertextSize` |
 | `lib_q_aead::Shake256Aead` | `Error::AuthenticationFailed` (existing tests / string `"Tag verification failed"`) after decrypt schedule; ciphertext shorter than tag → `Error::InvalidCiphertextSize` |
-| `lib_q_duplex_aead::DuplexSpongeAead`, `lib_q_tweak_aead::TweakAead` | `Error::VerificationFailed` (`operation: "AEAD tag verification"`) after decrypt schedule; ciphertext shorter than tag → `Error::InvalidCiphertextSize` |
+| `lib_q_tweak_aead::TweakAead` | `Error::VerificationFailed` (`operation: "AEAD tag verification"`) after decrypt schedule; ciphertext shorter than tag → `Error::InvalidCiphertextSize` |
 | `lib_q_romulus::{RomulusNAead, RomulusMAead}` (facade) | `Error::VerificationFailed` after decrypt schedule; ciphertext shorter than tag → `Error::InvalidCiphertextSize` |
 
 Layer B always uses `Ok(DecryptSemanticOutcome::AuthenticationFailed)` for the same cryptographic condition regardless of the Layer A `Err` variant name.
@@ -42,7 +42,7 @@ Layer B always uses `Ok(DecryptSemanticOutcome::AuthenticationFailed)` for the s
 - `SaturninAeadImpl::decrypt_semantic` exposes the same `DecryptSemanticOutcome` mapping as core, with HPKE errors for validation failures.
 - `Shake256AeadImpl::decrypt_semantic` mirrors Saturnin: concrete `lib_q_aead::Shake256Aead` (no `dyn` indirection).
 - `Aead::open` remains `Result`-first and is implemented as a thin wrapper over the semantic path for Saturnin and SHAKE256 so auth mapping stays consistent.
-- **`AeadProvider` / `PostQuantumProvider`**: unchanged `open`/`Result` surface; semantic decrypt is **opt-in** for callers holding concrete HPKE AEAD impl types or registry leaf types. Duplex HPKE (`HpkeAead::DuplexSpongeAead`) uses the same `Box<dyn Aead>` provider path: use concrete `lib_q_aead::DuplexSpongeAead` or `lib_q_duplex_aead::DuplexSpongeAead` for `decrypt_semantic`.
+- **`AeadProvider` / `PostQuantumProvider`**: unchanged `open`/`Result` surface; semantic decrypt is **opt-in** for callers holding concrete HPKE AEAD impl types or registry leaf types.
 
 ### Saturnin-Short
 
@@ -54,8 +54,7 @@ Short mode uses a **single-block** integrity story (no separate tag; nonce bindi
 |------------------|------------------------------|-----------|
 | Saturnin full + Short (`lib-q-saturnin`) | Yes | `SaturninAeadImpl` forwards semantic |
 | SHAKE256 (`lib-q-aead::Shake256Aead`) | Yes | `Shake256AeadImpl` forwards semantic |
-| Duplex sponge (`lib-q-duplex-aead`, `lib-q-aead::DuplexSpongeAead`) | Yes | Provider `Box<dyn Aead>` only; use concrete type for semantic |
-| Tweak CTR (`lib-q-tweak-aead`, `lib-q-aead::TweakAead`) | Yes | Same as duplex for provider usage |
+| Tweak CTR (`lib-q-tweak-aead`, `lib-q-aead::TweakAead`) | Yes | Provider `Box<dyn Aead>` only; use concrete type for semantic |
 | Romulus N / M (`lib-q-romulus` facades + `lib-q-aead` wrappers) | Yes | N/A (not a separate HPKE module) |
 
 **Registry / mocks:** `MockAead` in `lib-q-aead` tests implements Layer A (`Aead`) + metadata only; it does **not** implement `AeadDecryptSemantic` (documented limitation for test doubles). `AeadWithMetadata::supports_semantic_decrypt` is overridden to return `false` for those stubs even when the backing `AeadMetadata` row is `true` for the real algorithm.
@@ -64,7 +63,7 @@ Short mode uses a **single-block** integrity story (no separate tag; nonce bindi
 
 ## Consequences
 
-- Positive: Clear split between transport/FFI-friendly `Result` APIs and opt-in semantic outcomes; Saturnin, SHAKE256, duplex/tweak, Romulus, and HPKE concrete AEAD types stay internally consistent where implemented.
+- Positive: Clear split between transport/FFI-friendly `Result` APIs and opt-in semantic outcomes; Saturnin, SHAKE256, tweak, Romulus, and HPKE concrete AEAD types stay internally consistent where implemented.
 - Negative: Two decrypt entry points per algorithm; callers must choose deliberately. WASM and `dyn AeadOperations` stay Layer A unless extended later.
 - Versioning: Phase 2 adds `AeadDecryptSemantic` impls on existing public types without changing `Aead::decrypt` contracts; workspace crate versions are **0.0.2** until a first coordinated publish bump.
 

@@ -70,7 +70,7 @@ AFFECTED_RE = re.compile(r'AFFECTED\s*=\s*"([A-Za-z0-9_-]+)"')
 # coverage.yml's `extended-coverage` job carries its crate lists in a build matrix rather
 # than a shell variable:
 #     - shard: aead-and-primitives
-#       crates: "lib-q-saturnin lib-q-rocca-s ..."
+#       crates: "lib-q-saturnin lib-q-aegis ..."
 # and then loops `--crate "$crate"`, which is a shell expansion this guard deliberately
 # ignores. Without this pattern all 23 crates that job gates would read as ungated.
 MATRIX_CRATES_RE = re.compile(r'^\s*crates\s*:\s*"([^"]*)"', re.M)

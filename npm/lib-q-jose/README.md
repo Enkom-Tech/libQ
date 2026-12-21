@@ -8,14 +8,14 @@ identifier, not for signing or prehashing the JWS. No SHA-2 is used anywhere.
 ## Install
 
 ```sh
-npm install @lib-q/jose@0.0.12
+npm install @lib-q/jose@0.1.0-rc.1
 ```
 
 `@lib-q/jose` is released with the rest of lib-Q at the workspace version and
 depends on `@lib-q/sig` at exactly the same version. It needs the
-`MlDsa.ml_dsa_65()` factory, which `@lib-q/sig` exports from 0.0.12 on
-(`@lib-q/sig@0.0.11` has no JavaScript factory), so 0.0.12 is the first usable
-pair.
+`MlDsa.ml_dsa_65()` factory, which `@lib-q/sig` exports from 0.1.0-rc.1 on
+(`@lib-q/sig@0.0.11` has no JavaScript factory), so 0.1.0-rc.1 is the first
+usable pair.
 
 ## Building and testing from source
 
@@ -24,7 +24,7 @@ npm available, build the companion `@lib-q/sig` Node package the way CD does
 and test against it:
 
 ```sh
-export LIBQ="$PWD" VERSION=0.0.12
+export LIBQ="$PWD" VERSION=0.1.0-rc.1
 wasm-pack build lib-q-sig --target nodejs --out-dir ../target/jose-sig -- --features wasm,ml-dsa
 cd "$LIBQ/target/jose-sig"
 npm pkg set 'name=@lib-q/sig' "version=$VERSION"

@@ -33,8 +33,8 @@ This document describes the `hardened` feature on `lib-q-ml-kem`, `lib-q-ml-dsa`
 Workspace crate [`lib-q-sca-test`](../lib-q-sca-test) provides Welch *t*-test style timing probes (`dudect`-inspired). CI runs **smoke** gates on `hardened` builds:
 
 ```bash
-cargo test -p lib-q-ml-kem --features hardened,random hardened_dudect_smoke
-cargo test -p lib-q-ml-dsa --features hardened,random,mldsa44 --test hardened_dudect_smoke
+cargo test --release -p lib-q-ml-kem --features hardened,random,dudect-smoke-tests --test hardened_dudect_smoke
+cargo test -p lib-q-ml-dsa --features hardened,random,mldsa44,dudect-smoke-tests --test hardened_dudect_smoke
 cargo test -p lib-q-lattice-zkp --features hardened --test hardened_dudect_smoke --test hardened_masked_witness
 cargo test -p lib-q-sca-test --features lattice-zkp-hardened lattice_zkp_hardened_prove_dudect_smoke
 ```

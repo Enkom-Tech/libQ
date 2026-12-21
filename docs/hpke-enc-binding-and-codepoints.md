@@ -115,7 +115,6 @@ impact" below for why this is deliberately deferred to its own reviewed change.
 | KDF | `0x0007` | HKDF-SHA3-512 |
 | AEAD | `0x0004` | Saturnin-256 |
 | AEAD | `0x0005` | SHAKE256-based AEAD |
-| AEAD | `0x0006` | Duplex-sponge AEAD (non-standard mode) |
 | AEAD | `0xFFFF` | Export-only |
 
 (`lib-q-hpke/src/types.rs`, `HpkeKem`/`HpkeKdf`/`HpkeAead::algorithm_id()`.)
@@ -177,8 +176,8 @@ filling in fastest, as this pass's own findings (`0x0022`, `draft-connolly`'s `0
    assignments) rather than `0x0022`-`0x0024`. This fixes the active `0x0022` collision and aligns
    libQ with the codepoints any other ML-KEM-over-HPKE implementation is most likely to converge
    on, since they are the ones an actual draft has claimed for this exact algorithm.
-2. **KDF/AEAD (SHA3-256/512, Saturnin-256, duplex-sponge): move off the low `0x0004`-`0x0007`
-   range.** These have no adopted draft to align with (SHA3 HKDF and Saturnin/duplex-sponge AEAD
+2. **KDF/AEAD (SHA3-256/512, Saturnin-256): move off the low `0x0004`-`0x0007`
+   range.** These have no adopted draft to align with (SHA3 HKDF and Saturnin AEAD
    are libQ-specific choices with no external standardization path today), so "migrate to the
    standard codepoint" is not available the way it is for the KEM. Two real options, not mutually
    exclusive:

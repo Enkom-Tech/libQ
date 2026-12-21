@@ -30,7 +30,7 @@ ML-DSA / SLH-DSA WASM paths enabled in CD (`wasm`, `ml-dsa`). See `lib_q_sig.d.t
 
 `MlDsa.ml_dsa_65()` constructs an ML-DSA-65 instance, followed by
 `verify_with_context_wasm(publicKey, message, context, signature)`. The factory
-ships from 0.0.12 on; `@lib-q/sig@0.0.11` had the instance methods but no
+ships from 0.1.0-rc.1 on; `@lib-q/sig@0.0.11` had the instance methods but no
 JavaScript factory, so it cannot back the Node JOSE adapter below.
 
 ## `@lib-q/jose` (Node)
@@ -38,7 +38,7 @@ JavaScript factory, so it cannot back the Node JOSE adapter below.
 `npm/lib-q-jose` wraps ML-DSA-65 for RFC 9964 compact JWS and OIDC ID tokens:
 `importAkpJwk`, `verifyCompactJws`, and `verifyIdToken`. No classical fallback.
 It ships at the workspace version with an exact dependency on `@lib-q/sig` at the
-same version (first release: 0.0.12). See the
+same version (first release: 0.1.0-rc.1). See the
 [package README](../npm/lib-q-jose/README.md) for install and build commands,
 verification status, and relying-party integration.
 
@@ -56,7 +56,7 @@ Shared utility helpers. See `lib_q_utils.d.ts`.
 
 ## `@lib-q/aead`
 
-AEAD encrypt/decrypt (Saturnin, Rocca-S, Romulus, duplex-sponge per CD features). See `lib_q_aead.d.ts`.
+AEAD encrypt/decrypt (Saturnin, Romulus per CD features). See `lib_q_aead.d.ts`.
 
 ## `@lib-q/hpke`
 
@@ -244,11 +244,11 @@ TypeScript-only (`index.d.ts`, `index.js`). No WASM. Shared interfaces for cross
 
 ## Versioning
 
-All packages share the workspace version on release — currently **0.0.12** (the single source of
+All packages share the workspace version on release — currently **0.1.0-rc.1** (the single source of
 truth is `version` under `[workspace.package]` in the root `Cargo.toml`). Pin in production:
 
 ```bash
-npm install @lib-q/core@0.0.12 @lib-q/zkp@0.0.12
+npm install @lib-q/core@0.1.0-rc.1 @lib-q/zkp@0.1.0-rc.1
 ```
 
 ## Security

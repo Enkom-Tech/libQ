@@ -17,9 +17,9 @@ Internal `path` dependencies must include a **version** (same as `[workspace.pac
 **Bump:** When the workspace version changes, every internal `version = "…"` on a path dependency must move with it — 434 pins across 84 manifests at 0.0.11. Use the bumper rather than doing it by hand or with a blanket search-and-replace:
 
 ```bash
-python3 scripts/bump-workspace-version.py --to 0.0.12 --npm                  # dry run first
-python3 scripts/bump-workspace-version.py --to 0.0.12 --npm --apply
-python3 scripts/bump-workspace-version.py --to 0.0.11 --report-docs          # triage docs BY HAND
+python3 scripts/bump-workspace-version.py --to 0.1.0-rc.1 --npm                  # dry run first
+python3 scripts/bump-workspace-version.py --to 0.1.0-rc.1 --npm --apply
+python3 scripts/bump-workspace-version.py --to 0.1.0-rc.1 --report-docs  # triage docs BY HAND
 ```
 
 `--npm` also fixes `npm/**/package.json`, which drifts invisibly because CD overwrites the version at publish time (`npm pkg set version=`) — at 0.0.11 `npm/lib-q-types/package.json` still said `0.0.2`. `--report-docs` **lists and never rewrites**: most matches are history (a CHANGELOG heading, a "fixed in 0.0.10" note) and some are deliberately pinned to the old version. At 0.0.11 both `lib-q-hqc/SECURITY.md` and `lib-q-types/src/hqc.rs` correctly said `lib-q-types <= 0.0.10`, describing a break that ships *in* 0.0.11; a blanket replace falsifies them.

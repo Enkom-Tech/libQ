@@ -66,3 +66,4 @@ lib-q-stark-baby-bear | tarpaulin reports "No coverable lines found"; 33 tests r
 # So the next step is diagnosing that abort (a stack/memory limit under llvm instrumentation is
 # the obvious suspect for STARK proving), not raising a timeout again.
 lib-q-zk-encryption-proof | RED crate awaiting cryptographer sign-off; DEBUG tarpaulin produces no output in 4h45m and RELEASE tarpaulin aborts on e_provenance_round_trip_test_params, though `cargo test --release` passes 98 tests in 356s -- instrumentation, not the tests
+lib-q-pwhash | not yet measured: added where no coverage tool was available; measure with scripts/run-coverage.sh and replace this line with a floor in coverage.yml

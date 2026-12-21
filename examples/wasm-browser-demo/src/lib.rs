@@ -20,3 +20,15 @@ pub fn wasm_smoke_ml_dsa_sign_verify() -> Result<bool, JsValue> {
         .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
     Ok(true)
 }
+
+// Host-side check of the exported round-trip, so `cargo test -p wasm-browser-demo` (forge PR CI)
+// exercises the demo instead of compiling an empty harness. The success path makes no JS calls.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::wasm_smoke_ml_dsa_sign_verify;
+
+    #[test]
+    fn fixed_seed_sign_verify_round_trip() {
+        assert!(matches!(wasm_smoke_ml_dsa_sign_verify(), Ok(true)));
+    }
+}

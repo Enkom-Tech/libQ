@@ -22,7 +22,7 @@ wasm = ["lib-q-ml-kem/wasm"]
 [dependencies]
 # Default features (`std`): a cdylib is a final artifact and needs std's allocator, panic handler
 # and unwind runtime. `lib-q-ml-kem` itself stays a `no_std` + `alloc` rlib.
-lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.0.12" }
+lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.1.0-rc.1" }
 
 [lib]
 bench = false

@@ -30,9 +30,13 @@ lib-q-hqc/SECURITY.md and lib-q-types/src/hqc.rs both say `lib-q-types <= 0.0.10
 breaking change that ships IN 0.0.11. A blanket search-and-replace silently falsifies both.
 
 Usage:
-  python3 scripts/bump-workspace-version.py --to 0.0.12                  # dry run, infers --from
-  python3 scripts/bump-workspace-version.py --to 0.0.12 --apply --npm
-  python3 scripts/bump-workspace-version.py --to 0.0.12 --apply --npm --report-docs
+  python3 scripts/bump-workspace-version.py --to 0.1.0                   # dry run, infers --from
+  python3 scripts/bump-workspace-version.py --to 0.1.0 --apply --npm
+  python3 scripts/bump-workspace-version.py --to 0.1.0 --apply --npm --report-docs
+
+Re-running a bump on a branch that already carries it (a rebase onto a main that added a crate):
+pass the OLD version explicitly, e.g. `--from 0.0.12 --to 0.1.0-rc.1`. The inferred --from is the
+new version by then, so the run reports "nothing to do" and cannot see the new crate's stale pins.
 """
 from __future__ import annotations
 
@@ -134,7 +138,7 @@ def residual_manifests(old: str) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Bump workspace version pins.")
-    ap.add_argument("--to", required=True, help="new version, e.g. 0.0.12")
+    ap.add_argument("--to", required=True, help="new version, e.g. 0.1.0")
     ap.add_argument("--from", dest="frm", help="current version (default: [workspace.package] version)")
     ap.add_argument("--apply", action="store_true", help="write changes (default: dry run)")
     ap.add_argument("--npm", action="store_true", help="also bump npm/**/package.json")

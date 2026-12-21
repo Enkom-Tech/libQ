@@ -12,7 +12,7 @@ inputs:
     required: false
   rust-version:
     description: Rust toolchain version to use
-    default: "1.99.1"
+    default: "1.100.1"
     required: false
   run-benchmarks:
     description: Whether to run benchmarks (uses the dated nightly in nightly-version)

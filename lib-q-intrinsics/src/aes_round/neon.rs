@@ -4,8 +4,8 @@
 //! `ShiftRows(SubBytes(x ^ k))` and `AESMC` computes `MixColumns`. So
 //!
 //! - `AESRound(x, rk) = AESMC(AESE(x, 0)) ^ rk`, and
-//! - `AESL(x ^ y) = AESMC(AESE(x, y))`, which saves an XOR on HiAE's
-//!   `AESL(S0 ^ S1)` (draft-pham-cfrg-hiae, Section 7.2.1).
+//! - `AESL(x ^ y) = AESMC(AESE(x, y))`, which saves an XOR for `AESL` calls on a
+//!   combined block expression.
 //!
 //! `AESE`/`AESMC` run in constant time. Methods are reached only through the
 //! `#[target_feature(enable = "aes")]` entry points after runtime detection.

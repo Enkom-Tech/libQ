@@ -7,11 +7,11 @@ A high-performance, quantum-resistant Authenticated Encryption with Associated D
 lib-q-aead provides AEAD implementations chosen for large-state, quantum-resistant security margins. The library emphasizes security-first design with constant-time primitives where implemented and robust input validation.
 
 > **None of these AEAD modes is NIST-approved.** NIST's approved AEADs are AES-GCM and AES-CCM
-> (SP 800-38D / SP 800-38C) and Ascon (SP 800-232); this crate ships none of them. Of the seven
+> (SP 800-38D / SP 800-38C) and Ascon (SP 800-232); this crate ships none of them. Of the six
 > modes registered here, **Saturnin** and **Romulus** were NIST Lightweight Cryptography candidates
-> that were **not selected** (Ascon won), **Rocca-S** is an IETF draft (`draft-nakano-rocca-s`), and
-> the **SHAKE256**, **duplex-sponge**, and **tweakable-CTR** modes are libQ constructions over the
-> FIPS 202 Keccak-f[1600] permutation. The *permutation* is NIST-standardized in those three cases;
+> that were **not selected** (Ascon won), and
+> the **SHAKE256** and **tweakable-CTR** modes are libQ constructions over the
+> FIPS 202 Keccak-f[1600] permutation. The *permutation* is NIST-standardized in those two cases;
 > the *AEAD mode built on it* is not. Treat every algorithm here as pre-standard for compliance
 > purposes.
 
@@ -44,7 +44,7 @@ envelope encryption, or multi-recipient encryption — these AEADs are **not** k
 
 ### Semantic decrypt (Layer B)
 
-Factory-returned handles use the **Layer A** `decrypt` → `Result` path via `lib-q-core` traits and contexts. The concrete registry types in this crate (`SaturninAead`, `Shake256Aead`, `DuplexSpongeAead`, `TweakAead`, `RomulusNAead`, `RomulusMAead`) implement `lib_q_core::AeadDecryptSemantic` where the underlying algorithm does—call `decrypt_semantic` on those **concrete** types (not on `Box<dyn AeadWithMetadata>`). **Discoverability:** `AeadMetadata::supports_semantic_decrypt` and `AeadWithMetadata::supports_semantic_decrypt` report whether Layer B is available for the canonical algorithm row; registry test stubs override the trait method to `false` (see `docs/adr/003-aead-decrypt-layers.md`). **Test-only** `MockAead` in `plugin.rs` tests is Layer A + metadata only.
+Factory-returned handles use the **Layer A** `decrypt` → `Result` path via `lib-q-core` traits and contexts. The concrete registry types in this crate (`SaturninAead`, `Shake256Aead`, `TweakAead`, `RomulusNAead`, `RomulusMAead`) implement `lib_q_core::AeadDecryptSemantic` where the underlying algorithm does—call `decrypt_semantic` on those **concrete** types (not on `Box<dyn AeadWithMetadata>`). **Discoverability:** `AeadMetadata::supports_semantic_decrypt` and `AeadWithMetadata::supports_semantic_decrypt` report whether Layer B is available for the canonical algorithm row; registry test stubs override the trait method to `false` (see `docs/adr/003-aead-decrypt-layers.md`). **Test-only** `MockAead` in `plugin.rs` tests is Layer A + metadata only.
 
 ## Quick Start
 
@@ -231,7 +231,7 @@ and the sign-off obligations in `lib-q-saturnin/src/commit.rs`.
 One mode, `SaturninShortAead`, has a **demonstrated** break: a test produces one ciphertext that
 decrypts successfully under two distinct keys. `SaturninQcb` had a break of the same class; it is
 retained verbatim as a regression test (`lib-q-saturnin/tests/key_commitment.rs`) and now fails tag
-verification on every one of 200 independent instances (see the table). For the other seven a
+verification on every one of 200 independent instances (see the table). For the other six a
 bounded search found nothing, which is **not** evidence that they commit — read the box under the
 table before quoting any row of it.
 
@@ -241,9 +241,7 @@ table before quoting any row of it.
 | `SaturninShortAead` | 256-bit / no tag | **BROKEN.** ~2^8 random keys at any nonce length, including the 16-byte default — the nonce *is* the redundancy and CMT-1 lets the adversary choose it. Measured acceptance **78 / 20 000** random keys (0.0039, predicted 2^-8). **Not committing and will not be made so:** any fix adds bytes, and a committing Short is size-dominated by `SaturninQcb` at the same ciphertext length with strictly more payload room (see `lib-q-saturnin/src/aead_short.rs`). |
 | `SaturninAead` (CTR-Cascade) | 256 / 256-bit | no cheap break found — **not shown to commit**; not given a committing transform by this change (open follow-up) |
 | `Shake256Aead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
-| `DuplexSpongeAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `TweakAead` | 256 / 256-bit | no cheap break found — **not shown to commit**. Its tag is a sponge hash of `key ‖ nonce ‖ ad ‖ ct`, which is the *shape* a committing mode has; that is an argument for looking here first, not a result. |
-| `RoccaSAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `RomulusN` / `RomulusM` | 128 / **128-bit** | no cheap break found — **not shown to commit**. With a 128-bit tag the *generic* CMT-1 cost is only ~2^64, the weakest margin in the set. |
 
 > **The "no cheap break found" rows are not evidence of key commitment and must never be quoted as
@@ -261,8 +259,8 @@ table before quoting any row of it.
 > other row above reads "committing".
 
 **Neither `SaturninQcb` nor `SaturninShortAead` is reachable through this crate.** `lib-q-aead`'s
-registry exposes `Shake256Aead`, `SaturninAead`, `DuplexSpongeAead`, `TweakAead`, `RomulusNAead`,
-`RomulusMAead` and `RoccaSAead` — it never re-exports `SaturninQcb` or `SaturninShortAead` (verified:
+registry exposes `Shake256Aead`, `SaturninAead`, `TweakAead`, `RomulusNAead`,
+`RomulusMAead` — it never re-exports `SaturninQcb` or `SaturninShortAead` (verified:
 `rg -n "Qcb|qcb" lib-q-aead/src` returns nothing, while `rg -c "Saturnin" lib-q-aead/src` matches six
 files). Depending on this crate pulls in `lib-q-saturnin`'s `qcb` feature (default-on) and therefore
 compiles `SaturninQcb`'s CTX fix transitively, but does not make the type reachable; reaching either
@@ -279,7 +277,7 @@ cargo test -p lib-q-saturnin --test qcb_ctx_spec -- --nocapture
 cargo test -p lib-q-saturnin --features aead-short --lib key_commitment_tests -- --nocapture
 # the bounded searches for the registry modes
 cargo test -p lib-q-aead \
-  --features "saturnin,duplex-sponge-aead,tweak-aead,romulus-n,romulus-m,rocca-s" \
+  --features "saturnin,tweak-aead,romulus-n,romulus-m" \
   --test key_commitment -- --nocapture
 ```
 

@@ -1,0 +1,42 @@
+[package]
+name = "lib-q-pwhash"
+version.workspace = true
+description = "TSMH-1: memory-hard password KDF with Argon2id's memory layout over TurboSHAKE256, for lib-Q"
+authors.workspace = true
+license.workspace = true
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/lib-q-pwhash"
+repository.workspace = true
+keywords = ["crypto", "password", "kdf", "turboshake", "lib-q"]
+categories = ["cryptography", "no-std"]
+
+[dependencies]
+digest = { workspace = true }
+# `zeroize` is required, not optional: without it lib-q-sha3 drops the sponge state and its
+# buffers unwiped, and those hold the password, `H0` and the derived key. `src/fill.rs` refuses to
+# compile if the feature is ever removed.
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", default-features = false, features = ["zeroize"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+hex = { workspace = true }
+# Only for `#[cfg_attr(test, mutants::skip)]` on `Drop for Memory`; see fill.rs.
+mutants = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+criterion = { workspace = true, features = ["html_reports"] }
+
+[[bench]]
+name = "calibration"
+harness = false
+
+[lib]
+bench = false
+name = "lib_q_pwhash"
+path = "src/lib.rs"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

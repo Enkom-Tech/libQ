@@ -43,7 +43,7 @@ The script skips packages that are already published at the target version (npm 
 | `@lib-q/hash` | `lib-q-hash` | `pkg-hash` |
 | `@lib-q/utils` | `lib-q-utils` | `pkg-utils` |
 | `@lib-q/fn-dsa` | `lib-q-fn-dsa` | |
-| `@lib-q/aead` | `lib-q-aead` | `wasm,saturnin,romulus,rocca-s,duplex-sponge-aead` |
+| `@lib-q/aead` | `lib-q-aead` | `wasm,saturnin,romulus` |
 | `@lib-q/hpke` | `lib-q-hpke` | |
 | `@lib-q/zkp` | `lib-q-zkp` | |
 | `@lib-q/random` | `lib-q-random` | |

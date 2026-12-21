@@ -46,7 +46,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lib-q-fn-dsa = "0.0.12"
+lib-q-fn-dsa = "0.1.0-rc.1"
 ```
 
 ### Node.js

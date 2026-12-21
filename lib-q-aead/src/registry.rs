@@ -75,11 +75,9 @@ impl AeadRegistry {
         let known_algorithms = [
             Algorithm::Saturnin,
             Algorithm::Shake256Aead,
-            Algorithm::DuplexSpongeAead,
             Algorithm::TweakAead,
             Algorithm::RomulusN,
             Algorithm::RomulusM,
-            Algorithm::RoccaS,
         ];
 
         for algorithm in known_algorithms {

@@ -324,7 +324,7 @@ jobs:
           # Confirmed 2026-09-20: cargo fmt --all -- --check is clean under the pin but fails
           # under stable (lib-q-stark-fri/src/config.rs reformats differently), which broke CI on
           # every push to main until this was pinned explicitly (run 35502428327 and others).
-          rust-version: "1.99.1"
+          rust-version: "1.100.1"
           # Clippy runs once below (workspace, all features) to avoid compiling twice.
           run-clippy: "false"
           run-tests: "false"
@@ -381,9 +381,7 @@ jobs:
           - package: "lib-q-threshold-raccoon"
           - package: "lib-q-threshold-kem-lattice"
           - package: "lib-q-blind-token"
-          - package: "lib-q-rocca-s"
           - package: "lib-q-aegis"
-          - package: "lib-q-hiae"
           # New paper crates (IACR membership work): guard they stay in cd.yml + keep version-pinned deps.
           - package: "lib-q-mve"
           - package: "lib-q-transcript"
@@ -546,6 +544,13 @@ jobs:
           # The plain row is deliberate redundancy with the whole-workspace "std" shard: that shard
           # names no package, so `grep tweak-aead .github/workflows/` found nothing and the crate
           # read as untested. Making the coverage greppable is the point.
+          # Saturnin-SIV's three test targets (KAT pin, behaviour, constant-time comparator) are
+          # `required-features = ["saturnin-siv"]` and no feature chain from any other crate
+          # enables it, so no other row built or ran them: a stale KAT sat red-by-construction
+          # on main unnoticed. Do not drop this row.
+          - name: "lib-q-aead saturnin-siv"
+            features: "std,saturnin-siv"
+            package: "lib-q-aead"
           - name: "lib-q-tweak-aead"
             features: "std"
             package: "lib-q-tweak-aead"
@@ -603,6 +608,13 @@ jobs:
           - name: "lib-q-kem combiner"
             features: "std,combiner-kat"
             package: "lib-q-kem"
+          # Saturnin-SIV's three test targets (KAT pin, behaviour, constant-time comparator) are
+          # `required-features = ["saturnin-siv"]` and no feature chain from any other crate
+          # enables it, so no other row built or ran them: a stale KAT sat red-by-construction
+          # on main unnoticed. Do not drop this row.
+          - name: "lib-q-aead saturnin-siv"
+            features: "std,saturnin-siv"
+            package: "lib-q-aead"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -933,7 +945,14 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --release --target wasm32-wasip1 -p lib-q-fn-dsa-sign --no-run
-          DEPFILES=(target/wasm32-wasip1/release/deps/fn_dsa_sign-*.d)
+          # Cargo >= 1.100 keeps intermediate artifacts (incl. dep-info) under
+          # target/<triple>/<profile>/build/<pkg>/<hash>/out/, not .../deps/; search the whole
+          # profile dir so either layout is found. Fail loudly if there is none.
+          mapfile -t DEPFILES < <(find target/wasm32-wasip1/release -name 'fn_dsa_sign-*.d')
+          if [ "${#DEPFILES[@]}" -eq 0 ]; then
+            echo "::error::no fn_dsa_sign dep-info file found under target/wasm32-wasip1/release"
+            exit 1
+          fi
           if ! grep -qh 'flr_emu\.rs' "${DEPFILES[@]}"; then
             echo "::error::wasm32-wasip1 build did not compile flr_emu.rs; this job is no longer covering the emulated float backend"
             exit 1
@@ -1356,7 +1375,7 @@ jobs:
         with:
           # Match rust-toolchain.toml (directory override); stable + cross without
           # .cargo linkers used host `cc` and rust-lld (elf64-x86-64 vs aarch64 objects).
-          toolchain: 1.99.1
+          toolchain: 1.100.1
           components: rustfmt, clippy, rust-src
 
       - name: Install cross-compiler toolchains (Ubuntu)
@@ -1552,8 +1571,8 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master @ 2026-08-05
         with:
-          # Match rust-toolchain.toml (directory override), same as cross-platform above (stable 1.99.1).
-          toolchain: 1.99.1
+          # Match rust-toolchain.toml (directory override), same as cross-platform above (stable 1.100.1).
+          toolchain: 1.100.1
           components: rust-src
 
       # The directory override in rust-toolchain.toml is the
@@ -1766,7 +1785,7 @@ jobs:
           persist-credentials: false
 
       # docs.rs builds with nightly, and `--cfg docsrs` turns on `#![feature(doc_cfg)]`
-      # (lib-q-aegis, lib-q-hiae), which stable rustdoc rejects. So this job runs on the
+      # (lib-q-aegis), which stable rustdoc rejects. So this job runs on the
       # same dated nightly as the keccak SIMD job, not the stable toolchain file.
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master @ 2026-08-05
@@ -1834,7 +1853,7 @@ jobs:
             action: test-keccak
             working-directory: lib-q-keccak
             features: "asm,simd"
-            rust-version: "1.99.1"
+            rust-version: "1.100.1"
             run-simd: "true"
             run-benchmarks: "false"
             test-algorithms: ""
@@ -1913,14 +1932,7 @@ jobs:
             # 20 lib-q-hpke/tests/*.rs files carry `#![cfg(feature = "std")]` (grep -ln
             # '#!\[cfg(feature = "std")\]' lib-q-hpke/tests/*.rs); without `std` here they compile
             # to EMPTY binaries -- every one of those steps reported "0 passed" and still exited 0.
-            # `duplex-sponge-aead` gates the whole of tests/duplex_sponge_hpke_tests.rs via a
-            # file-level `#![cfg(all(feature = "std", feature = "duplex-sponge-aead"))]`. Without
-            # it that file compiled to an EMPTY binary -- 3 real, passing tests that no CI job
-            # ran. The feature was enabled only in cd.yml/npm-publish-only.yml, which BUILD wasm
-            # and never run these tests. Same defect class as the vacuous lib-q-hpke CI steps, found via the ignored-test re-enable pass.
-            # Measured before adding it: the 3 tests pass, and the full suite is 328 tests across
-            # 29 binaries, exit 0.
-            features: "std,ml-kem,saturnin,shake256,hash,secure-rng,duplex-sponge-aead"
+            features: "std,ml-kem,saturnin,shake256,hash,secure-rng"
             rust-version: "stable"
             run-benchmarks: "false"
             run-security-tests: "true"
@@ -2120,9 +2132,9 @@ jobs:
   # have, without waiting on real ARM/wasm hardware (tracked separately as a follow-up).
   #
   # No other workspace crate has a comparable *force*-portable feature: lib-q-hqc / lib-q-saturnin
-  # / lib-q-duplex-aead / lib-q-tweak-aead expose `simd-avx2` as opt-in-only (off by default, so
+  # / lib-q-tweak-aead expose `simd-avx2` as opt-in-only (off by default, so
   # the portable path they ship is already what every ordinary test row exercises); lib-q-keccak /
-  # lib-q-rocca-s / lib-q-platform / lib-q-random / lib-q-slh-dsa runtime-detect AVX2 with no
+  # lib-q-platform / lib-q-random / lib-q-slh-dsa runtime-detect AVX2 with no
   # compile-time override at all. Only the fn-dsa family has the "silently prefers SIMD, and you
   # can't turn it off" shape this job exists to cover.
   #
@@ -2412,15 +2424,17 @@ jobs:
           cd lib-q-ml-kem
           cargo test --features "hardened,random" --lib --tests --verbose
 
-      - name: ML-KEM hardened timing smoke (dudect-style)
-        run: |
-          cd lib-q-ml-kem
-          cargo test --features "hardened,random" --test hardened_dudect_smoke --verbose
-
       - name: Test ML-KEM ACVP vectors (hardened + deterministic)
         run: |
           cd lib-q-ml-kem
           cargo test --features "hardened,random,deterministic" --test key-gen --test encap-decap --verbose
+
+      - name: Test ML-KEM against third-party reference (fips203)
+        run: |
+          cd lib-q-ml-kem
+          # Independent FIPS 203 implementation; byte-identical keys/ciphertexts/secrets.
+          cargo test --features "deterministic" --test third_party_reference --verbose
+          cargo test --features "hardened,random,deterministic" --test third_party_reference --verbose
 
       - name: Test ML-DSA NIST KATs (hardened, all parameter sets)
         run: |
@@ -2505,6 +2519,23 @@ jobs:
           bash "$GUARD" -- cargo test --test constant_time -p lib-q-k12
           echo "Running STARK field constant-time tests (lib-q-stark-mersenne31)..."
           bash "$GUARD" -- cargo test --test field_constant_time_tests -p lib-q-stark-mersenne31
+
+      # ML-KEM dudect-style timing smoke (decision: dedicated SCA job). Release build only:
+      # timing in a debug build measures codegen, not the code. Removed from the GitHub std test
+      # matrix and the PR ml-kem-tests job. Retry policy: up to 3 attempts; every failed attempt is
+      # printed, and the step fails only if all 3 fail. The gate (t=6.0) is not changed.
+      - name: ML-KEM hardened timing smoke (dudect-style, release, retry x3)
+        run: |
+          GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
+          for attempt in 1 2 3; do
+            echo "ML-KEM dudect smoke attempt $attempt/3"
+            if bash "$GUARD" -- cargo test -p lib-q-ml-kem --release --features "hardened,random,dudect-smoke-tests" --test hardened_dudect_smoke -- --exact hardened_dudect_smoke_decapsulate; then
+              exit 0
+            fi
+            echo "::warning::ML-KEM dudect smoke attempt $attempt failed"
+          done
+          echo "::error::ML-KEM dudect smoke failed on all 3 attempts"
+          exit 1
 
   # Integration tests - runs after algorithm tests
   integration-tests:

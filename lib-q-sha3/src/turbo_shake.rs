@@ -117,6 +117,10 @@ macro_rules! impl_turbo_shake {
             }
         }
 
+        // Both fields wipe themselves on drop under this feature (`SpongeReaderCore`, `ReadBuffer`).
+        #[cfg(feature = "zeroize")]
+        impl digest::zeroize::ZeroizeOnDrop for $reader_name {}
+
         impl fmt::Debug for $reader_name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str(concat!(stringify!($reader_name), " { ... }"))

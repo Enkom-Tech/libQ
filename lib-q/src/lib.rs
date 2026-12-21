@@ -23,7 +23,7 @@
 //! - **Algorithm Diversity**: ML-KEM, HQC, ML-DSA, FN-DSA, Saturnin, Romulus (N/M)
 //! - **Input Validation**: Comprehensive validation of all cryptographic inputs
 //! - **Error Handling**: Secure error messages that don't leak sensitive information
-//! - **AEAD Layer B:** The `libq::aead::context()` / WASM AEAD context path stays **Layer A** (`Result` only). For `lib_q_core::AeadDecryptSemantic::decrypt_semantic`, depend on concrete types from `lib-q-aead`, `lib-q-saturnin`, `lib-q-duplex-aead`, `lib-q-tweak-aead`, or `lib-q-romulus` (see `docs/adr/003-aead-decrypt-layers.md`).
+//! - **AEAD Layer B:** The `libq::aead::context()` / WASM AEAD context path stays **Layer A** (`Result` only). For `lib_q_core::AeadDecryptSemantic::decrypt_semantic`, depend on concrete types from `lib-q-aead`, `lib-q-saturnin`, `lib-q-tweak-aead`, or `lib-q-romulus` (see `docs/adr/003-aead-decrypt-layers.md`).
 //!
 //! # Example Usage
 //!
@@ -666,49 +666,6 @@ mod tests {
                 Some(ad.as_slice()),
             )
             .expect("SHAKE256-AEAD decrypt");
-
-        assert_eq!(recovered.as_slice(), plaintext.as_slice());
-    }
-
-    #[cfg(all(feature = "alloc", feature = "duplex-sponge-aead"))]
-    #[test]
-    fn test_create_aead_context_duplex_sponge_roundtrip() {
-        use lib_q_core::traits::{AeadKey, Nonce};
-
-        let mut key_bytes = vec![0u8; 32];
-        let mut nonce_bytes = vec![0u8; 16];
-        for (i, byte) in key_bytes.iter_mut().enumerate() {
-            *byte = (i as u8).wrapping_mul(0x11).wrapping_add(0x3C);
-        }
-        for (i, byte) in nonce_bytes.iter_mut().enumerate() {
-            *byte = (i as u8).wrapping_mul(0x29).wrapping_add(0x71);
-        }
-
-        let key = AeadKey::new(key_bytes);
-        let nonce = Nonce::new(nonce_bytes);
-        let plaintext = b"duplex-sponge roundtrip";
-        let ad = b"ad";
-
-        let mut ctx = aead::context();
-        let ciphertext = ctx
-            .encrypt(
-                Algorithm::DuplexSpongeAead,
-                &key,
-                &nonce,
-                plaintext.as_slice(),
-                Some(ad.as_slice()),
-            )
-            .expect("Duplex-Sponge-AEAD encrypt");
-
-        let recovered = ctx
-            .decrypt(
-                Algorithm::DuplexSpongeAead,
-                &key,
-                &nonce,
-                &ciphertext,
-                Some(ad.as_slice()),
-            )
-            .expect("Duplex-Sponge-AEAD decrypt");
 
         assert_eq!(recovered.as_slice(), plaintext.as_slice());
     }

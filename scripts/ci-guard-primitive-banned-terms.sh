@@ -48,6 +48,7 @@ CRATES=(
   lib-q-transcript
   lib-q-stark-baby-bear
   lib-q-zk-encryption-proof
+  lib-q-pwhash
 )
 
 failed=0

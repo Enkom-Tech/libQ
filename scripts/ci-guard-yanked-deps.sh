@@ -85,9 +85,9 @@ API_BASE="https://crates.io/api/v1/crates"
 # error, 5xx, other non-200, empty body, unparsable JSON, missing/empty fixture file). Never
 # returns 0 with output the caller can't parse -- the caller must not have to guess.
 #
-# WHY 404 IS ITS OWN CODE: the 0.0.12 release introduced lib-q-aegis and lib-q-hiae. They cannot
-# be published before the crates they depend on, so at pre-release validation crates.io rightly
-# answers 404 for them. `curl -f` folded that into the same exit 22 as a 5xx, the guard called it
+# WHY 404 IS ITS OWN CODE: the 0.1.0-rc.1 release introduced lib-q-aegis. It cannot
+# be published before the crates it depends on, so at pre-release validation crates.io rightly
+# answers 404 for it. `curl -f` folded that into the same exit 22 as a 5xx, the guard called it
 # INFRA-FAILURE, and the release could not start. A 404 is a definite answer (nothing of ours is
 # on the registry under that name, so nothing published can sit on a yanked dependency); only
 # --published mode's top-level lookup treats it as "skip". Every other caller still fails on it.
@@ -704,7 +704,7 @@ JSON
   fi
 
   # === Case N (--published mode, 404 = never published): the crate is new in this release and
-  # crates.io answers HTTP 404. That must NOT fail the guard (0.0.12 release); the other crate is
+  # crates.io answers HTTP 404. That must NOT fail the guard (0.1.0-rc.1 release); the other crate is
   # still audited, so the zero-audit tripwire (case M) stays satisfied by real work. The stub
   # shadows curl and sleep inside a subshell (the /dependencies endpoint is fetched without -w, so
   # its stub prints no status line), so this exercises the real fetch path offline. ===

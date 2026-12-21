@@ -18,13 +18,13 @@ autobenches = false
 bench = false
 
 [dependencies]
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.0.12" }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1" }
 aes = { workspace = true }
 zeroize = { workspace = true, optional = true }
 
 [dev-dependencies]
 hex = { workspace = true }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", features = ["std", "nist-drbg"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std", "nist-drbg"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = { workspace = true }

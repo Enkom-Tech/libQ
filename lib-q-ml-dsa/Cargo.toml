@@ -19,18 +19,22 @@ autobenches = false
 ignored = [
     "criterion",
 ]
+# `acvp` is not a default feature, so plain `cargo test -p lib-q-ml-dsa` would compile but skip
+# `tests/acvp.rs` (the whole file is `#![cfg(feature = "acvp")]`). Forge PR CI reads this to run it.
+[package.metadata.libq-ci]
+pr-test-features = ["acvp"]
 [lib]
 bench = false
 # wasm-pack requires `cdylib` for wasm32; `rlib` remains for Rust consumers.
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-lib-q-ring = { path = "../lib-q-ring", version = "0.0.12", default-features = false, features = ["alloc"] }
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.0.12", default-features = false, features = ["alloc"] }
-lib-q-intrinsics = { path = "../lib-q-intrinsics", version = "0.0.12", default-features = false }
-lib-q-platform = { path = "../lib-q-platform", version = "0.0.12", default-features = false }
-lib-q-keccak = { path = "../lib-q-keccak", version = "0.0.12", default-features = false, features = ["simd"] }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", optional = true, default-features = false, features = ["alloc"] }
+lib-q-ring = { path = "../lib-q-ring", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
+lib-q-intrinsics = { path = "../lib-q-intrinsics", version = "0.1.0-rc.1", default-features = false }
+lib-q-platform = { path = "../lib-q-platform", version = "0.1.0-rc.1", default-features = false }
+lib-q-keccak = { path = "../lib-q-keccak", version = "0.1.0-rc.1", default-features = false, features = ["simd"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true, default-features = false, features = ["alloc"] }
 hax-lib.workspace = true
 # `hex` is deliberately NOT a normal dependency: it is used only by this crate's tests
 # (wycheproof, nistkats, acvp, wire_format, avx2_independent_verify) and is already declared
@@ -57,8 +61,8 @@ getrandom = { workspace = true, default-features = false, features = ["wasm_js"]
 [dev-dependencies]
 # Conformance test only: `lib-q-types` holds the sizes `lib-q-core::SecurityConstants` reads;
 # this crate asserts its own real computed sizes match, so drift fails CI on either side.
-lib-q-types = { path = "../lib-q-types", version = "0.0.12", default-features = false }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", features = ["std"] }
+lib-q-types = { path = "../lib-q-types", version = "0.1.0-rc.1", default-features = false }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
 rand_core = { workspace = true }
 hex = { workspace = true, features = ["serde"] }
 serde_json = { workspace = true }

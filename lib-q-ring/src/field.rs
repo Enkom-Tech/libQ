@@ -1,8 +1,6 @@
 //! Montgomery multiply-accumulate and Barrett reduction (ML-DSA portable path).
 
-use crate::coeff::{
-    COEFFICIENTS_IN_SIMD_UNIT, Coefficients, FieldElement, SIMD_UNITS_IN_RING_ELEMENT,
-};
+use crate::coeff::{Coefficients, FieldElement, SIMD_UNITS_IN_RING_ELEMENT};
 use crate::constants::{FIELD_MODULUS, INVERSE_OF_MODULUS_MOD_MONTGOMERY_R, MONTGOMERY_SHIFT};
 
 /// Values ≡ `x · Montgomery_R (mod q)`.
@@ -71,8 +69,8 @@ pub fn subtract_coeffs(lhs: &mut Coefficients, rhs: &Coefficients) {
 /// Reduce every coefficient into `[0, q)` using Barrett-style reduction.
 pub fn reduce_poly_simd(simd_units: &mut [Coefficients; SIMD_UNITS_IN_RING_ELEMENT]) {
     for unit in simd_units.iter_mut() {
-        for i in 0..COEFFICIENTS_IN_SIMD_UNIT {
-            unit.values[i] = reduce_element(unit.values[i]);
+        for value in unit.values.iter_mut() {
+            *value = reduce_element(*value);
         }
     }
 }

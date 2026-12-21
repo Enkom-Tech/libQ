@@ -1,4 +1,4 @@
-//! AES round function backends for AES-round AEADs (`lib-q-aegis`, `lib-q-hiae`).
+//! AES round function backends for AES-round AEADs (`lib-q-aegis`).
 //!
 //! Those algorithms are built only from the AES encryption round
 //! `AESRound(x, rk) = MixColumns(ShiftRows(SubBytes(x))) ^ rk`, plus XOR and AND on

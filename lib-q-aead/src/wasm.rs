@@ -1,4 +1,4 @@
-//! JavaScript / wasm-bindgen surface for AEAD operations (Saturnin, Duplex-Sponge, Romulus-N).
+//! JavaScript / wasm-bindgen surface for AEAD operations (Saturnin, Romulus-N).
 //!
 //! Keys are taken by value and moved into [`lib_q_core::AeadKey`], which clears its backing buffer
 //! on drop. JavaScript callers should not retain or log copies of key material passed into these
@@ -23,11 +23,10 @@ fn js_err(msg: impl core::fmt::Display) -> JsValue {
 fn parse_algorithm(name: &str) -> Result<Algorithm, JsValue> {
     let a = match name.trim() {
         "Saturnin" | "saturnin" => Algorithm::Saturnin,
-        "DuplexSpongeAead" | "Duplex-Sponge-AEAD" | "duplex" => Algorithm::DuplexSpongeAead,
         "RomulusN" | "Romulus-N" | "romulus-n" | "romulus" => Algorithm::RomulusN,
         other => {
             return Err(js_err(format!(
-                "unknown AEAD algorithm '{other}'; use Saturnin, DuplexSpongeAead, or RomulusN"
+                "unknown AEAD algorithm '{other}'; use Saturnin or RomulusN"
             )));
         }
     };
@@ -37,7 +36,7 @@ fn parse_algorithm(name: &str) -> Result<Algorithm, JsValue> {
     Ok(a)
 }
 
-/// AEAD encrypt: `algorithm` is `Saturnin`, `DuplexSpongeAead`, or `RomulusN`.
+/// AEAD encrypt: `algorithm` is `Saturnin` or `RomulusN`.
 #[wasm_bindgen]
 pub fn aead_encrypt(
     algorithm: &str,

@@ -72,11 +72,9 @@ pub enum Algorithm {
     // AEAD algorithms
     Saturnin,
     Shake256Aead,
-    DuplexSpongeAead,
     TweakAead,
     RomulusN,
     RomulusM,
-    RoccaS,
 
     /// Privacy-protocol identifiers (not standalone KEM/sig/hash providers).
     LatticeRingSignature,
@@ -173,11 +171,9 @@ impl Algorithm {
             // AEAD algorithms
             Algorithm::Saturnin => 1,
             Algorithm::Shake256Aead => 1,
-            Algorithm::DuplexSpongeAead => 4,
             Algorithm::TweakAead => 4,
             Algorithm::RomulusN => 1,
             Algorithm::RomulusM => 1,
-            Algorithm::RoccaS => 1,
 
             Algorithm::LatticeRingSignature
             | Algorithm::LatticeBlindIssuance
@@ -244,11 +240,9 @@ impl Algorithm {
             // AEAD algorithms
             Algorithm::Saturnin
             | Algorithm::Shake256Aead
-            | Algorithm::DuplexSpongeAead
             | Algorithm::TweakAead
             | Algorithm::RomulusN
-            | Algorithm::RomulusM
-            | Algorithm::RoccaS => AlgorithmCategory::Aead,
+            | Algorithm::RomulusM => AlgorithmCategory::Aead,
 
             Algorithm::LatticeRingSignature
             | Algorithm::LatticeBlindIssuance
@@ -318,11 +312,9 @@ impl Algorithm {
             // Pure AEAD algorithms
             Algorithm::Saturnin
             | Algorithm::Shake256Aead
-            | Algorithm::DuplexSpongeAead
             | Algorithm::TweakAead
             | Algorithm::RomulusN
-            | Algorithm::RomulusM
-            | Algorithm::RoccaS => category == AlgorithmCategory::Aead,
+            | Algorithm::RomulusM => category == AlgorithmCategory::Aead,
 
             Algorithm::LatticeRingSignature
             | Algorithm::LatticeBlindIssuance
@@ -425,11 +417,9 @@ impl core::fmt::Display for Algorithm {
             // AEAD algorithms
             Algorithm::Saturnin => write!(f, "Saturnin"),
             Algorithm::Shake256Aead => write!(f, "SHAKE256-AEAD"),
-            Algorithm::DuplexSpongeAead => write!(f, "Duplex-Sponge-AEAD"),
             Algorithm::TweakAead => write!(f, "Tweak-AEAD"),
             Algorithm::RomulusN => write!(f, "Romulus-N"),
             Algorithm::RomulusM => write!(f, "Romulus-M"),
-            Algorithm::RoccaS => write!(f, "Rocca-S"),
 
             // Additional algorithms
             Algorithm::Kt128 => write!(f, "KT128"),

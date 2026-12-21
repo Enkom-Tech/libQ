@@ -80,7 +80,8 @@
 //! use lib_q_cb_kem::{keypair, encapsulate, decapsulate, LibQRng};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // Create deterministic RNG for testing (use hardware RNG in production)
+//!     // Deterministic RNG for tests (needs the `kat-replay` feature of lib-q-random);
+//!     // production code must use `LibQRng::new()` (OS entropy).
 //!     let mut rng = LibQRng::new_deterministic(0x0102030405060708);
 //!
 //!     // Generate keypair

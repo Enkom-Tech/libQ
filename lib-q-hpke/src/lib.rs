@@ -1,16 +1,15 @@
 //! # lib-Q HPKE - Hybrid Public Key Encryption
 //!
 //! RFC 9180–aligned HPKE for lib-q using **post-quantum-only** primitives (ML-KEM for `HpkeKem::*`
-//! in the default internal provider path; Saturnin / SHAKE256 / optional duplex-sponge AEAD; SHAKE
-//! / SHA3 HKDF backends). There is no classical KEM in this stack.
+//! in the default internal provider path; Saturnin / SHAKE256 AEAD; SHAKE / SHA3 HKDF backends).
+//! There is no classical KEM in this stack.
 //!
 //! ## Features
 //!
 //! - **RFC 9180–aligned** modes, key schedule, and labeled KDF; default PSK / AuthPSK encapsulated-key
 //!   wire format is RFC 9180; optional [`HpkePskWireFormat::LibQCommitmentSuffix`]
 //!   when both peers call [`HpkeContext::set_psk_wire_format`]
-//! - **Post-quantum algorithms**: ML-KEM, Saturnin, SHAKE/SHA3; optional **duplex-sponge AEAD** via
-//!   Cargo feature `duplex-sponge-aead` (umbrella `lib-q` crate: `hpke-duplex-aead`)
+//! - **Post-quantum algorithms**: ML-KEM, Saturnin, SHAKE/SHA3
 //! - **Provider integration**: [`HpkeContext`] holds a `lib_q_core::KemContext`
 //!   from [`HpkeContext::with_provider`] (`Box<dyn CryptoProvider>`);
 //!   HPKE protocol steps use [`PostQuantumProvider`]
@@ -31,7 +30,6 @@
 //! ### Authenticated encryption (AEAD)
 //! - **Saturnin-256** — 32-byte key, 16-byte nonce, 32-byte tag
 //! - **SHAKE256** AEAD — per [`HpkeAead::tag_len`]
-//! - **Duplex-sponge** (feature `duplex-sponge-aead`) — 32-byte tag via `lib-q-aead`
 //! - **Export-only** — exporter secret usage without message AEAD
 //!
 //! ## Quick start

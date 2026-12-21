@@ -186,8 +186,6 @@ pub enum HpkeAead {
     Saturnin256,
     /// SHAKE256-based construction
     Shake256,
-    /// Keccak-f\[1600\] duplex-sponge AEAD (lib-q; non-standard mode, 32-byte tag)
-    DuplexSpongeAead,
     /// Export-only mode
     Export,
 }
@@ -198,7 +196,6 @@ impl HpkeAead {
         match self {
             Self::Saturnin256 => 0x0004,
             Self::Shake256 => 0x0005,
-            Self::DuplexSpongeAead => 0x0006,
             Self::Export => 0xFFFF,
         }
     }
@@ -208,7 +205,6 @@ impl HpkeAead {
         match self {
             Self::Saturnin256 => 32,
             Self::Shake256 => 32,
-            Self::DuplexSpongeAead => 32,
             Self::Export => 0,
         }
     }
@@ -218,7 +214,6 @@ impl HpkeAead {
         match self {
             Self::Saturnin256 => 16,
             Self::Shake256 => 16,
-            Self::DuplexSpongeAead => 16,
             Self::Export => 0,
         }
     }
@@ -231,7 +226,6 @@ impl HpkeAead {
         match self {
             Self::Saturnin256 => 32,
             Self::Shake256 => 16,
-            Self::DuplexSpongeAead => 32,
             Self::Export => 0,
         }
     }
@@ -351,22 +345,18 @@ mod tests {
     fn aead_lengths_and_ids() {
         assert_eq!(HpkeAead::Saturnin256.algorithm_id(), 0x0004);
         assert_eq!(HpkeAead::Shake256.algorithm_id(), 0x0005);
-        assert_eq!(HpkeAead::DuplexSpongeAead.algorithm_id(), 0x0006);
         assert_eq!(HpkeAead::Export.algorithm_id(), 0xFFFF);
 
         assert_eq!(HpkeAead::Saturnin256.key_len(), 32);
         assert_eq!(HpkeAead::Shake256.key_len(), 32);
-        assert_eq!(HpkeAead::DuplexSpongeAead.key_len(), 32);
         assert_eq!(HpkeAead::Export.key_len(), 0);
 
         assert_eq!(HpkeAead::Saturnin256.nonce_len(), 16);
         assert_eq!(HpkeAead::Shake256.nonce_len(), 16);
-        assert_eq!(HpkeAead::DuplexSpongeAead.nonce_len(), 16);
         assert_eq!(HpkeAead::Export.nonce_len(), 0);
 
         assert_eq!(HpkeAead::Saturnin256.tag_len(), 32);
         assert_eq!(HpkeAead::Shake256.tag_len(), 16);
-        assert_eq!(HpkeAead::DuplexSpongeAead.tag_len(), 32);
         assert_eq!(HpkeAead::Export.tag_len(), 0);
     }
 

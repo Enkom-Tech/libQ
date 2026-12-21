@@ -33,6 +33,14 @@ fn byte_encode<D: EncodingSize>(vals: &DecodedValue) -> EncodedPolynomial<D> {
     bytes
 }
 
+/// Branchless `x mod q` for `x < 2q`. `byte_decode::<U12>` also parses the secret decryption key, so
+/// this must not use a `%` (which can compile to a variable-time division). A 12-bit value is < 4096 < 2q.
+fn reduce_below_2q(x: Integer) -> Integer {
+    let t = x.wrapping_sub(FieldElement::Q);
+    // `t >> 15` is 1 exactly when `x < q` (the subtraction wrapped), so add `q` back then.
+    t.wrapping_add(FieldElement::Q & (0 as Integer).wrapping_sub(t >> 15))
+}
+
 // Algorithm 5 ByteDecode_d(F)
 //
 // Note: This function performs decompression as well as decoding.
@@ -55,7 +63,7 @@ fn byte_decode<D: EncodingSize>(bytes: &EncodedPolynomial<D>) -> DecodedValue {
             vj.0 = val & mask;
 
             if D::USIZE == 12 {
-                vj.0 %= FieldElement::Q;
+                vj.0 = reduce_below_2q(vj.0);
             }
         }
     }
@@ -152,6 +160,14 @@ pub(crate) mod test {
 
     use super::*;
     use crate::param::EncodedPolynomialVector;
+
+    #[allow(clippy::integer_division_remainder_used)] // test oracle, not production code
+    #[test]
+    fn reduce_below_2q_matches_remainder_for_every_12_bit_value() {
+        for x in 0..4096 as Integer {
+            assert_eq!(reduce_below_2q(x), x % FieldElement::Q, "x = {x}");
+        }
+    }
 
     // A helper trait to construct larger arrays by repeating smaller ones
     trait Repeat<T: Clone, D: ArraySize> {

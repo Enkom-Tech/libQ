@@ -14,7 +14,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-lib-q-saturnin = "0.0.12"
+lib-q-saturnin = "0.1.0-rc.1"
 ```
 
 ### AEAD
@@ -382,7 +382,7 @@ frozen `SaturninAead` too). Read none of Q-1/Q-1′ as a formality.
 One mode, `SaturninShortAead`, has a **demonstrated** break: a test produces one ciphertext that
 decrypts successfully under two distinct keys. `SaturninQcb` had a break of the same class; it is
 retained verbatim as a regression test (`lib-q-saturnin/tests/key_commitment.rs`) and now fails tag
-verification on every one of 200 independent instances (see the table). For the other seven a
+verification on every one of 200 independent instances (see the table). For the other six a
 bounded search found nothing, which is **not** evidence that they commit — read the box under the
 table before quoting any row of it.
 
@@ -393,9 +393,7 @@ table before quoting any row of it.
 | `SaturninAead` (CTR-Cascade) | 256 / 256-bit | no cheap break found — **not shown to commit**; wire format is **frozen** (data-at-rest: downstream stored ciphertext decrypts through this type) and left unmodified. Its committing sibling is the opt-in `SaturninAeadCtx` (below), a *separate, wire-incompatible type* — never a flag on this one. Separately from commitment, and new on 2026-08-07: the Saturnin spec's **IND-qCCA** claim for this mode rests on the Soukharev–Jao–Seshadri composition theorem, which IACR ePrint 2025/387 disproves — open obligation **Q-2**, see the Security section above. |
 | `SaturninAeadCtx` (CTX on CTR-Cascade) | 256 / 256-bit | **CTX applied** (Chan and Rogaway, ESORICS 2022; IACR ePrint 2022/1260), instantiated with Saturnin-Hash: `T' = SaturninHash(label ‖ K ‖ N ‖ T ‖ A)` over CTR-Cascade's own tag `T`. **Claimed** CMT-4, bounded by the same Saturnin-Hash collision-resistance claim as `SaturninQcb` (2^112 classical, ~2^75 quantum) — **RED**, pending sign-off on **H-1** (shared with `SaturninQcb`), **Q-1′** (CTX's nAE-preservation proof is classical-ROM — *structurally*, not just notationally: its authenticity reduction replays a recorded table of the adversary's hash queries, which no-cloning forbids under superposition; whether it preserves CTR-Cascade's own quantum-adversary claims is open), **L-1** (Chan–Rogaway's Theorem 3 is single-user and single-verification-query — "Chan and Rogaway [16] only consider a restricted setting where the adversary attacks just a single user, and it can only make a single verification query", Bellare–Hoang, IACR ePrint 2024/875 p.12; shared with `SaturninQcb`) and **Q-2** (the Saturnin spec's IND-qCCA claim for CTR-Cascade cites Soukharev–Jao–Seshadri [SJS16], whose EtM composition theorem was *disproved* in IACR ePrint 2025/387; the conclusion looks repairable via that paper's Theorem 3, carried to EtM by its Theorem 4 and Corollary 1, since the spec argues the stronger qPRF hypothesis for Cascade rather than mere plus-one unforgeability — but that citation swap is unratified, and Q-2 lands on the frozen `SaturninAead` too). **S-2 does not apply to this instantiation**: CTR-Cascade is a stream mode (`|C| == |M|` exactly, no message padding), which satisfies Chan–Rogaway Theorem 2's length/bijectivity hypothesis natively — on that axis this instantiation rests on *firmer* ground than CTX-on-QCB. Ciphertext from this type is never interchangeable with plain `SaturninAead`'s (see `tests/cascade_ctx_spec.rs::cross_mode_ciphertexts_rejected`); adopting it for stored data means minting a new format tag, not switching the AEAD under an existing one. **The two types are wire-incompatible but not keystream-independent:** only the tag differs, and CTR-Cascade's keystream depends on `(K, N)` alone, so encrypting different plaintexts under the same key and nonce with the two types is a two-time pad. A migration re-encrypt MUST draw a **fresh nonce**. See `src/aead_ctx.rs` for the full argument. |
 | `Shake256Aead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
-| `DuplexSpongeAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `TweakAead` | 256 / 256-bit | no cheap break found — **not shown to commit**. Its tag is a sponge hash of `key ‖ nonce ‖ ad ‖ ct`, which is the *shape* a committing mode has; that is an argument for looking here first, not a result. |
-| `RoccaSAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `RomulusN` / `RomulusM` | 128 / **128-bit** | no cheap break found — **not shown to commit**. With a 128-bit tag the *generic* CMT-1 cost is only ~2^64, the weakest margin in the set. |
 
 > **The "no cheap break found" rows are not evidence of key commitment and must never be quoted as
@@ -425,7 +423,7 @@ cargo test -p lib-q-saturnin --test cascade_ctx_spec --features "aead,hash" -- -
 cargo test -p lib-q-saturnin --features aead-short --lib key_commitment_tests -- --nocapture
 # the bounded searches for the registry modes
 cargo test -p lib-q-aead \
-  --features "saturnin,duplex-sponge-aead,tweak-aead,romulus-n,romulus-m,rocca-s" \
+  --features "saturnin,tweak-aead,romulus-n,romulus-m" \
   --test key_commitment -- --nocapture
 ```
 

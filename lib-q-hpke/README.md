@@ -28,7 +28,6 @@ Profiles, a mode×suite matrix, and fixture provenance are documented under the 
 ### Authenticated Encryption (AEAD)
 - Saturnin-256 (32-byte key, 16-byte nonce, 32-byte tag)
 - SHAKE256-based AEAD (16-byte tag)
-- Keccak duplex-sponge AEAD via `lib-q-aead` — enable Cargo feature **`duplex-sponge-aead`** on this crate (when using the umbrella `lib-q` crate, enable **`hpke-duplex-aead`**)
 - Export-only mode (`HpkeAead::Export`) for exporter-secret usage without message encryption
 
 ## Quick Start
@@ -147,7 +146,6 @@ For PSK and AuthPSK modes, the default is [`HpkePskWireFormat::Rfc9180`](src/typ
 | `ml-kem` | ML-KEM through `lib-q-kem` (default) |
 | `hash` | HKDF hash backends via `lib-q-hash` (default) |
 | `saturnin` / `shake256` | AEAD algorithms (defaults) |
-| `duplex-sponge-aead` | Duplex-sponge AEAD in `HpkeAead::DuplexSpongeAead` |
 | `wasm` | `wasm32` bindings and helpers |
 | `secure-rng` | OS-backed RNG where applicable (default) |
 

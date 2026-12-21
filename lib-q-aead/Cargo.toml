@@ -19,16 +19,14 @@ ignored = [
     "serde_json",
 ]
 [dependencies]
-lib-q-core = { path = "../lib-q-core", version = "0.0.12", default-features = false }
-lib-q-types = { path = "../lib-q-types", version = "0.0.12", default-features = false }
-lib-q-saturnin = { path = "../lib-q-saturnin", version = "0.0.12", optional = true }
-lib-q-hash = { path = "../lib-q-hash", version = "0.0.12", optional = true }
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.0.12", optional = true }
-lib-q-random = { path = "../lib-q-random", version = "0.0.12", optional = true }
-lib-q-duplex-aead = { path = "../lib-q-duplex-aead", version = "0.0.12", optional = true }
-lib-q-tweak-aead = { path = "../lib-q-tweak-aead", version = "0.0.12", optional = true }
-lib-q-romulus = { path = "../lib-q-romulus", version = "0.0.12", optional = true, default-features = false }
-lib-q-rocca-s = { path = "../lib-q-rocca-s", version = "0.0.12", optional = true, default-features = false }
+lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", default-features = false }
+lib-q-types = { path = "../lib-q-types", version = "0.1.0-rc.1", default-features = false }
+lib-q-saturnin = { path = "../lib-q-saturnin", version = "0.1.0-rc.1", optional = true }
+lib-q-hash = { path = "../lib-q-hash", version = "0.1.0-rc.1", optional = true }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", optional = true }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true }
+lib-q-tweak-aead = { path = "../lib-q-tweak-aead", version = "0.1.0-rc.1", optional = true }
+lib-q-romulus = { path = "../lib-q-romulus", version = "0.1.0-rc.1", optional = true, default-features = false }
 subtle = { workspace = true, default-features = false }
 zeroize = { workspace = true, default-features = false, optional = true }
 once_cell = { version = "1.21.4", default-features = false }
@@ -46,15 +44,7 @@ serde-wasm-bindgen = { workspace = true, optional = true }
 
 [features]
 default = ["alloc", "std", "shake256"]
-# `lib-q-rocca-s?/simd` (weak-dep syntax): ONLY takes effect if the optional
-# `lib-q-rocca-s` dependency is ALSO enabled (via the `rocca-s` feature below) —
-# it does not pull the dependency in on its own. This closes the F4 / the Rocca-S AES S-box fix
-# wiring gap (rocca-s's default `simd` was never propagated through this facade,
-# so every consumer ran the non-constant-time scalar AES S-box table) while staying
-# safe for genuine `no_std` consumers: without `std` here, `simd` (which requires
-# `std::arch` CPU-feature detection) is never requested, so a no_std build of this
-# facade cannot be broken by force-linking `std` into rocca-s.
-std = ["lib-q-core/std", "once_cell/std", "lib-q-rocca-s?/simd"]
+std = ["lib-q-core/std", "once_cell/std"]
 alloc = ["lib-q-core/alloc"]
 # Enables optional `zeroize` without `shake256`; also satisfies workspace `cargo metadata --features zeroize`.
 zeroize = ["dep:zeroize"]
@@ -78,11 +68,6 @@ shake256 = [
     "lib-q-random/std",
     "dep:zeroize",
 ]
-duplex-sponge-aead = [
-    "dep:lib-q-duplex-aead",
-    "lib-q-duplex-aead/alloc",
-    "lib-q-duplex-aead/std",
-]
 tweak-aead = [
     "dep:lib-q-tweak-aead",
     "lib-q-tweak-aead/alloc",
@@ -97,11 +82,6 @@ romulus-m = [
     "lib-q-romulus/alloc",
 ]
 romulus = ["romulus-n", "romulus-m"]
-rocca-s = [
-    "dep:lib-q-rocca-s",
-    "lib-q-rocca-s/aead",
-    "lib-q-rocca-s/alloc",
-]
 wasm = [
     "alloc",
     "dep:wasm-bindgen",
@@ -113,7 +93,6 @@ wasm = [
     "lib-q-core/wasm_getrandom",
     "lib-q-saturnin/wasm",
     "saturnin",
-    "duplex-sponge-aead",
     "romulus",
 ]
 

@@ -12,7 +12,7 @@ categories = ["cryptography"]
 readme.workspace = true
 
 [dependencies]
-lib-q-core = { path = "../lib-q-core", version = "0.0.12", features = ["rand"] }
+lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", features = ["rand"] }
 
 [features]
 default = ["std"]

@@ -15,7 +15,7 @@ Deterministic intersection of peer advertisements:
 - `HpkeInteropProfile` — `RfcStrictPq` (RFC 9180 PSK wire; no lib-Q–only PSK suffix in strict mode) vs `LibQExtensions` (optional commitment suffix and feature-gated AEAD).
 - `HpkeCapabilities` — ordered suite list, supported modes, ordered PSK wire preferences.
 - `negotiate_hpke_capabilities(&local, &remote)` — returns `NegotiatedHpkeParams` or `HpkeNegotiationError` (no silent downgrade).
-- `cipher_suite_supported_by_build` — rejects suites that need missing Cargo features (for example duplex-sponge AEAD).
+- `cipher_suite_supported_by_build` — reports whether this build can satisfy a suite.
 
 Bind serialized capability bytes into an application-level authenticated transcript; this crate does not implement a transport protocol.
 
@@ -235,7 +235,6 @@ impl HpkeKdf {
 pub enum HpkeAead {
     Saturnin256,
     Shake256,
-    DuplexSpongeAead, // requires crate feature `duplex-sponge-aead`
     Export,
 }
 

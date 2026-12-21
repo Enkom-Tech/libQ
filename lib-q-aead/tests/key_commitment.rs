@@ -6,7 +6,7 @@
 //! keys, with the nonce and associated data free on each side.
 //!
 //! **These searches CANNOT show that an algorithm is key-committing, and no result in this file
-//! should ever be quoted as if they did.** For six of the seven registry algorithms the tag is
+//! should ever be quoted as if they did.** For four of the six registry algorithms the tag is
 //! 256 bits, so a generic CMT-1 collision costs ~2^128 work (~2^64 for the two Romulus modes,
 //! whose tag is only 128 bits). A bounded search of 20 000 random second keys therefore has an
 //! expected yield of ~2^-242 hits: **it returns zero whether or not the algorithm commits**, and
@@ -241,13 +241,6 @@ cmt1_case!(
     20_000
 );
 cmt1_case!(
-    "duplex-sponge-aead",
-    duplex,
-    lib_q_aead::DuplexSpongeAead,
-    "DuplexSpongeAead",
-    20_000
-);
-cmt1_case!(
     "tweak-aead",
     tweak,
     lib_q_aead::TweakAead,
@@ -266,12 +259,5 @@ cmt1_case!(
     romulus_m,
     lib_q_aead::RomulusMAead,
     "RomulusMAead",
-    20_000
-);
-cmt1_case!(
-    "rocca-s",
-    rocca_s,
-    lib_q_aead::RoccaSAead,
-    "RoccaSAead",
     20_000
 );

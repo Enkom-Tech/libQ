@@ -6,6 +6,15 @@ crate in more detail than the root file carries.
 
 ## Unreleased
 
+### Changed — Saturnin-SIV ciphertext bodies (wire change, pre-release)
+
+`SaturninSiv` encrypts with `SaturninStream`, which lib-q-saturnin moved from domain 1 to domain 14
+(#147) to stop a keystream collision with `SaturninAead`. The pinned KAT vectors were never
+regenerated, and no CI job ran the test (`saturnin-siv` is enabled by no other feature), so main
+carried a red KAT. Tags are unchanged (verified against an independent KMAC256 implementation);
+only the body bytes changed. Vectors regenerated; a new test pins the domain-14 keystream
+explicitly. CI now runs `lib-q-aead` with `saturnin-siv`.
+
 ### Fixed — `set_security_config` could silently not apply
 
 **No API change. No signature, type or re-export changed; external callers recompile unchanged.

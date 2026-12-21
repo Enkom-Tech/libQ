@@ -3,7 +3,7 @@
 # Bump it in its own PR for each Rust release, running `cargo fmt --all` and
 # `cargo clippy --workspace --all-targets --all-features -- -D warnings` in the same PR.
 # Nightly is used only by the dated-nightly CI jobs (Keccak portable-SIMD, cargo-fuzz).
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy", "rust-src"]
 targets = [
     "wasm32-unknown-unknown",

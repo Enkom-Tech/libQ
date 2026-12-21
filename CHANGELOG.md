@@ -2,7 +2,32 @@
 
 All notable changes to this workspace are documented here. Versions follow the shared `[workspace.package]` version in the root `Cargo.toml`.
 
-## 0.0.12
+## Security advisory — `lib-q-duplex-aead` withdrawn (unreleased)
+
+`lib-q-duplex-aead` (TurboSHAKE duplex AEAD, `aead_id = 17`) has been removed from the workspace
+and from `lib-q-aead`'s optional integrations. **The construction is forgeable:** associated data
+and ciphertext are not domain-separated, so ciphertexts can be moved between AD contexts, and the
+tag construction is unfinalized. No fix will be published; a corrected design would be a new,
+separately reviewed AEAD.
+
+- Removed the `lib-q-duplex-aead` crate, `lib-q-aead`'s `DuplexSpongeAead` wrapper and
+  `duplex-sponge-aead` feature, `Algorithm::DuplexSpongeAead`, and `HpkeAead::DuplexSpongeAead`
+  (plus HPKE feature wiring, benchmarks, KAT manifest entries, and CI/coverage lists).
+- Published crates.io versions `0.0.10`, `0.0.11`, and `0.0.12` are to be yanked on crates.io
+  (unyanked at the time of this change). Earlier published versions (`0.0.2`, `0.0.4`–`0.0.9`) were
+  already yanked. Registry listing checked at crates.io on 2026-12-19.
+
+## Security advisory — `lib-q-hiae` and `lib-q-rocca-s` withdrawn (unreleased)
+
+`lib-q-hiae` and `lib-q-rocca-s` have been removed from the workspace and from `lib-q-aead`
+(the `rocca-s` feature, `RoccaSAead`, and `Algorithm::RoccaS`). **HiAE has a published key-recovery
+attack** (ePrint 2025/1180). **Rocca-S is an unadopted IETF draft** (`draft-nakano-rocca-s`) with no
+stable specification to conform to. No fix will be published.
+
+- `lib-q-hiae` was never published to crates.io.
+- `lib-q-rocca-s` `0.0.10`, `0.0.11`, and `0.0.12` are published on crates.io and are to be yanked.
+
+## 0.1.0-rc.1
 
 > **Upgrade priority: high for `lib-q-ml-dsa` verifiers.** Verification in 0.0.11 did not enforce
 > the FIPS 204 signer-response bound (see Security below). This release is also a hard cutover:
@@ -10,7 +35,12 @@ All notable changes to this workspace are documented here. Versions follow the s
 
 ### Release
 
-- **Lockstep version 0.0.12** for every crate and every `@lib-q/*` npm package.
+- **Lockstep version 0.1.0-rc.1** for every crate and every `@lib-q/*` npm package. This is the
+  release candidate for 0.1.0, not a patch release: the section below carries breaking API and wire
+  format changes (SHA-2 removal, ML-DSA key generation), and under Cargo's pre-1.0 convention an
+  incompatible change bumps the MINOR segment. The workspace was prepared as 0.0.12 (patch), the
+  same wrong-segment bump as 0.0.11; no v0.0.12 tag was ever cut. 0.1.0 final follows
+  the critical-algorithm audits.
 - **First publication** of the crates `lib-q-aegis` and `lib-q-hiae` and the npm packages
   `@lib-q/ml-dsa` and `@lib-q/jose`.
 - **Trusted publishing only.** crates.io and npm releases authenticate with short-lived OIDC
@@ -35,6 +65,22 @@ All notable changes to this workspace are documented here. Versions follow the s
 
 ### Security
 
+- **`lib-q-random` / `lib-q-cb-kem`: `ClassicalMcElieceRng` deterministic mode replaced; it was a
+  64-bit LCG. BREAKING for seeded output.** `LibQCbKemProvider::generate_keypair` and
+  `encapsulate` with `randomness: Some(seed)` expanded the caller's seed through
+  `ClassicalMcElieceRng::new_deterministic_from_bytes` (re-exported as `lib_q_cb_kem::LibQRng`).
+  That constructor folded the seed as `sum(byte << (i % 8))`, so a 64-byte seed selected one of at
+  most 520201 streams, and the stream itself (Knuth LCG plus an invertible finalizer) was
+  recoverable from its first 8 output bytes. Keys and ciphertexts derived from caller-supplied
+  randomness through this path must be treated as compromised and regenerated. The deterministic
+  mode is now a KT128 keyed counter-mode stream (domain `libQ-CB-KEM-DET-RNG-v1`) that absorbs the
+  whole seed into a 256-bit key and never feeds output back into state. **The same seed now yields
+  different keypairs and ciphertexts than in earlier releases.** `Debug` / `Display` for the type
+  no longer print generator state. The `randomness: None` path (OS entropy) is unchanged.
+  `ClassicalMcElieceRng::new_deterministic(u64)` and `randombytes_init` are now compiled out
+  unless the new `lib-q-random` feature `kat-replay` (or `cfg(test)`) is on; a doc compile-fail
+  test pins that production builds cannot reach them.
+
 - **`lib-q-ml-kem`, `lib-q-hpke`, `lib-q-threshold-kem-lattice`: secret-dependent compares and
   selects go through `subtle` in every build.** No change to any output. ML-KEM decapsulation's
   re-encryption check and its K / K-bar select used a hand-written mask compare in the default
@@ -55,15 +101,13 @@ All notable changes to this workspace are documented here. Versions follow the s
 
 ### Added
 
-- **`lib-q-aegis` and `lib-q-hiae` (new crates): AEGIS-256 (RFC 10032) and HiAE
-  (draft-pham-cfrg-hiae-06).** AES-round AEADs for protocols that negotiate them only when both
-  peers have AES hardware. `lib-q-aegis` has `Aegis256` (256-bit tag) and `Aegis256Tag128`;
-  `lib-q-hiae` has `Hiae`, provisional (its security model excludes repeated forgery attempts; see
-  its `SECURITY.md`). Each type implements `Aead` / `AeadDecryptSemantic` and has an allocation-free
-  in-place API with a detached tag; `hardware_aes_available()` reports the backend. Both are checked
-  against every RFC / draft test vector.
+- **`lib-q-aegis` (new crate): AEGIS-256 (RFC 10032).** An AES-round AEAD for protocols that
+  negotiate it only when both peers have AES hardware. `lib-q-aegis` has `Aegis256` (256-bit tag)
+  and `Aegis256Tag128`. Each type implements `Aead` / `AeadDecryptSemantic` and has an
+  allocation-free in-place API with a detached tag; `hardware_aes_available()` reports the backend.
+  Checked against every RFC test vector.
 - **`lib-q-intrinsics`: `aes_round` module (features `aes-round`, `aes-round-hw`).** The shared AES
-  round for those crates: runtime-selected AES-NI / ARMv8 AES backends and a constant-time
+  round for AES-round AEADs: runtime-selected AES-NI / ARMv8 AES backends and a constant-time
   bitsliced portable round (Boyar-Peralta S-box circuit, no tables).
 - **`@lib-q/jose` Node adapter:** RFC 9964 ML-DSA-65 compact JWS
   verification with empty context, AKP import and RFC 7638 thumbprints, OIDC ID
@@ -71,6 +115,13 @@ All notable changes to this workspace are documented here. Versions follow the s
   `@lib-q/sig` now exports the `MlDsa.ml_dsa_65()` WASM factory, which
   `@lib-q/sig@0.0.11` lacked. `@lib-q/jose` depends on `@lib-q/sig` at exactly the
   same version and is published after it.
+
+### Removed
+
+- **HiAE and Rocca-S** (`lib-q-hiae`, `lib-q-rocca-s`, `lib-q-aead`'s `rocca-s` feature and
+  `RoccaSAead`, `lib-q-types::Algorithm::RoccaS`) are removed; see the security advisory at the top
+  of this file. Later `Algorithm` discriminants shift; use the named variants, not numeric values.
+  Launch AEADs are Saturnin and AEGIS-256.
 
 ### Changed — BREAKING (API)
 

@@ -87,9 +87,8 @@ Auth / AuthPSK encapsulation paths use RFC 9180–style KEM authentication plus 
 1. Pick `HpkeCipherSuite` explicitly when not using defaults; keep KEM sizes aligned with `HpkeKem` for all parties.
 2. Run `negotiate_hpke_capabilities` (or an equivalent) under a chosen `HpkeInteropProfile`, and bind the serialized inputs into an authenticated application transcript.
 3. For PSK modes, agree on **`HpkePskWireFormat`** out of band; default is RFC 9180.
-4. Enable **`duplex-sponge-aead`** only when every peer supports `HpkeAead::DuplexSpongeAead` and you have analyzed that AEAD’s properties for your threat model.
-5. Rekey or rotate before sequence numbers exhaust policy (`HpkeContextState::NeedsRekey`).
-6. If you build a multi-recipient, certified-delivery, or membership-disclosure protocol on this crate, do not assume decapsulation is bound to a specific public key — ML-KEM (the crate's only KEM) does not provide MAL-BIND-K-PK / LEAK-BIND-K-PK guarantees (see "Key-binding" above). Mix the recipient public key (or its hash) into `info` or AAD yourself if your threat model needs that.
+4. Rekey or rotate before sequence numbers exhaust policy (`HpkeContextState::NeedsRekey`).
+5. If you build a multi-recipient, certified-delivery, or membership-disclosure protocol on this crate, do not assume decapsulation is bound to a specific public key — ML-KEM (the crate's only KEM) does not provide MAL-BIND-K-PK / LEAK-BIND-K-PK guarantees (see "Key-binding" above). Mix the recipient public key (or its hash) into `info` or AAD yourself if your threat model needs that.
 
 ## Related reading
 

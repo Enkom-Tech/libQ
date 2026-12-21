@@ -12,6 +12,7 @@ members = [
     # Hash & digest
     "lib-q-hash",
     "lib-q-k12",
+    "lib-q-pwhash",
     "lib-q-keccak",
     "lib-q-keccak-digest",
     "lib-q-sha3",
@@ -32,10 +33,7 @@ members = [
     # AEAD & HPKE
     "lib-q-aead",
     "lib-q-aegis",
-    "lib-q-hiae",
-    "lib-q-duplex-aead",
     "lib-q-hpke",
-    "lib-q-rocca-s",
     "lib-q-romulus",
     "lib-q-saturnin",
     "lib-q-tweak-aead",
@@ -116,7 +114,7 @@ homepage = "https://github.com/Enkom-Tech/libQ"
 edition = "2024"
 repository = "https://github.com/Enkom-Tech/libQ"
 readme = "README.md"
-version = "0.0.12"
+version = "0.1.0-rc.1"
 rust-version = "1.96.0"
 description = "Post-quantum cryptography library"
 keywords = ["cryptography", "post-quantum", "security", "wasm"]
@@ -156,6 +154,9 @@ postcard = { version = "1.1.3", default-features = false }
 criterion = "0.8.2"
 hex = "0.4.3"
 hex-literal = "1.1.0"
+# `#[cfg_attr(test, mutants::skip)]` on code whose mutation is unobservable (a `Drop` body).
+# The attribute expands to nothing outside test builds, so this is never in a consumer's graph.
+mutants = "0.0.3"
 proptest = "1.11.0"
 cpufeatures = "0.3.0"
 # Errors & diagnostics
@@ -284,6 +285,7 @@ opt-level = 2
 "lib-q-sha3" = { opt-level = 2 }
 "lib-q-keccak-digest" = { opt-level = 2 }
 "lib-q-k12" = { opt-level = 2 }
+"lib-q-pwhash" = { opt-level = 2 }
 "lib-q-hash" = { opt-level = 2 }
 "lib-q-poseidon" = { opt-level = 2 }
 # Algorithm cores with heavy in-crate math.

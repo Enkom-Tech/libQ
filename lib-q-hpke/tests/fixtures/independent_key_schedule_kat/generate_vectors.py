@@ -69,7 +69,6 @@ KDFS = {
 AEADS = {
     "Saturnin256": dict(alg_id=0x0004, key_len=32, nonce_len=16),
     "Shake256": dict(alg_id=0x0005, key_len=32, nonce_len=16),
-    "DuplexSpongeAead": dict(alg_id=0x0006, key_len=32, nonce_len=16),
 }
 
 KEMS = {
@@ -204,27 +203,6 @@ def main():
         case["expected"] = key_schedule("Psk", "MlKem768", kdf_name, "Shake256",
                                          shared_secret_2, info_2, psk, psk_id)
         cases.append(case)
-
-    # Largest KEM (MlKem1024) x largest KDF (HkdfSha3_512, Nh=64 forces the Expand round-chaining
-    # loop for base_nonce/exp since 64 > one SHA3-512 block only if key_len/nonce_len/nh exceed 64;
-    # here nh=64 exactly equals one hash output, so this also pins the exact-boundary (no extra
-    # round) case) x DuplexSpongeAead.
-    shared_secret_3 = bytes(range(50, 82))
-    info_3 = b""  # empty info is legal and exercises LabeledExtract/Expand with a zero-length field
-    case = dict(
-        name="base_mlkem1024_hkdfsha3_512_duplexspongeaead_empty_info",
-        mode="Base",
-        kem="MlKem1024",
-        kdf="HkdfSha3_512",
-        aead="DuplexSpongeAead",
-        shared_secret=shared_secret_3.hex(),
-        info=info_3.hex(),
-        psk="",
-        psk_id="",
-    )
-    case["expected"] = key_schedule("Base", "MlKem1024", "HkdfSha3_512", "DuplexSpongeAead",
-                                     shared_secret_3, info_3, b"", b"")
-    cases.append(case)
 
     print(json.dumps({
         "provenance": (

@@ -44,7 +44,7 @@ and the sign-off obligations in `lib-q-saturnin/src/commit.rs`.
 One mode, `SaturninShortAead`, has a **demonstrated** break: a test produces one ciphertext that
 decrypts successfully under two distinct keys. `SaturninQcb` had a break of the same class; it is
 retained verbatim as a regression test (`lib-q-saturnin/tests/key_commitment.rs`) and now fails tag
-verification on every one of 200 independent instances (see the table). For the other seven a
+verification on every one of 200 independent instances (see the table). For the other six a
 bounded search found nothing, which is **not** evidence that they commit — read the box under the
 table before quoting any row of it.
 
@@ -54,9 +54,7 @@ table before quoting any row of it.
 | `SaturninShortAead` | 256-bit / no tag | **BROKEN.** ~2^8 random keys at any nonce length, including the 16-byte default — the nonce *is* the redundancy and CMT-1 lets the adversary choose it. Measured acceptance **78 / 20 000** random keys (0.0039, predicted 2^-8). **Not committing and will not be made so:** any fix adds bytes, and a committing Short is size-dominated by `SaturninQcb` at the same ciphertext length with strictly more payload room (see `lib-q-saturnin/src/aead_short.rs`). |
 | `SaturninAead` (CTR-Cascade) | 256 / 256-bit | no cheap break found — **not shown to commit**; not given a committing transform by this change (open follow-up) |
 | `Shake256Aead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
-| `DuplexSpongeAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `TweakAead` | 256 / 256-bit | no cheap break found — **not shown to commit**. Its tag is a sponge hash of `key ‖ nonce ‖ ad ‖ ct`, which is the *shape* a committing mode has; that is an argument for looking here first, not a result. |
-| `RoccaSAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `RomulusN` / `RomulusM` | 128 / **128-bit** | no cheap break found — **not shown to commit**. With a 128-bit tag the *generic* CMT-1 cost is only ~2^64, the weakest margin in the set. |
 
 > **The "no cheap break found" rows are not evidence of key commitment and must never be quoted as
@@ -83,7 +81,7 @@ cargo test -p lib-q-saturnin --test qcb_ctx_spec -- --nocapture
 cargo test -p lib-q-saturnin --features aead-short --lib key_commitment_tests -- --nocapture
 # the bounded searches for the registry modes
 cargo test -p lib-q-aead \
-  --features "saturnin,duplex-sponge-aead,tweak-aead,romulus-n,romulus-m,rocca-s" \
+  --features "saturnin,tweak-aead,romulus-n,romulus-m" \
   --test key_commitment -- --nocapture
 ```
 

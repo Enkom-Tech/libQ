@@ -15,6 +15,14 @@ use lib_q_ring::{ModuleVec, Poly};
 use lib_q_stark_baby_bear::BabyBear;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_mersenne31::Mersenne31;
+use lib_q_zkp::air::narrow_credential_baby_bear::{
+    CRED_SIGNAL_ELEMS, CredentialBounds, CredentialWitness, credential_holder_commitment_bb,
+    credential_leaf_bb, prove_credential_bb_zk, verify_credential_bb_zk,
+};
+use lib_q_zkp::air::narrow_membership_baby_bear::{
+    NarrowMembershipBbAir, generate_narrow_trace_bb,
+};
+use lib_q_zkp::air::unlinkable_membership_baby_bear::membership_public_values_bb;
 use lib_q_zkp::air::unlinkable_membership_baby_bear::{
     CTX_ELEMS as BB_CTX_ELEMS, SECRET_T_ELEMS as BB_SECRET_T_ELEMS, membership_leaf_bb,
 };
@@ -27,7 +35,7 @@ use lib_q_zkp::membership::{
 use lib_q_zkp::merkle::wide_node_hash;
 use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
 use lib_q_zkp::stark_baby_bear::{
-    default_zk_config_bb, prove_membership_bb_zk, verify_membership_bb_zk,
+    ZkBbConfig, default_zk_config_bb, prove_membership_bb_zk, verify_membership_bb_zk,
 };
 
 /// Raw result of one workload run.
@@ -98,6 +106,24 @@ pub const ALL: &[Workload] = &[
                verified from the frozen wire envelope. About 17 MB: a different arm from the one \
                the research note quotes. Kept as the frozen-wire reference. STAND-IN (S1/S2).",
         run: stark_membership_zk,
+    },
+    Workload {
+        name: "stark.membership_s1_zk",
+        track: Track::Stark,
+        standin: false,
+        desc: "S1 narrow-trace membership with nullifier (NarrowMembershipBbAir, 73 columns), \
+               hiding config (blowup 16, 96 queries, PoW 20) at --depth. Size = postcard(StarkProof).",
+        run: stark_membership_s1_zk,
+    },
+    Workload {
+        name: "stark.credential_s2_zk",
+        track: Track::Stark,
+        standin: false,
+        desc: "S2 narrow-trace credential (NarrowCredentialBbAir, 88 columns): issuer-tree \
+               membership of H(dom | H(t) | 4 attrs), nullifier, two 29-bit range predicates, \
+               8-cell signal. Hiding config at --depth. Size = postcard(StarkProof). Prototype \
+               statement, not frozen, no wire envelope yet.",
+        run: stark_credential_s2_zk,
     },
 ];
 
@@ -340,6 +366,129 @@ fn stark_membership_bb_zk(iters: usize, depth: usize) -> Result<Measure, String>
         let (ok, ns) = time(|| verify_membership_bb_zk(&config, &proof, &root, &ctx, &nullifier));
         if !ok {
             return Err("arm B membership proof failed to verify".into());
+        }
+        m.verify_ns.push(ns);
+    }
+    Ok(m)
+}
+
+/// Fresh blinding seeds for iteration `i`, as a production prover would use. Seeds only vary
+/// the randomness; timings do not depend on their values.
+fn zk_config_for(st: u64, i: usize) -> ZkBbConfig {
+    let mut v = [0u8; 32];
+    let mut p = [0u8; 32];
+    let mut s2 = st ^ (i as u64).wrapping_mul(0x1234_5678_9ABC_DEF1);
+    for c in v.chunks_mut(8).chain(p.chunks_mut(8)) {
+        c.copy_from_slice(&stream(&mut s2).to_le_bytes());
+    }
+    default_zk_config_bb(v, p)
+}
+
+/// Random path of `depth` levels above `leaf`; returns `(bits, siblings, root)`.
+fn fold_path_bb(
+    st: &mut u64,
+    leaf: WideDigestBb,
+    depth: usize,
+) -> (Vec<bool>, Vec<WideDigestBb>, WideDigestBb) {
+    let siblings: Vec<WideDigestBb> = (0..depth)
+        .map(|_| core::array::from_fn(|_| bb(stream(st))))
+        .collect();
+    let path_bits: Vec<bool> = (0..depth).map(|_| stream(st) & 1 == 1).collect();
+    let mut root = leaf;
+    for (bit, sib) in path_bits.iter().zip(&siblings) {
+        root = if *bit {
+            wide_node_hash_bb(sib, &root)
+        } else {
+            wide_node_hash_bb(&root, sib)
+        };
+    }
+    (path_bits, siblings, root)
+}
+
+fn stark_membership_s1_zk(iters: usize, depth: usize) -> Result<Measure, String> {
+    let depth = depth.max(1);
+    let mut st = 0x5151_0001u64;
+    let t: [BabyBear; BB_SECRET_T_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
+    let ctx: [BabyBear; BB_CTX_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
+    let (bits, sibs, root) = fold_path_bb(&mut st, membership_leaf_bb(&t), depth);
+    let air = NarrowMembershipBbAir { depth };
+    let mut m = Measure {
+        prove_ns: vec![],
+        verify_ns: vec![],
+        wire_bytes: 0,
+    };
+    for i in 0..iters {
+        let config = zk_config_for(st, i);
+        let (r, ns) = time(|| {
+            let (trace, null, r) = generate_narrow_trace_bb(&t, &ctx, &bits, &sibs);
+            let pubs = membership_public_values_bb(&r, &ctx, &null);
+            lib_q_stark::prove(&config, &air, trace, &pubs).map(|p| (null, r, p))
+        });
+        let (null, r, proof) = r.map_err(|e| format!("prove: {e:?}"))?;
+        if r != root {
+            return Err("S1 trace reached a different root".into());
+        }
+        m.prove_ns.push(ns);
+        m.wire_bytes = postcard::to_allocvec(&proof)
+            .map_err(|e| format!("encode: {e:?}"))?
+            .len();
+        let pubs = membership_public_values_bb(&root, &ctx, &null);
+        let (ok, ns) = time(|| lib_q_stark::verify(&config, &air, &proof, &pubs).is_ok());
+        if !ok {
+            return Err("S1 membership proof failed to verify".into());
+        }
+        m.verify_ns.push(ns);
+    }
+    Ok(m)
+}
+
+fn stark_credential_s2_zk(iters: usize, depth: usize) -> Result<Measure, String> {
+    let depth = depth.max(1);
+    let mut st = 0x5252_0002u64;
+    let t: [BabyBear; BB_SECRET_T_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
+    let ctx: [BabyBear; BB_CTX_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
+    let signal: [BabyBear; CRED_SIGNAL_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
+    // Birth day 9000, expiry day 21000 (days since an epoch), two opaque attributes.
+    let attrs = [
+        BabyBear::new(9_000),
+        BabyBear::new(21_000),
+        bb(stream(&mut st)),
+        bb(stream(&mut st)),
+    ];
+    let leaf = credential_leaf_bb(&credential_holder_commitment_bb(&t), &attrs);
+    let (path_bits, siblings, root) = fold_path_bb(&mut st, leaf, depth);
+    let w = CredentialWitness {
+        t,
+        attrs,
+        path_bits,
+        siblings,
+    };
+    // "Born on or before day 12000, not expired on day 20000."
+    let bounds = CredentialBounds {
+        lo0: 0,
+        hi0: 12_000,
+        lo1: 20_000,
+        hi1: CredentialBounds::OPEN.hi1,
+    };
+    let mut m = Measure {
+        prove_ns: vec![],
+        verify_ns: vec![],
+        wire_bytes: 0,
+    };
+    for i in 0..iters {
+        let config = zk_config_for(st, i);
+        let (r, ns) = time(|| prove_credential_bb_zk(&config, &w, &ctx, &bounds, &signal));
+        let (stmt, proof) = r.map_err(|e| format!("prove: {e:?}"))?;
+        if stmt.root != root {
+            return Err("S2 trace reached a different root".into());
+        }
+        m.prove_ns.push(ns);
+        m.wire_bytes = postcard::to_allocvec(&proof)
+            .map_err(|e| format!("encode: {e:?}"))?
+            .len();
+        let (ok, ns) = time(|| verify_credential_bb_zk(&config, depth, &proof, &stmt));
+        if !ok {
+            return Err("S2 credential proof failed to verify".into());
         }
         m.verify_ns.push(ns);
     }

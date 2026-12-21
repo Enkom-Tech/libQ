@@ -74,10 +74,10 @@ impl Poly {
     pub fn mul_negacyclic(&self, rhs: &Self) -> Self {
         let mut acc = [0i64; COEFFICIENTS_IN_RING_ELEMENT];
         let q = FIELD_MODULUS as i64;
-        for i in 0..COEFFICIENTS_IN_RING_ELEMENT {
-            for j in 0..COEFFICIENTS_IN_RING_ELEMENT {
+        for (i, &lhs_coeff) in self.coeffs.iter().enumerate() {
+            for (j, &rhs_coeff) in rhs.coeffs.iter().enumerate() {
                 let k = i + j;
-                let prod = (self.coeffs[i] as i64).wrapping_mul(rhs.coeffs[j] as i64);
+                let prod = (lhs_coeff as i64).wrapping_mul(rhs_coeff as i64);
                 if k < COEFFICIENTS_IN_RING_ELEMENT {
                     acc[k] += prod;
                 } else {
@@ -196,9 +196,9 @@ impl NttPoly {
     #[must_use]
     pub fn packed_ntt_coefficients(&self) -> [FieldElement; COEFFICIENTS_IN_RING_ELEMENT] {
         let mut c = [0i32; COEFFICIENTS_IN_RING_ELEMENT];
-        for i in 0..SIMD_UNITS_IN_RING_ELEMENT {
+        for (i, unit) in self.simd.iter().enumerate() {
             let base = i * COEFFICIENTS_IN_SIMD_UNIT;
-            c[base..base + COEFFICIENTS_IN_SIMD_UNIT].copy_from_slice(&self.simd[i].values);
+            c[base..base + COEFFICIENTS_IN_SIMD_UNIT].copy_from_slice(&unit.values);
         }
         c
     }

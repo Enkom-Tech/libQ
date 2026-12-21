@@ -1,6 +1,6 @@
 {
   "name": "@lib-q/types",
-  "version": "0.0.12",
+  "version": "0.1.0-rc.1",
   "description": "TypeScript typings for @lib-q WASM packages",
   "type": "module",
   "license": "Apache-2.0",

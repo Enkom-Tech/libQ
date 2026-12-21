@@ -6,7 +6,7 @@
 //! `aes_ct`. It is evaluated over eight bit planes, where plane `b` holds bit `b`
 //! of every input byte. One evaluation processes up to eight blocks (128 bytes)
 //! held in `u128` planes, so [`AesBlock::round_n`] batches the independent rounds of
-//! an AEGIS-256 or HiAE update into a single circuit evaluation.
+//! an AEGIS-256 update into a single circuit evaluation.
 //!
 //! Every step uses only fixed-index loads and stores, shifts by constants, and
 //! bitwise operations: no table lookups, no secret-dependent branches, and no

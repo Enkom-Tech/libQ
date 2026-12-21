@@ -33,7 +33,7 @@ FPGA bitstream, or microcontroller-target datapath to instrument.
 
 libQ ships the lattice schemes whose modular-reduction arithmetic CMALU's
 datapath protects: ML-KEM (`lib-q-ml-kem`) and ML-DSA (`lib-q-ml-dsa`).
-Re-verified against `3ee0d90d` (v0.0.12, current `main` tip at re-cut time):
+Re-verified against `3ee0d90d` (workspace 0.0.12, current `main` tip at re-cut time):
 
 - **libQ does not resist fault injection, and says so.**
   [`lib-q-aead/src/security/mod.rs`](../lib-q-aead/src/security/mod.rs#L10-L17)

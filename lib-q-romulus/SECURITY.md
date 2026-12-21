@@ -26,7 +26,7 @@ and the sign-off obligations in `lib-q-saturnin/src/commit.rs`.
 One mode, `SaturninShortAead`, has a **demonstrated** break: a test produces one ciphertext that
 decrypts successfully under two distinct keys. `SaturninQcb` had a break of the same class; it is
 retained verbatim as a regression test (`lib-q-saturnin/tests/key_commitment.rs`) and now fails tag
-verification on every one of 200 independent instances (see the table). For the other seven a
+verification on every one of 200 independent instances (see the table). For the other six a
 bounded search found nothing, which is **not** evidence that they commit — read the box under the
 table before quoting any row of it.
 
@@ -36,9 +36,7 @@ table before quoting any row of it.
 | `SaturninShortAead` | 256-bit / no tag | **BROKEN.** ~2^8 random keys at any nonce length, including the 16-byte default — the nonce *is* the redundancy and CMT-1 lets the adversary choose it. Measured acceptance **78 / 20 000** random keys (0.0039, predicted 2^-8). **Not committing and will not be made so:** any fix adds bytes, and a committing Short is size-dominated by `SaturninQcb` at the same ciphertext length with strictly more payload room (see `lib-q-saturnin/src/aead_short.rs`). |
 | `SaturninAead` (CTR-Cascade) | 256 / 256-bit | no cheap break found — **not shown to commit**; not given a committing transform by this change (open follow-up) |
 | `Shake256Aead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
-| `DuplexSpongeAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `TweakAead` | 256 / 256-bit | no cheap break found — **not shown to commit**. Its tag is a sponge hash of `key ‖ nonce ‖ ad ‖ ct`, which is the *shape* a committing mode has; that is an argument for looking here first, not a result. |
-| `RoccaSAead` | 256 / 256-bit | no cheap break found — **not shown to commit** |
 | `SaturninSiv` (`lib-q-aead`, feature `saturnin-siv`) | 256 / 256-bit | no key-commitment claim made; the *generic* CMT-1 cost is ~2^128 from the 256-bit tag alone. **The reason this mode exists is misuse resistance, not commitment**: it is the only AEAD here that is both nonce-misuse-resistant AND 256-bit. Romulus-M is MRAE but 128-bit (~2^64 under Grover); Saturnin's other modes are 256-bit but nonce-respecting. Saturnin-CTR + KMAC256 in the Rogaway-Shrimpton SIV arrangement, assembled in-repo. Deterministic, so nonce reuse is non-catastrophic but identical `(nonce, AD, plaintext)` tuples are linkable. Two-pass, non-streaming. NOT RFC 5297-interoperable: canonical AES-SIV feeds the tag straight in as the CTR IV, which would funnel a 256-bit tag through Saturnin-CTR's 16-byte nonce and cap keystream separation at a ~2^64 birthday — the exact weakness this mode exists to remove — so the keystream key is instead derived by a PRF over the whole tag. **RED**: no cryptographer has reviewed this instantiation, its MRAE property is inherited from Rogaway-Shrimpton given that KMAC256 is a PRF and Saturnin-CTR is a secure stream cipher (neither premise established here), and its KATs are self-generated so there is no external conformance evidence. |
 | `RomulusN` / `RomulusM` | 128 / **128-bit** | no cheap break found — **not shown to commit**. With a 128-bit tag the *generic* CMT-1 cost is only ~2^64, the weakest margin in the set. |
 
@@ -66,7 +64,7 @@ cargo test -p lib-q-saturnin --test qcb_ctx_spec -- --nocapture
 cargo test -p lib-q-saturnin --features aead-short --lib key_commitment_tests -- --nocapture
 # the bounded searches for the registry modes
 cargo test -p lib-q-aead \
-  --features "saturnin,duplex-sponge-aead,tweak-aead,romulus-n,romulus-m,rocca-s" \
+  --features "saturnin,tweak-aead,romulus-n,romulus-m" \
   --test key_commitment -- --nocapture
 ```
 
@@ -83,7 +81,7 @@ the suite fails the second in a way none of the others do.
 | Mode | Nonce-reuse consequence |
 |---|---|
 | `SaturninQcb` (`lib-q-saturnin`, feature `qcb`, **opt-in, not default**) | **Catastrophic integrity loss: a single repeated nonce is a universal forgery**, not merely a keystream leak. Every tweak is `nonce ‖ pad ‖ block_index`, so a repeated nonce collides the entire tweak schedule between two messages; three chosen-plaintext queries at one repeated nonce yield a valid, authenticating ciphertext for a chosen, never-queried plaintext. The CTX committing tag (see CMT-1 table above) does **not** mitigate this — all of `T'`'s inputs are unchanged by the base-tag collision. `SaturninQcb` is the only AEAD in this suite that loses integrity this way; it is Cargo-feature opt-in specifically because of this property, and has zero call sites in any consumer crate. See `lib-q-saturnin/src/qcb.rs` module docs. |
-| `SaturninAead` (CTR-Cascade), `SaturninAeadCtx`, `Shake256Aead`, `DuplexSpongeAead`, `TweakAead`, `RoccaSAead`, `RomulusN`/`RomulusM` | Keystream leak (the standard CTR/stream-cipher consequence of nonce reuse) — integrity is retained; forged ciphertexts still require breaking the underlying PRP/MAC. |
+| `SaturninAead` (CTR-Cascade), `SaturninAeadCtx`, `Shake256Aead`, `TweakAead`, `RomulusN`/`RomulusM` | Keystream leak (the standard CTR/stream-cipher consequence of nonce reuse) — integrity is retained; forged ciphertexts still require breaking the underlying PRP/MAC. |
 | `SaturninShortAead` | Nonce reuse is non-catastrophic in the CTR sense, but see the CMT-1 table above: this mode has a separate, demonstrated key-commitment break where the nonce itself supplies the (broken) redundancy. |
 | `SaturninSiv` (`lib-q-aead`, feature `saturnin-siv`) | **Nonce-misuse-resistant by design** (deterministic SIV): nonce reuse is non-catastrophic. The trade-off is that identical `(nonce, AD, plaintext)` tuples are linkable (equality of plaintexts is public) — see `lib-q-aead/src/saturnin_siv.rs`. This is the mode to reach for when unique nonces cannot be guaranteed (e.g. file re-encryption). **RED**: no cryptographer has reviewed this instantiation. |
 

@@ -473,7 +473,7 @@ mod tests {
             HpkeError::kem_error(HpkeKem::MlKem768, KemOperation::Decapsulation, "kem"),
             HpkeError::kdf_error(HpkeKdf::HkdfSha3_512, KdfOperation::Validation, "kdf"),
             HpkeError::aead_error(
-                HpkeAead::DuplexSpongeAead,
+                HpkeAead::Shake256,
                 AeadOperation::CiphertextValidation,
                 "aead",
             ),

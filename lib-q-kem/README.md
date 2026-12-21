@@ -21,7 +21,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lib-q-kem = { version = "0.0.12", features = ["ml-kem"] }
+lib-q-kem = { version = "0.1.0-rc.1", features = ["ml-kem"] }
 ```
 
 Basic usage:
@@ -109,7 +109,7 @@ Example:
 
 ```toml
 [dependencies]
-lib-q-kem = { version = "0.0.12", features = ["ml-kem"] }
+lib-q-kem = { version = "0.1.0-rc.1", features = ["ml-kem"] }
 ```
 
 ## Testing

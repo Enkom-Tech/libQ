@@ -32,7 +32,7 @@ Both types also implement `lib_q_core::Aead` and `AeadDecryptSemantic`
 
 ## Backends
 
-The AES round comes from `lib-q-intrinsics` (`aes_round`), shared with `lib-q-hiae`:
+The AES round comes from `lib-q-intrinsics` (`aes_round`):
 
 - **Hardware** (`simd`, default): `AESENC` on x86/x86_64, `AESE`+`AESMC` on
   aarch64. Selected at runtime; needs `std` for CPU detection.

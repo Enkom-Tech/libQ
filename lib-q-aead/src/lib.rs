@@ -45,10 +45,6 @@ mod wasm;
 // Macro is exported at crate root via #[macro_export] in plugin.rs
 
 // Algorithm implementations
-#[cfg(feature = "duplex-sponge-aead")]
-mod duplex_aead;
-#[cfg(feature = "rocca-s")]
-mod rocca_s;
 #[cfg(feature = "romulus-m")]
 mod romulus_m;
 #[cfg(feature = "romulus-n")]
@@ -63,10 +59,6 @@ mod shake256;
 mod tweak_aead;
 
 // Re-export implementations
-#[cfg(feature = "duplex-sponge-aead")]
-pub use duplex_aead::DuplexSpongeAead;
-#[cfg(feature = "rocca-s")]
-pub use rocca_s::RoccaSAead;
 #[cfg(feature = "romulus-m")]
 pub use romulus_m::RomulusMAead;
 #[cfg(feature = "romulus-n")]
@@ -104,11 +96,6 @@ static REGISTRY: once_cell::sync::Lazy<AeadRegistry> = once_cell::sync::Lazy::ne
         Ok(Box::new(Shake256Aead::new()) as Box<dyn AeadWithMetadata>)
     });
 
-    #[cfg(feature = "duplex-sponge-aead")]
-    let _ = registry.register_algorithm(Algorithm::DuplexSpongeAead, || {
-        Ok(Box::new(DuplexSpongeAead::new()) as Box<dyn AeadWithMetadata>)
-    });
-
     #[cfg(feature = "tweak-aead")]
     let _ = registry.register_algorithm(Algorithm::TweakAead, || {
         Ok(Box::new(TweakAead::new()) as Box<dyn AeadWithMetadata>)
@@ -122,11 +109,6 @@ static REGISTRY: once_cell::sync::Lazy<AeadRegistry> = once_cell::sync::Lazy::ne
     #[cfg(feature = "romulus-m")]
     let _ = registry.register_algorithm(Algorithm::RomulusM, || {
         Ok(Box::new(RomulusMAead::new()) as Box<dyn AeadWithMetadata>)
-    });
-
-    #[cfg(feature = "rocca-s")]
-    let _ = registry.register_algorithm(Algorithm::RoccaS, || {
-        Ok(Box::new(RoccaSAead::new()) as Box<dyn AeadWithMetadata>)
     });
 
     registry
@@ -151,11 +133,6 @@ static REGISTRY: spin::LazyLock<AeadRegistry> = spin::LazyLock::new(|| {
         Ok(Box::new(Shake256Aead::new()) as Box<dyn AeadWithMetadata>)
     });
 
-    #[cfg(feature = "duplex-sponge-aead")]
-    let _ = registry.register_algorithm(Algorithm::DuplexSpongeAead, || {
-        Ok(Box::new(DuplexSpongeAead::new()) as Box<dyn AeadWithMetadata>)
-    });
-
     #[cfg(feature = "tweak-aead")]
     let _ = registry.register_algorithm(Algorithm::TweakAead, || {
         Ok(Box::new(TweakAead::new()) as Box<dyn AeadWithMetadata>)
@@ -169,11 +146,6 @@ static REGISTRY: spin::LazyLock<AeadRegistry> = spin::LazyLock::new(|| {
     #[cfg(feature = "romulus-m")]
     let _ = registry.register_algorithm(Algorithm::RomulusM, || {
         Ok(Box::new(RomulusMAead::new()) as Box<dyn AeadWithMetadata>)
-    });
-
-    #[cfg(feature = "rocca-s")]
-    let _ = registry.register_algorithm(Algorithm::RoccaS, || {
-        Ok(Box::new(RoccaSAead::new()) as Box<dyn AeadWithMetadata>)
     });
 
     registry

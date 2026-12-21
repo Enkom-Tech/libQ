@@ -80,8 +80,6 @@ src/
     └── reporter.rs       # Performance reporting
 ```
 
-**Duplex-sponge AEAD:** `HpkeAead::DuplexSpongeAead` is routed to `lib-q-aead` (`Algorithm::DuplexSpongeAead`) when this crate is built with Cargo feature **`duplex-sponge-aead`**; there is no separate duplex source file under `src/aead/`.
-
 ## Core Components
 
 ### 1. Security Module (`security/`)
@@ -125,7 +123,6 @@ The provider system allows pluggable cryptographic implementations with algorith
 #### Post-Quantum Provider (`providers/post_quantum.rs`)
 - Implements `KemProvider`, `KdfProvider`, and `AeadProvider` using `lib-q-kem` (`LibQKemProvider`), `lib-q-hash` (`create_hash`), and `lib-q-aead` (`create_aead`)
 - KEM path is ML-KEM only (`HpkeKem` ↔ `lib_q_core::Algorithm::MlKem*`)
-- `HpkeAead::DuplexSpongeAead` is enabled only with Cargo feature **`duplex-sponge-aead`** (maps to `Algorithm::DuplexSpongeAead` in `lib-q-aead`)
 - Supports HPKE modes Base, PSK, Auth, and AuthPSK (protocol orchestration in `hpke_core.rs` + `HpkeContext` in `lib.rs`)
 
 ### 3. Error Handling (`error.rs`)
@@ -167,7 +164,7 @@ The HPKE implementation uses lib-q abstractions for all cryptographic primitives
 - Implements labeled extract and expand functions per RFC 9180
 
 #### AEAD Operations
-- Uses `lib-q-aead` (`create_aead`) for Saturnin, SHAKE256 AEAD, and optionally duplex-sponge AEAD
+- Uses `lib-q-aead` (`create_aead`) for Saturnin and SHAKE256 AEAD
 - Supports export-only mode (`HpkeAead::Export`) for exporter-secret-only usage (no message AEAD)
 
 ### Benefits of Algorithm-Agnostic Design

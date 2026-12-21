@@ -1,6 +1,6 @@
 //! Cross-backend equivalence: the dispatched backend (AES-NI or ARMv8 AES when the
 //! CPU has it) and the portable bitsliced backend must agree byte for byte on
-//! every length, including every partial-block and HiAE batch boundary.
+//! every length, including every partial-block boundary.
 //!
 //! On a CPU without AES support both paths are the portable one and this test is
 //! trivially true; `hardware_aes_available()` is printed so CI logs show which.

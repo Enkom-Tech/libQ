@@ -131,11 +131,6 @@ fn rng_err(e: lib_q_random::Error) -> JsError {
     JsError::new(&e.to_string())
 }
 
-/// Maps a KEM encapsulate/decapsulate failure into [`JsError`] for the JS boundary.
-fn kem_err(op: &'static str, e: impl core::fmt::Debug) -> JsError {
-    JsError::new(&alloc::format!("{op} failed: {e:?}"))
-}
-
 /// Generate an ML-KEM keypair (`variant`: 0 / 1 / 2).
 #[wasm_bindgen]
 pub fn ml_kem_generate_keypair(variant: u8) -> Result<MlKemKeypair, JsError> {
@@ -248,9 +243,8 @@ pub fn ml_kem_encapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-512 public key length"))?;
             let ek = EncapsulationKey::<MlKem512Params>::try_from_bytes(&ek_enc)
                 .map_err(|_| JsError::new("invalid ML-KEM-512 public key"))?;
-            let (ct, ss) = ek
-                .encapsulate(&mut rng)
-                .map_err(|e| kem_err("ML-KEM encapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok((ct, ss)) = ek.encapsulate(&mut rng);
             Ok(MlKemEncapsulationResult {
                 ciphertext: ct.as_slice().to_vec(),
                 shared_secret: Zeroizing::new(ss.as_slice().to_vec()),
@@ -261,9 +255,8 @@ pub fn ml_kem_encapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-768 public key length"))?;
             let ek = EncapsulationKey::<MlKem768Params>::try_from_bytes(&ek_enc)
                 .map_err(|_| JsError::new("invalid ML-KEM-768 public key"))?;
-            let (ct, ss) = ek
-                .encapsulate(&mut rng)
-                .map_err(|e| kem_err("ML-KEM encapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok((ct, ss)) = ek.encapsulate(&mut rng);
             Ok(MlKemEncapsulationResult {
                 ciphertext: ct.as_slice().to_vec(),
                 shared_secret: Zeroizing::new(ss.as_slice().to_vec()),
@@ -274,9 +267,8 @@ pub fn ml_kem_encapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-1024 public key length"))?;
             let ek = EncapsulationKey::<MlKem1024Params>::try_from_bytes(&ek_enc)
                 .map_err(|_| JsError::new("invalid ML-KEM-1024 public key"))?;
-            let (ct, ss) = ek
-                .encapsulate(&mut rng)
-                .map_err(|e| kem_err("ML-KEM encapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok((ct, ss)) = ek.encapsulate(&mut rng);
             Ok(MlKemEncapsulationResult {
                 ciphertext: ct.as_slice().to_vec(),
                 shared_secret: Zeroizing::new(ss.as_slice().to_vec()),
@@ -301,9 +293,8 @@ pub fn ml_kem_decapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-512 secret key"))?;
             let ct_enc = Ciphertext::<MlKem512>::try_from(ciphertext)
                 .map_err(|_| JsError::new("invalid ML-KEM-512 ciphertext length"))?;
-            let ss = dk
-                .decapsulate(&ct_enc)
-                .map_err(|e| kem_err("ML-KEM decapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok(ss) = dk.decapsulate(&ct_enc);
             let bytes = Zeroizing::new(ss.as_slice().to_vec());
             Ok(secret_bytes_to_uint8_array(bytes.as_slice()))
         }
@@ -314,9 +305,8 @@ pub fn ml_kem_decapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-768 secret key"))?;
             let ct_enc = Ciphertext::<MlKem768>::try_from(ciphertext)
                 .map_err(|_| JsError::new("invalid ML-KEM-768 ciphertext length"))?;
-            let ss = dk
-                .decapsulate(&ct_enc)
-                .map_err(|e| kem_err("ML-KEM decapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok(ss) = dk.decapsulate(&ct_enc);
             let bytes = Zeroizing::new(ss.as_slice().to_vec());
             Ok(secret_bytes_to_uint8_array(bytes.as_slice()))
         }
@@ -327,9 +317,8 @@ pub fn ml_kem_decapsulate(
                 .map_err(|_| JsError::new("invalid ML-KEM-1024 secret key"))?;
             let ct_enc = Ciphertext::<MlKem1024>::try_from(ciphertext)
                 .map_err(|_| JsError::new("invalid ML-KEM-1024 ciphertext length"))?;
-            let ss = dk
-                .decapsulate(&ct_enc)
-                .map_err(|e| kem_err("ML-KEM decapsulate", e))?;
+            // `Error = Infallible`: there is no failure to map to a `JsError`.
+            let Ok(ss) = dk.decapsulate(&ct_enc);
             let bytes = Zeroizing::new(ss.as_slice().to_vec());
             Ok(secret_bytes_to_uint8_array(bytes.as_slice()))
         }

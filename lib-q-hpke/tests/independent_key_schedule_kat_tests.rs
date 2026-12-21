@@ -95,7 +95,6 @@ fn aead_from_wire(a: &str) -> HpkeAead {
     match a {
         "Saturnin256" => HpkeAead::Saturnin256,
         "Shake256" => HpkeAead::Shake256,
-        "DuplexSpongeAead" => HpkeAead::DuplexSpongeAead,
         other => panic!("unknown aead in fixture: {other}"),
     }
 }
@@ -108,8 +107,8 @@ fn independent_vectors_match_hpke_core() {
     let file: VectorsFile = serde_json::from_str(VECTORS_JSON).expect("parse vectors.json");
     assert_eq!(
         file.cases.len(),
-        7,
-        "expected 7 frozen cases (see generate_vectors.py::main)"
+        6,
+        "expected 6 frozen cases (see generate_vectors.py::main)"
     );
 
     let provider = PostQuantumProvider::new();
