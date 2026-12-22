@@ -1,7 +1,6 @@
 # lib-q-phone-bench
 
-One harness that measures both credential tracks on the same hosts, so lattice vs STARK is compared
-on the same numbers. Implements the measurement side of steps **L5** and **S3** in the
+Harness that measures the STARK credential track on desktop and phone hosts. Implements the measurement side of steps **L5** and **S3** in the
 credential-track research note, section 7. Tooling only (`publish = false`).
 
 ## What it records
@@ -13,8 +12,6 @@ model and flags, iteration count and thread count (always 1: no `parallel` featu
 
 | workload | track | what it is |
 |---|---|---|
-| `lattice.private_membership` | lattice | `lib-q-lattice-zkp` private membership proof, PVTN profile |
-| `lattice.opening` | lattice | `lib-q-lattice-zkp` Ajtai opening proof, token-spend profile |
 | `stark.membership_bb_zk` | stark | Arm B (BabyBear/Poseidon2), hiding. The arm the note's 0.95-1.21 MB refers to |
 | `stark.membership_zk` | stark | Arm A (Complex Mersenne31), hiding, verified from the frozen wire envelope. About 17 MB |
 | `stark.membership_s1_zk` | stark | S1 narrow-trace membership with nullifier, hiding. **Not a stand-in** |
@@ -22,10 +19,7 @@ model and flags, iteration count and thread count (always 1: no `parallel` featu
 
 The two S1/S2 workloads are the real E3 statements (`standin=false`), so a `--class phone` run
 of them gives an S3 verdict. Results and analysis: `lib-q-zkp/docs/credential-narrow-trace-s2.md`.
-The lattice workloads are still stand-ins: the BLNS presentation for the L3 attribute profile (L4)
-does not exist yet. The lattice stand-ins use all-zero witnesses and are far smaller than a BLNS show, so
-**their timings must not be read as the L5 answer**. When the real workloads land, add them to
-`ALL` in `src/workloads.rs` with `standin: false`; nothing else changes.
+`lib-q-lattice-zkp` and its lattice workloads were removed (audit: unsound parameters, no zero-knowledge); the L5 lattice track has no workload until a sound redesign exists.
 
 ## Running
 

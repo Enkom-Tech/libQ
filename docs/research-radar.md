@@ -74,15 +74,15 @@ research spike rather than a copy-in:
 |--------------------|-------------------------------|--------------------------------|
 | conventional signature `Sig` | Schnorr | `lib-q-ml-dsa`, `lib-q-fn-dsa` |
 | polynomial commitment | KZG | `lib-q-blind-pcs`, `lib-q-plonky` (hash/lattice PCS) |
-| round-optimal blind signature | FHS | `lib-q-lattice-zkp` `BlindIssuance`, `lib-q-blind-token` |
-| NIZK (subversion-resistant) | Groth–Sahai | `lib-q-zkp`, `lib-q-lattice-zkp`, `lib-q-stark` |
+| round-optimal blind signature | FHS | `lib-q-blind-token` |
+| NIZK (subversion-resistant) | Groth–Sahai | `lib-q-zkp`, `lib-q-stark` |
 | PKE for the encrypted share | lifted ElGamal | `lib-q-ml-kem` (KEM/DEM); IND-CPA suffices — tracing decrypts then interpolates in the clear, no homomorphism needed |
 
 The gating pieces for a PQ k-AGS are therefore **(a)** a NIZK that a ciphertext
 encrypts a correct opening of a PQ polynomial commitment (verifiable encryption of
 an opening), and **(b)** a PQ round-optimal blind signature on the committed
-`(com, pk)`. libQ has pilot-grade versions of both directions (opening proofs and
-`BlindIssuance` in `lib-q-lattice-zkp`), but wiring them into a k-AGS is
+`(com, pk)`. libQ has no sound version of either direction today (the former lattice opening
+proofs and `BlindIssuance` were removed), and wiring such pieces into a k-AGS is
 substantial new protocol work, not covered by this paper.
 
 ### Recommendation

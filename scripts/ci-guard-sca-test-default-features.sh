@@ -31,7 +31,7 @@
 # WHAT IT DELIBERATELY DOES NOT DO
 # =================================
 # It does not check WHICH extra features (if any) a consumer re-enables -- a consumer needing an
-# optional sca-test module (e.g. lib-q-lattice-zkp needs `privacy`) may re-enable it explicitly;
+# optional sca-test module (e.g. a future optional module) may re-enable it explicitly;
 # that is fine and expected. It only guards against the DEFAULT-feature-unification trap. It also
 # does not parse multi-line `[dependencies.lib-q-sca-test]` table syntax -- none exists in this repo
 # today; if that style is introduced this guard must be extended.

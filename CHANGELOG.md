@@ -2,6 +2,32 @@
 
 All notable changes to this workspace are documented here. Versions follow the shared `[workspace.package]` version in the root `Cargo.toml`.
 
+## Removed — `lib-q-lattice-zkp` and `lib-q-ring-sig` (unreleased)
+
+`lib-q-lattice-zkp` and `lib-q-ring-sig` have been removed from the workspace. An independent audit
+found **unsound parameters and missing zero-knowledge** in the lattice proof system (forgeable
+Ajtai openings and private-membership proofs, an unsound batch verifier, and no zero-knowledge for
+the presentation statements); `lib-q-ring-sig` was built entirely on those proofs. **Do not publish
+either crate**. A sound redesign would be new,
+separately reviewed work. crates.io 0.0.10–0.0.12 of both are yanked; the npm packages
+`@lib-q/lattice-zkp` and `@lib-q/ring-sig` 0.0.10–0.0.12 are to be deprecated with the same notice.
+
+- Removed both crates (including the LaZer-compat code, KAT vectors and fuzz harnesses), the
+  `lib-q` `ring-sig` and `pilot-insecure-prf-transcript` features and their dev-dependencies and
+  integration tests, the `lib-q-sca-test` `privacy` and `lattice-zkp-hardened` features and
+  `privacy_workloads`, and the lattice workloads of `lib-q-phone-bench`.
+- Removed `Algorithm::LatticeRingSignature`, `LatticeBlindIssuance`, `LatticeAnonymousToken`,
+  `LatticeNullifierRegistry`, `LatticeWitnessNullifier` and `LatticeDualRingLb` from `lib-q-types`
+  and the `lib-q-core` registry. Later `Algorithm` discriminants shift (serde/postcard indices and
+  the wasm-bindgen numbers of `MixOnionRouting` and the variants after it); use the named variants,
+  not numeric values.
+- Removed their CI, coverage, publish, npm and KAT-manifest entries, the scheduled LaZer dudect
+  workflow, and the higher-order-masking milestone note that scoped only the removed prover.
+- `lib-q-ring` stays: `lib-q-ml-dsa` depends on it. `lib-q-sca-test` now enables `lib-q-ml-dsa/std`
+  itself (the removed `lib-q-ring-sig` used to switch `lib-q-ring`'s `std` on in its graph).
+- Both crates are listed in `scripts/withdrawn-crates.txt`, so the withdrawn-crates guard keeps
+  them out of the tree.
+
 ## Security advisory — `lib-q-duplex-aead` withdrawn (unreleased)
 
 `lib-q-duplex-aead` (TurboSHAKE duplex AEAD, `aead_id = 17`) has been removed from the workspace

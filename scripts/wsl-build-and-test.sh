@@ -135,6 +135,5 @@ run_test_or_check "parallel" "lib-q-stark-rayon"
 run_test_or_check "alloc" "lib-q-stark-dft"
 run_test_or_check "alloc,parallel" "lib-q-stark-dft"
 run_test_or_check "no_std" "lib-q-ring"
-run_test_or_check "no_std" "lib-q-lattice-zkp"
 
 echo "All steps completed successfully."

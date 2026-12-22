@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds every standalone cargo-fuzz harness in the repo (the ones excluded from the main
-# workspace via root Cargo.toml's `workspace.exclude`, e.g. lib-q-zkp/fuzz,
-# lib-q-lattice-zkp/fuzz, ...). This does NOT run fuzzing -- it only checks that each harness
+# workspace via root Cargo.toml's `workspace.exclude`, e.g. lib-q-zkp/fuzz, ...). This does NOT run fuzzing -- it only checks that each harness
 # still compiles against current library APIs. `cargo-fuzz`-generated crates build fine under
 # plain `cargo check`/`cargo build` on the pinned toolchain; only actually *fuzzing* needs the
 # cargo-fuzz subcommand.
@@ -10,7 +9,7 @@
 # rather than hardcoding a list, so a new harness is covered automatically and a deleted one
 # can't leave a stale, always-skipped entry behind.
 #
-# Audit findings L7/L8 -- lib-q-lattice-zkp/fuzz silently stopped compiling (E0308 API
+# Audit findings L7/L8 -- a fuzz harness silently stopped compiling (E0308 API
 # drift) because no CI job built it; only lib-q-zkp/fuzz targets were ever exercised in CI
 # (zkp-fuzz-scheduled.yml). This script closes that blind spot for ALL harnesses.
 set -euo pipefail
@@ -38,7 +37,7 @@ printf '  %s\n' "${fuzz_manifests[@]}"
 # and the loop reported, six times, once per crate:
 #
 #     ::error::fuzz harness failed to compile: lib-q-dkg/fuzz/Cargo.toml
-#     ::error::fuzz harness failed to compile: lib-q-lattice-zkp/fuzz/Cargo.toml
+#     ::error::fuzz harness failed to compile: lib-q-prf/fuzz/Cargo.toml
 #     ...
 #     ::error::one or more cargo-fuzz harnesses do not compile
 #

@@ -11,12 +11,10 @@ rustup target add wasm32-unknown-unknown thumbv7em-none-eabi >/dev/null 2>&1 || 
 
 echo "==> dev-no-std (thumbv7em; native host skips cdylib allocator requirement)"
 cargo check -p lib-q-ring --profile dev-no-std --no-default-features --features no_std --target thumbv7em-none-eabi
-cargo check -p lib-q-lattice-zkp --profile dev-no-std --no-default-features --features no_std --target thumbv7em-none-eabi
 cargo check -p lib-q-stark-dft --profile dev-no-std --no-default-features --features alloc
 
 echo "==> wasm32-unknown-unknown (npm / wasm-pack features)"
 cargo check -p lib-q-ring --no-default-features --features alloc,wasm --target wasm32-unknown-unknown
-cargo check -p lib-q-lattice-zkp --no-default-features --features alloc,wasm,random --target wasm32-unknown-unknown
 cargo check -p lib-q-stark --no-default-features --features alloc,wasm --target wasm32-unknown-unknown
 cargo check -p lib-q-plonky --no-default-features --features alloc,wasm --target wasm32-unknown-unknown
 cargo check -p lib-q-poseidon --no-default-features --features alloc,wasm --target wasm32-unknown-unknown

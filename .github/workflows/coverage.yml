@@ -269,7 +269,7 @@ jobs:
           - shard: signatures-and-kem
             crates: "lib-q-slh-dsa lib-q-mayo lib-q-hqc lib-q-hqc-traits lib-q-random"
           - shard: zk-and-misc
-            crates: "lib-q-mve lib-q-lattice-zkp lib-q-ring lib-q-ring-sig lib-q-transcript lib-q-blind-pcs lib-q-types lib-q-sca-test"
+            crates: "lib-q-mve lib-q-ring lib-q-transcript lib-q-blind-pcs lib-q-types lib-q-sca-test"
           - shard: fn-dsa-nested
             crates: "lib-q-fn-dsa-comm lib-q-fn-dsa-kgen lib-q-fn-dsa-sign lib-q-fn-dsa-vrfy"
     steps:
@@ -336,9 +336,7 @@ jobs:
               lib-q-mayo)         THRESH=89 ;;  # CI 94.83%
               lib-q-fn-dsa-vrfy)  THRESH=63 ;;  # CI 68.15%
               lib-q-fn-dsa-sign)  THRESH=67 ;;  # CI 72.11%
-              lib-q-lattice-zkp)  THRESH=79 ;;  # CI 84.08%
               lib-q-random)       THRESH=54 ;;  # CI 59.11%
-              lib-q-ring-sig)     THRESH=85 ;;  # CI 90.18%
               # lib-q-aegis: measured 2026-10-06 with this script (tarpaulin 0.37.0,
               # --engine llvm, Linux x86_64, AES-NI host): 95.92% (235/245). Floor ~5-6 points
               # under. Its NEON entry points are a few lines inside aegis256.rs that x86_64

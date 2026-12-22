@@ -3,7 +3,7 @@
 This document defines the libQ **side-channel self-certification** process: a
 repeatable, auditable internal evaluation of the `hardened` builds of
 [`lib-q-ml-kem`](../lib-q-ml-kem), [`lib-q-ml-dsa`](../lib-q-ml-dsa),
-[`lib-q-lattice-zkp`](../lib-q-lattice-zkp), and (via `hqc-hardened`)
+and (via `hqc-hardened`)
 [`lib-q-hqc`](../lib-q-hqc) KEM paths (built with the `hardened` feature when using
 `hqc-hardened`). Its purpose is to surface
 implementation leakage **before** an accredited laboratory engagement, so that
@@ -33,7 +33,6 @@ measure in software and to the channels an external rig must supply.
 |-----------|-------|-----------------|----------|
 | `lib-q-ml-kem:decapsulate` | `lib-q-ml-kem` (`hardened`) | `MlKem768` decapsulation | Decapsulation time independent of secret key / ciphertext |
 | `lib-q-ml-dsa:sign` | `lib-q-ml-dsa` (`hardened`) | ML-DSA-44 signing | Signing time independent of signing key |
-| `lib-q-lattice-zkp:prove_opening` | `lib-q-lattice-zkp` (`hardened`) | Opening prover (fixed-iteration rejection loop) | Prover time independent of witness / token header |
 | `lib-q-hqc:hqc128_keygen` | `lib-q-hqc` (`hqc-hardened`) | HQC-128 KEM key generation | Keygen time independent of 48-byte KEM seed |
 | `lib-q-hqc:hqc192_keygen` | `lib-q-hqc` (`hqc-hardened`) | HQC-192 KEM key generation | Keygen time independent of 48-byte KEM seed |
 | `lib-q-hqc:hqc256_keygen` | `lib-q-hqc` (`hqc-hardened`) | HQC-256 KEM key generation | Keygen time independent of 48-byte KEM seed |
@@ -117,7 +116,7 @@ rule and one report schema.
 ### CI smoke (every build)
 
 ```bash
-cargo test -p lib-q-sca-test --features lattice-zkp-hardened \
+cargo test -p lib-q-sca-test \
     --test self_cert_report self_cert_smoke
 ```
 
@@ -128,7 +127,7 @@ to gate on a single verdict.
 ### Full timing battery (archival evidence)
 
 ```bash
-cargo test -p lib-q-sca-test --features lattice-zkp-hardened \
+cargo test -p lib-q-sca-test \
     --test self_cert_report self_cert_full_report -- --ignored --nocapture
 ```
 
@@ -180,8 +179,7 @@ Self-certification provides repeatable internal evidence. It does **not** provid
   platform-dependent and out of scope (see
   [hardened-attestation.md](hardened-attestation.md)).
 - **Higher-order leakage coverage.** First-order TVLA does not detect higher-order
-  leakage; higher-order masking and its evaluation are tracked in
-  [higher-order-masking-milestone.md](higher-order-masking-milestone.md).
+  leakage; higher-order masking and its evaluation are not covered.
 - **Single-trace analytical coverage (SASCA).** Fixed-vs-random TVLA is a
   *multi-trace* leakage-detection test; it does not exercise Soft-Analytical
   Side-Channel Attacks against the NTT, which recover a key from a single trace via

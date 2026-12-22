@@ -188,30 +188,6 @@ cargo test -p lib-q-prf --features alloc --verbose
 echo "Running: cargo test -p lib-q-prf --features alloc --profile release-ci --verbose"
 cargo test -p lib-q-prf --features alloc --profile release-ci --verbose
 
-echo "========== CI matrix: lib-q-ring-sig (pilot-insecure-prf-transcript) =========="
-echo "Running: cargo test -p lib-q-ring-sig --features pilot-insecure-prf-transcript --verbose"
-cargo test -p lib-q-ring-sig --features pilot-insecure-prf-transcript --verbose
-echo "Running: cargo test -p lib-q-ring-sig --features pilot-insecure-prf-transcript --profile release-ci --verbose"
-cargo test -p lib-q-ring-sig --features pilot-insecure-prf-transcript --profile release-ci --verbose
-
-echo "========== CI matrix: lib-q-lattice-zkp =========="
-nuke_release_ci
-cargo test -p lib-q-lattice-zkp --features std --verbose
-nuke_release_ci
-cargo test -p lib-q-lattice-zkp --features std --profile release-ci --verbose
-
-echo "========== CI matrix: lib-q-ring-sig default =========="
-nuke_release_ci
-cargo test -p lib-q-ring-sig --verbose
-nuke_release_ci
-cargo test -p lib-q-ring-sig --profile release-ci --verbose
-
-echo "========== CI matrix: lib-q privacy_protocol_integration_tests =========="
-nuke_release_ci
-cargo test -p lib-q --test privacy_protocol_integration_tests --verbose
-nuke_release_ci
-cargo test -p lib-q --test privacy_protocol_integration_tests --profile release-ci --verbose
-
 echo "========== test-matrix: OK =========="
 
 # --- wasm-validation (ci.yml): compile for wasm32; same RUSTFLAGS as wasm-build action ---
@@ -234,8 +210,6 @@ wasm_check lib-q-core "wasm,ml-kem,rand"
 wasm_check lib-q-zkp "wasm,zkp"
 wasm_check lib-q-romulus ""
 wasm_check lib-q-prf ""
-wasm_check lib-q-lattice-zkp ""
-wasm_check lib-q-ring-sig ""
 wasm_check lib-q-sca-test ""
 wasm_check lib-q-plonky ""
 unset CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS

@@ -223,7 +223,7 @@ measurement of the device performing decapsulation with a fixed, repeatedly-used
 key. It does **not** apply to a purely remote/network adversary, and it is not a timing attack.
 `lib-q-cb-kem` is deliberately **not** a target of the workspace side-channel self-certification
 harness (`docs/sca-self-certification.md`), which screens *timing*/TVLA on the hardened
-`lib-q-ml-kem`, `lib-q-ml-dsa`, `lib-q-lattice-zkp` and `lib-q-hqc` paths only; **no power/EM
+`lib-q-ml-kem`, `lib-q-ml-dsa` and `lib-q-hqc` paths only; **no power/EM
 hardening is claimed for this crate.** If your threat model includes an attacker with physical
 access to the decapsulating device and a long-term private key, treat BM decoding here as
 unprotected against key extraction.

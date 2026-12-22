@@ -7,9 +7,9 @@ lib-Q ships **two release surfaces**:
 
 npm is the **JavaScript product boundary**, not a 1:1 mirror of every Rust crate name.
 
-## Package map (27 npm packages)
+## Package map (25 npm packages)
 
-### Core cryptography (17, published in 0.0.2)
+### Core cryptography (16, published in 0.0.2)
 
 | npm | Rust crate | Role |
 |-----|------------|------|
@@ -27,20 +27,18 @@ npm is the **JavaScript product boundary**, not a 1:1 mirror of every Rust crate
 | `@lib-q/hqc` | `lib-q-hqc` | HQC KEM |
 | `@lib-q/slh-dsa` | `lib-q-slh-dsa` | SLH-DSA (FIPS 205) |
 | `@lib-q/cb-kem` | `lib-q-cb-kem` | CB-KEM (single compile-time parameter set) |
-| `@lib-q/ring-sig` | `lib-q-ring-sig` | DualRing-LB pilot (uses `lib-q-lattice-zkp`) |
 | `@lib-q/prf` | `lib-q-prf` | Legendre / Gold PRF pilots |
 | `@lib-q/types` | `npm/lib-q-types` | TypeScript-only shared shapes |
 | `@lib-q/jose` | `npm/lib-q-jose` | Node ML-DSA-65 JWS / OIDC ID token verifier (depends on `@lib-q/sig`) |
 
-### STARK / lattice stack (5, wired in repo; publish on next npm release)
+### STARK / ring stack (4, wired in repo; publish on next npm release)
 
 | npm | Rust crate | Role |
 |-----|------------|------|
 | `@lib-q/stark` | `lib-q-stark` | STARK framework metadata; full prove/verify flows use `@lib-q/zkp` or Rust |
 | `@lib-q/plonky` | `lib-q-plonky` | Plonky3-derived STARK components (feature-gated re-exports) |
 | `@lib-q/poseidon` | `lib-q-poseidon` | Poseidon-128 over `Complex<Mersenne31>` |
-| `@lib-q/lattice-zkp` | `lib-q-lattice-zkp` | Module-lattice commitments / sigma (research) |
-| `@lib-q/ring` | `lib-q-ring` | Shared ring \(R_q\) for ML-DSA / lattice-zkp |
+| `@lib-q/ring` | `lib-q-ring` | Shared ring \(R_q\) for ML-DSA |
 
 Publish order and scripts: [npm-publish.md](npm-publish.md) (`scripts/publish-npm-ordered.sh`).
 
@@ -72,7 +70,7 @@ These **compile for `wasm32`** in CI (`cargo check` / `check-only` wasm gate) bu
 | Hash primitives | `lib-q-keccak`, `lib-q-sha3`, `lib-q-k12` | `@lib-q/hash` / `@lib-q/core` |
 | ML-DSA crate | `lib-q-ml-dsa` | `@lib-q/sig` / `@lib-q/core` |
 | Platform | `lib-q-platform`, `lib-q-intrinsics`, `lib-q-core` (as Rust lib) | Rust only |
-| Research | `lib-q-lattice-zkp` (full sigma API), `lib-q-ring` (full arithmetic) | `@lib-q/lattice-zkp`, `@lib-q/ring` (initial WASM exports), Rust for production |
+| Research | `lib-q-ring` (full arithmetic) | `@lib-q/ring` (initial WASM exports), Rust for production |
 
 Deliberately **not** publishing one npm package per `lib-q-stark-*` crate keeps install size and versioning manageable. Consumers who need low-level STARK building blocks should use **Rust** or extend WASM bindings in the umbrella crates above.
 
@@ -105,7 +103,7 @@ Need everything in one bundle?     → @lib-q/core
 Need only ML-KEM?                    → @lib-q/ml-kem
 Need STARK preimage prove/verify?    → @lib-q/zkp
 Need Poseidon / STARK field hash?    → @lib-q/poseidon (+ @lib-q/stark for version checks)
-Need lattice pilot + ring constants? → @lib-q/lattice-zkp + @lib-q/ring
+Need ring constants?                 → @lib-q/ring
 Need Plonky3 stack in Rust from JS?  → @lib-q/plonky (metadata today; extend bindings as needed)
 ```
 

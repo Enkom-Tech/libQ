@@ -33,7 +33,7 @@ of magnitude — not "36.7 KB".
 ### 1.1 Correction to the LaBRADOR row (2026-12-01)
 
 Found while triaging ePrint 2026/2898 (LEASH); full record in
-`lib-q-lattice-zkp/docs/radar-2026-2898-leash-labrador.md` §4. Checked with
+the removed `lib-q-lattice-zkp` crate's LEASH/LaBRADOR radar note (§4). Checked with
 `lib-q-zkp/docs/labrador-size-check/size-check.sh`, output in `results.txt` next to it.
 
 - The implementation behind the row is `lazer-crypto/labrador`, a re-implementation of LaBRADOR.

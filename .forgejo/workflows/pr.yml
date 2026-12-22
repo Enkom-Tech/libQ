@@ -396,7 +396,7 @@ jobs:
       # Every crate the pull request changes, default features, release-ci profile (the profile
       # ci.yml uses for its heavy test runs), then once more per feature set the crate declares in
       # [package.metadata.libq-ci] pr-test-features: test targets with `required-features` off by
-      # default (lib-q-lattice-zkp's LaZer KATs behind `lazer-compat`) run only that way. The
+      # default run only that way. The
       # feature runs go through ci-guard-no-vacuous-tests.sh, so a declared set that no longer
       # enables any test fails instead of reporting "0 passed". On workflow_dispatch there is no
       # base: nothing is selected and only the fixed suites below run.

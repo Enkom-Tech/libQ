@@ -1,6 +1,6 @@
 # lib-Q Examples
 
-This directory contains examples demonstrating the usage of lib-Q post-quantum cryptography library. For the module-lattice ZKP research crate, see [`lib-q-lattice-zkp/README.md`](../lib-q-lattice-zkp/README.md) (not covered by these examples).
+This directory contains examples demonstrating the usage of lib-Q post-quantum cryptography library.
 
 ## WebAssembly (`wasm-pack`)
 

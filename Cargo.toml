@@ -27,7 +27,6 @@ members = [
     "lib-q-fn-dsa",
     "lib-q-mayo",
     "lib-q-ml-dsa",
-    "lib-q-ring-sig",
     "lib-q-sig",
     "lib-q-slh-dsa",
     # AEAD & HPKE
@@ -46,7 +45,6 @@ members = [
     "lib-q-blind-token",
     "lib-q-maul",
     # ZKP & lattice
-    "lib-q-lattice-zkp",
     "lib-q-mve",
     "lib-q-prf",
     "lib-q-ring",
@@ -95,8 +93,6 @@ members = [
 # Standalone cargo-fuzz harnesses (not workspace members).
 exclude = [
     "lib-q-zkp/fuzz",
-    "lib-q-lattice-zkp/fuzz",
-    "lib-q-ring-sig/fuzz",
     "lib-q-prf/fuzz",
     "lib-q-dkg/fuzz",
     "lib-q-threshold-raccoon/fuzz",
@@ -249,7 +245,7 @@ debug = false
 #   lib-q-slh-dsa / lib-q-fn-dsa unit      >  90 s each (killed)
 #   lib-q-blind-token budget_gates         >  90 s (killed)
 #   lib-q-sig crypto_operations_tests      >  90 s (killed)
-#   lib-q-lattice-zkp / lib-q-zkp unit     >  90 s each (killed)
+#   lib-q-zkp unit                         >  90 s each (killed)
 #   lib-q-hqc simd_correctness             >  90 s (killed)
 #   lib-q-zk-encryption-proof unit         >  90 s (killed)
 # The hot code is the crypto math itself: Keccak-f permutations (under SLH-DSA, SHAKE, K12, HQC,
@@ -301,9 +297,7 @@ opt-level = 2
 "lib-q-dkg" = { opt-level = 2 }
 "lib-q-threshold-raccoon" = { opt-level = 2 }
 "lib-q-threshold-kem-lattice" = { opt-level = 2 }
-"lib-q-lattice-zkp" = { opt-level = 2 }
 "lib-q-ring" = { opt-level = 2 }
-"lib-q-ring-sig" = { opt-level = 2 }
 "lib-q-mve" = { opt-level = 2 }
 "lib-q-zkp" = { opt-level = 2 }
 "lib-q-zk-encryption-proof" = { opt-level = 2 }

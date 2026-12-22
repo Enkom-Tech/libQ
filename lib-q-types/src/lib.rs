@@ -77,14 +77,6 @@ pub enum Algorithm {
     RomulusM,
 
     /// Privacy-protocol identifiers (not standalone KEM/sig/hash providers).
-    LatticeRingSignature,
-    LatticeBlindIssuance,
-    LatticeAnonymousToken,
-    LatticeNullifierRegistry,
-    /// Witness-derived nullifier mode (SHAKE256 over opening witness wire; see `lib-q-lattice-zkp`).
-    LatticeWitnessNullifier,
-    /// DualRing-LB (CCS 2021 Alg. 3 aggregated verify on Ajtai openings, `lib-q-ring-sig`).
-    LatticeDualRingLb,
     /// ML-KEM-768 layered encapsulation with Saturnin AEAD per hop (mix-layer transport).
     MixOnionRouting,
     /// SHAKE256 session token and stateless retry-cookie derivation for resumption handshakes.
@@ -175,14 +167,7 @@ impl Algorithm {
             Algorithm::RomulusN => 1,
             Algorithm::RomulusM => 1,
 
-            Algorithm::LatticeRingSignature
-            | Algorithm::LatticeBlindIssuance
-            | Algorithm::LatticeAnonymousToken
-            | Algorithm::LatticeNullifierRegistry
-            | Algorithm::LatticeWitnessNullifier
-            | Algorithm::LatticeDualRingLb
-            | Algorithm::MixOnionRouting
-            | Algorithm::SessionResumptionBinding => 3,
+            Algorithm::MixOnionRouting | Algorithm::SessionResumptionBinding => 3,
 
             // Reserved diversity signature (Level 3 ≈ ML-DSA-65 class)
             Algorithm::FaestReserved => 3,
@@ -244,14 +229,9 @@ impl Algorithm {
             | Algorithm::RomulusN
             | Algorithm::RomulusM => AlgorithmCategory::Aead,
 
-            Algorithm::LatticeRingSignature
-            | Algorithm::LatticeBlindIssuance
-            | Algorithm::LatticeAnonymousToken
-            | Algorithm::LatticeNullifierRegistry
-            | Algorithm::LatticeWitnessNullifier
-            | Algorithm::LatticeDualRingLb
-            | Algorithm::MixOnionRouting
-            | Algorithm::SessionResumptionBinding => AlgorithmCategory::PrivacyProtocol,
+            Algorithm::MixOnionRouting | Algorithm::SessionResumptionBinding => {
+                AlgorithmCategory::PrivacyProtocol
+            }
 
             // Reserved diversity signature
             Algorithm::FaestReserved => AlgorithmCategory::Signature,
@@ -316,14 +296,9 @@ impl Algorithm {
             | Algorithm::RomulusN
             | Algorithm::RomulusM => category == AlgorithmCategory::Aead,
 
-            Algorithm::LatticeRingSignature
-            | Algorithm::LatticeBlindIssuance
-            | Algorithm::LatticeAnonymousToken
-            | Algorithm::LatticeNullifierRegistry
-            | Algorithm::LatticeWitnessNullifier
-            | Algorithm::LatticeDualRingLb
-            | Algorithm::MixOnionRouting
-            | Algorithm::SessionResumptionBinding => category == AlgorithmCategory::PrivacyProtocol,
+            Algorithm::MixOnionRouting | Algorithm::SessionResumptionBinding => {
+                category == AlgorithmCategory::PrivacyProtocol
+            }
 
             // Reserved diversity signature
             Algorithm::FaestReserved => category == AlgorithmCategory::Signature,
@@ -433,12 +408,6 @@ impl core::fmt::Display for Algorithm {
             Algorithm::ParallelHash128 => write!(f, "ParallelHash128"),
             Algorithm::ParallelHash256 => write!(f, "ParallelHash256"),
 
-            Algorithm::LatticeRingSignature => write!(f, "Lattice-Ring-Signature"),
-            Algorithm::LatticeBlindIssuance => write!(f, "Lattice-Blind-Issuance"),
-            Algorithm::LatticeAnonymousToken => write!(f, "Lattice-Anonymous-Token"),
-            Algorithm::LatticeNullifierRegistry => write!(f, "Lattice-Nullifier-Registry"),
-            Algorithm::LatticeWitnessNullifier => write!(f, "Lattice-Witness-Nullifier"),
-            Algorithm::LatticeDualRingLb => write!(f, "Lattice-DualRing-LB"),
             Algorithm::MixOnionRouting => write!(f, "Mix-Onion-Routing"),
             Algorithm::SessionResumptionBinding => write!(f, "Session-Resumption-Binding"),
 
@@ -469,7 +438,7 @@ mod tests {
         assert_eq!(Algorithm::MlKem512.category(), AlgorithmCategory::Kem);
         assert_eq!(Algorithm::Shake256Aead.category(), AlgorithmCategory::Aead);
         assert_eq!(
-            Algorithm::LatticeAnonymousToken.category(),
+            Algorithm::MixOnionRouting.category(),
             AlgorithmCategory::PrivacyProtocol
         );
     }

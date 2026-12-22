@@ -60,13 +60,11 @@ check_one "lib-q-slh-dsa" "wasm" 13900
 # link in) measured ~1060 KB; this budget leaves headroom above that pre-optimization figure.
 # Re-measure with a real `wasm-pack build` and tighten once this has actually run once.
 check_one "lib-q-ml-dsa" "wasm" 2000
-check_one "lib-q-ring-sig" "wasm" 7000
 check_one "lib-q-prf" "wasm" 3500
 check_one "lib-q-random" "wasm" 1750
 check_one "lib-q-stark" "wasm" 3500
 check_one "lib-q-plonky" "wasm" 3500
 check_one "lib-q-poseidon" "wasm,alloc" 7000
-check_one "lib-q-lattice-zkp" "wasm,random" 10400
 check_one "lib-q-ring" "wasm,alloc" 7000
 check_one "lib-q-mac" "wasm,random" 3500
 check_one "lib-q-blind-pcs" "wasm,blind-pcs" 2500

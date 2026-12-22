@@ -70,7 +70,7 @@ RESIDUAL (RED — genuinely open, research-grade, deliberately NOT attempted her
 does not verify a partial. A sound cheater-ID proof must show `value_i` opens correctly against the
 published commitments; the masked path's `value_i = λ_i·⟨rand(i),p⟩ + m_i + flood_i` carries the
 pairwise zero-share `m_i`, which is exactly what a naive Feldman opening cannot see. Building that ZK
-argument (candidate machinery: lib-q-dkg BDLOP FS proofs, lib-q-lattice-zkp) is the remaining work;
+argument (candidate machinery: lib-q-dkg BDLOP FS proofs) is the remaining work;
 a speculative implementation would be worse than none and is not landed.
 
 ## Boundary (3) — formal threshold IND-CCA reduction

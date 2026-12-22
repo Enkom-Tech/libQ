@@ -61,8 +61,6 @@ Publishing to [crates.io](https://crates.io/) is driven by [`.github/workflows/c
 | **`lib-q-ml-dsa`** | ML-DSA (FIPS 204) |
 | **`lib-q-ring`** | Negacyclic ring / NTT layer for ML-DSA |
 | **`lib-q-sca-test`** | Statistical side-channel harness (TVLA-style) |
-| **`lib-q-lattice-zkp`** | Module-lattice commitments / sigma research |
-| **`lib-q-ring-sig`** | Ring-style openings / DualRing pilots |
 | **`lib-q-prf`** | Legendre / Gold PRF building blocks |
 | **`lib-q-platform`** | Platform helpers |
 | **`lib-q-intrinsics`** | SIMD / intrinsics helpers |
@@ -138,12 +136,10 @@ Publishing to [crates.io](https://crates.io/) is driven by [`.github/workflows/c
 - **`@lib-q/hqc`** — HQC KEM
 - **`@lib-q/slh-dsa`** — SLH-DSA (FIPS 205)
 - **`@lib-q/cb-kem`** — Classic McEliece CB-KEM (single compile-time parameter set per build)
-- **`@lib-q/ring-sig`** — Federation / DualRing-LB pilot bindings
 - **`@lib-q/prf`** — Legendre / Gold PRF pilots
 - **`@lib-q/stark`** — STARK framework (metadata; use **`@lib-q/zkp`** for preimage prove/verify in JS)
 - **`@lib-q/plonky`** — Plonky3-derived STARK components
 - **`@lib-q/poseidon`** — Poseidon-128 for STARK fields
-- **`@lib-q/lattice-zkp`** — Module-lattice / sigma research APIs
 - **`@lib-q/ring`** — ML-DSA ring arithmetic \(R_q\)
 
 API reference: [docs/npm-wasm-api.md](docs/npm-wasm-api.md).
@@ -198,8 +194,8 @@ npm install @lib-q/hash
 # For utilities only
 npm install @lib-q/utils
 
-# AEAD, HPKE, ZKP, RNG, HQC, SLH-DSA, CB-KEM, ring-sig, PRF
-npm install @lib-q/aead @lib-q/hpke @lib-q/zkp @lib-q/random @lib-q/hqc @lib-q/slh-dsa @lib-q/cb-kem @lib-q/ring-sig @lib-q/prf
+# AEAD, HPKE, ZKP, RNG, HQC, SLH-DSA, CB-KEM, PRF
+npm install @lib-q/aead @lib-q/hpke @lib-q/zkp @lib-q/random @lib-q/hqc @lib-q/slh-dsa @lib-q/cb-kem @lib-q/prf
 ```
 
 ## Supported algorithms
@@ -249,9 +245,8 @@ lib-Q/   (repository root)
 ├── lib-q-kem/          # KEM façade and integrations
 ├── lib-q-ml-kem/, lib-q-cb-kem/, lib-q-hqc/  # Concrete KEM implementations
 ├── lib-q-ring/         # ML-DSA field / NTT shared layer
-├── lib-q-prf/, lib-q-ring-sig/  # PRF pilots + lattice-backed ring-style openings (research)
+├── lib-q-prf/          # PRF pilots (research)
 ├── lib-q-sig/, lib-q-ml-dsa/, lib-q-slh-dsa/, lib-q-fn-dsa/
-├── lib-q-lattice-zkp/  # Module-lattice ZKP research (sigma, commitments)
 ├── lib-q-sca-test/     # SCA screening tooling
 ├── lib-q-hash/, lib-q-sha3/, lib-q-keccak/, lib-q-k12/
 ├── lib-q-aead/, lib-q-saturnin/
@@ -286,8 +281,8 @@ The table above is the authoritative crate list; the `[workspace].members` table
 - **HPKE** (RFC 9180) with post-quantum KEM and AEAD options
 - **Hash and XOF suite** (SHA-3 family, including SHAKE and cSHAKE, as exposed by workspace crates)
 - **ZKP / STARK stack** (`lib-q-zkp` and supporting `lib-q-stark*` / `lib-q-plonky*` crates)
-- **Lattice infrastructure** (`lib-q-ring` for ML-DSA field arithmetic; `lib-q-lattice-zkp` for research-grade module-lattice proofs, separate from STARKs)
-- **PRF and ring-style opening pilots** (`lib-q-prf`, `lib-q-ring-sig`; research crates layered on lattice commitments—see per-crate READMEs)
+- **Lattice infrastructure** (`lib-q-ring` for ML-DSA field arithmetic)
+- **PRF pilots** (`lib-q-prf`; research crate—see its README)
 - **Threshold, DKG, and blind-issuance family** (`lib-q-dkg`, `lib-q-threshold-kem-lattice`, `lib-q-threshold-raccoon`, `lib-q-blind-token`, and related `lib-q-mac` / `lib-q-blind-pcs` / `lib-q-zk-encryption-proof`): **provisional / pre-standard** post-quantum multiparty primitives, not covered by NIST standardization—see per-crate READMEs. Three crates formerly listed here were withdrawn and deleted from the workspace: `lib-q-threshold-sig` as **cryptographically unsound** (the threshold-signature slot is served by `lib-q-threshold-raccoon`); `lib-q-threshold-kem` because its partial-decapsulation shares disclosed the full ML-KEM-768 decapsulation key (served by `lib-q-threshold-kem-lattice`); and `lib-q-fhe` because `decrypt` never read the key. See [docs/npm-coverage.md#removed-crates](docs/npm-coverage.md#removed-crates) and `CHANGELOG.md`.
 - **Side-channel tooling** (`lib-q-sca-test` for statistical leakage screening, not a certification claim)
 - **WASM** build paths for core scenarios (see CI and scripts referenced in the [no_std and WASM](#no_std-embedded-and-webassembly) section)
@@ -321,7 +316,7 @@ The second command includes end-to-end tests that rely on implicit RNG wiring (`
 - [ROADMAP](ROADMAP.md)
 - [Security policy](SECURITY.md)
 - [Security model (technical)](docs/security.md)
-- [ZKP Implementation and Library Layout](docs/zkp-implementation.md) (includes STARK stack and `lib-q-lattice-zkp`)
+- [ZKP Implementation and Library Layout](docs/zkp-implementation.md) (STARK stack)
 - [API Design](docs/api-design.md)
 - [HPKE Architecture](docs/hpke-architecture.md)
 - [Memory Architecture](docs/memory-architecture.md)

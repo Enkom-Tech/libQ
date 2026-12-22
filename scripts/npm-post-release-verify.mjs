@@ -30,7 +30,6 @@ const pkgs = [
   "@lib-q/hqc",
   "@lib-q/slh-dsa",
   "@lib-q/cb-kem",
-  "@lib-q/ring-sig",
   "@lib-q/prf",
   "@lib-q/types",
 ];

@@ -21,7 +21,6 @@ use crate::report::SelfCertReport;
 #[cfg(any(
     feature = "mlkem",
     feature = "mldsa",
-    feature = "lattice-zkp-hardened",
     feature = "hqc-hardened",
     feature = "slhdsa"
 ))]
@@ -56,8 +55,7 @@ impl Default for BatteryConfig {
 impl BatteryConfig {
     /// Reduced-sample configuration for CI smoke runs.
     ///
-    /// Kept small because the hardened lattice-ZKP prover runs a fixed `max_attempts`
-    /// rejection loop per sample; the smoke run validates plumbing, not a leakage bound.
+    /// The smoke run validates plumbing, not a leakage bound.
     #[must_use]
     pub fn smoke() -> Self {
         Self {
@@ -78,7 +76,6 @@ impl BatteryConfig {
 #[cfg(any(
     feature = "mlkem",
     feature = "mldsa",
-    feature = "lattice-zkp-hardened",
     feature = "hqc-hardened",
     feature = "slhdsa"
 ))]
@@ -110,20 +107,6 @@ pub fn run_timing_battery(config: BatteryConfig) -> SelfCertReport {
             crate::welch_t_statistic(&fixed, &random),
             config.abs_t_threshold,
             "fixed signing key vs rotated signing key; ML-DSA-44 hardened signing",
-        ));
-    }
-
-    #[cfg(feature = "lattice-zkp-hardened")]
-    {
-        let (fixed, random) =
-            crate::evaluation::lattice_zkp_prove_opening_tvla_timings(config.samples_per_class);
-        report.push(EvaluationReport::new(
-            "lib-q-lattice-zkp:prove_opening",
-            Channel::WallClockTiming,
-            config.samples_per_class,
-            crate::welch_t_statistic(&fixed, &random),
-            config.abs_t_threshold,
-            "fixed token opening vs rotated token header; hardened fixed-iteration prover",
         ));
     }
 
@@ -225,7 +208,6 @@ pub fn run_timing_battery(config: BatteryConfig) -> SelfCertReport {
 #[cfg(not(any(
     feature = "mlkem",
     feature = "mldsa",
-    feature = "lattice-zkp-hardened",
     feature = "hqc-hardened",
     feature = "slhdsa"
 )))]
@@ -262,7 +244,6 @@ mod tests {
         #[cfg(any(
             feature = "mlkem",
             feature = "mldsa",
-            feature = "lattice-zkp-hardened",
             feature = "hqc-hardened",
             feature = "slhdsa"
         ))]

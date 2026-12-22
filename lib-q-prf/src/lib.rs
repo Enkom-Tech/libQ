@@ -2,7 +2,7 @@
 //!
 //! This crate provides constant-time field arithmetic via [`crypto_bigint::modular::FixedMontyForm`]
 //! for pilot safe-prime moduli documented in [`params`]. It is intended as a building block for
-//! Fiat–Shamir protocols such as DualRing-PRF (QROM), composed at the [`lib-q-ring-sig`] layer.
+//! Fiat–Shamir protocols such as DualRing-PRF (QROM).
 //!
 //! Secret key material for Legendre and Gold PRFs is held in opaque key types with validated
 //! constructors ([`LegendreKey256::from_uint`], [`GoldKey256::from_uint`], and `derive_from_seed`
@@ -10,7 +10,6 @@
 //! or [`GoldKey512::as_uint`] when you need the field element for serialization or constant-time
 //! equality checks. The shared scalar checks live in [`keys`].
 //!
-//! [`lib-q-ring-sig`]: https://github.com/Enkom-Tech/libQ/tree/main/lib-q-ring-sig
 #![forbid(unsafe_code)]
 #![cfg_attr(not(feature = "std"), no_std)]
 

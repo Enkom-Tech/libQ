@@ -86,9 +86,6 @@ lib-q-hqc/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test
 lib-q-intrinsics/src/generic.rs:generic_vector_ops | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-intrinsics/tests/intrinsics_coverage.rs:arm64_wrappers_smoke | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-intrinsics/tests/intrinsics_coverage.rs:platform_surface_runs | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-lattice-zkp/src/sigma/secrets.rs:prover_mask_scratch_scrubs_on_drop | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-lattice-zkp/src/sigma/secrets.rs:unreleased_secret_poly_vec_scrubs_on_drop | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-lattice-zkp/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
 lib-q-mac/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
 lib-q-ml-dsa/src/arithmetic.rs:decompose_vector_two_elements_both_gamma2 | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-ml-dsa/src/arithmetic.rs:power2round_vector_two_elements | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
@@ -118,11 +115,9 @@ lib-q-random/src/kt128_expander.rs:gen_kt128_goldens | delegates to a real-asser
 lib-q-random/src/specialized.rs:test_fn_dsa_rng_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-random/src/specialized.rs:test_fn_dsa_rng_fill_bytes_getrandom_only_odd_length | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-random/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
-lib-q-ring-sig/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
 lib-q-ring/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
 lib-q-saturnin/src/aead.rs:test_saturnin_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-saturnin/tests/simd_equivalence.rs:neon_runtime_detection_is_consistent | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-sca-test/src/lib.rs:privacy_workloads_run | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-slh-dsa/src/signing_key.rs:fors_mt_sig_implements_constant_time_eq | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-slh-dsa/src/signing_key.rs:sk_seed_sk_prf_signing_key_implement_constant_time_eq | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-slh-dsa/tests/lib_q_core_integration_tests.rs:test_slh_dsa_signature_all_parameter_sets | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)

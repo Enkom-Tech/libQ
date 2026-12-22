@@ -14,9 +14,7 @@ This section is the single source of truth for where ZKP/STARK/Plonky functional
 
 - **lib-q-plonky**: Full Plonky3-derived STARK ecosystem. It is the complete port of the Plonky3 feature set: univariate STARK (lib-q-plonky-uni-stark), batch STARK (lib-q-plonky-batch-stark), Keccak AIR (lib-q-plonky-keccak-air), lookup arguments (lib-q-plonky-lookup), multilinear utilities (lib-q-plonky-multilinear-util). All of these are fully implemented; they are optional only in the sense of feature flags (e.g. `lib-q-plonky` with feature `full`). Use lib-q-plonky when you need batch proving, Keccak AIR, or lookup; use lib-q-zkp with lib-q-stark for the default high-level API.
 
-- **lib-q-lattice-zkp**: **Research** crate for module-lattice relations (Ajtai-style commitments, sigma-style openings, ML-DSA–compatible challenges) built on **`lib-q-ring`**. It does **not** prove arbitrary circuits via AIR; it targets algebraic lattice statements that are impractical to encode in the bitwise STARK pipeline. Recent additions include witness-derived nullifiers, a pilot private-membership path (`prove_private_membership` / `verify_private_membership`; see [`lib-q-lattice-zkp/DESIGN.md`](../lib-q-lattice-zkp/DESIGN.md) §4.1), and a pilot blind-signature-shaped issuer transcript (`blind.rs`). See [`lib-q-lattice-zkp/README.md`](../lib-q-lattice-zkp/README.md) and [`DESIGN.md`](../lib-q-lattice-zkp/DESIGN.md) for scope and status.
-
-- **Security**: The STARK / Plonky paths use NIST-approved primitives (SHAKE256) for the challenger and Merkle hashing in the default pipeline. Some AIRs and Merkle trees use **Poseidon** for in-circuit efficiency (for example `ZkpProver::prove_secret_value`, Merkle inclusion, and `SessionKeyDerivationAir` commitments, as documented on those APIs). Use `prove_secret_value_nist` / `HashPreimageNistAir` when you need hash commitments inside the proof to stay on cSHAKE256-only rails. The lattice ZKP crate documents its own assumptions and is not interchangeable with the STARK verifier API.
+- **Security**: The STARK / Plonky paths use NIST-approved primitives (SHAKE256) for the challenger and Merkle hashing in the default pipeline. Some AIRs and Merkle trees use **Poseidon** for in-circuit efficiency (for example `ZkpProver::prove_secret_value`, Merkle inclusion, and `SessionKeyDerivationAir` commitments, as documented on those APIs). Use `prove_secret_value_nist` / `HashPreimageNistAir` when you need hash commitments inside the proof to stay on cSHAKE256-only rails.
 
 ## Unlinkable set-membership proof — RED / research (NOT signed off)
 
@@ -102,8 +100,7 @@ The public ZKP surface is **`lib-q-zkp`** (`lib-q-zkp/src/`: `lib.rs`, `api.rs`,
 lib-Q workspace (ZKP-related)
 ├── lib-q-zkp/src/        # ZkpProver, ZkpVerifier, AIRs, aggregation hooks
 ├── lib-q-stark*/         # Core STARK / FRI / Merkle / field stack
-├── lib-q-plonky*/        # Plonky3-derived STARK ecosystem (feature-gated)
-└── lib-q-lattice-zkp/src/  # Sigma / lattice proofs (not the STARK AIR pipeline)
+└── lib-q-plonky*/        # Plonky3-derived STARK ecosystem (feature-gated)
 ```
 
 **External prover libraries** (Winterfell, `zkp-stark`, and similar) are **not** used as dependencies. Stack choice is expressed with Cargo features on workspace crates, not optional third-party ZKP engines.
@@ -158,7 +155,7 @@ Circuit construction uses in-crate `CircuitBuilder` / AIR types exercised by [`l
 
 ## Testing Strategy
 
-This section tracks **what is automated in the repo and CI** versus **partial coverage** or **deferred** work. Primary test locations: [`lib-q-zkp/tests/`](../lib-q-zkp/tests/), [`lib-q-stark/tests/`](../lib-q-stark/tests/), in-crate tests under [`lib-q-lattice-zkp/`](../lib-q-lattice-zkp/), cross-crate privacy integration [`lib-q/tests/privacy_protocol_integration_tests.rs`](../lib-q/tests/privacy_protocol_integration_tests.rs), and fuzz harnesses under [`lib-q-zkp/fuzz/`](../lib-q-zkp/fuzz/) and [`lib-q-lattice-zkp/fuzz/`](../lib-q-lattice-zkp/fuzz/) (run locally or in your own jobs; only `lib-q-zkp` fuzz targets are in the scheduled workflow below).
+This section tracks **what is automated in the repo and CI** versus **partial coverage** or **deferred** work. Primary test locations: [`lib-q-zkp/tests/`](../lib-q-zkp/tests/), [`lib-q-stark/tests/`](../lib-q-stark/tests/), and fuzz harnesses under [`lib-q-zkp/fuzz/`](../lib-q-zkp/fuzz/) (the `lib-q-zkp` fuzz targets are in the scheduled workflow below).
 
 ### Unit Testing
 
@@ -176,7 +173,7 @@ This section tracks **what is automated in the repo and CI** versus **partial co
 |------|--------|--------|
 | End-to-end proof workflows | **Implemented** | Prove/verify across AIRs in `lib-q-zkp` tests; CI job **ZKP Recursive Aggregation** (`.github/workflows/ci.yml`, `zkp-recursive`): release prove → aggregate → verify. |
 | Integration with post-quantum crypto | **Implemented** | [lib-q-zkp/tests/ml_kem_session_key_integration.rs](../lib-q-zkp/tests/ml_kem_session_key_integration.rs): ML-KEM encaps/decaps consistency, then STARK prove/verify on `ArithmeticAir` with witness derived from the shared secret bytes (`cargo test -p lib-q-zkp --features zkp,std`). `SessionKeyDerivationAir` is proved and verified end to end in the same file (`ml_kem_session_key_derivation_prove_verify`), with constraint-level positive and negative tests in [session_key.rs](../lib-q-zkp/src/air/session_key.rs). |
-| WASM compatibility testing | **Implemented** | CI **WASM Validation** matrix: `lib-q-zkp` with `wasm,zkp` (`check-only: false`). **`lib-q-lattice-zkp`** appears in the same matrix with `check-only: true` (compile-only). **WASM bindgen smoke tests** (`.github/workflows/ci.yml`, job `wasm-bindgen-smoke`) run `wasm-pack test` for `lib-q-zkp` (`features=wasm,zkp`, `tests/wasm_smoke.rs`) and `lib-q-lattice-zkp` (default `wasm_smoke`). |
+| WASM compatibility testing | **Implemented** | CI **WASM Validation** matrix: `lib-q-zkp` with `wasm,zkp` (`check-only: false`). **WASM bindgen smoke tests** (`.github/workflows/ci.yml`, job `wasm-bindgen-smoke`) run `wasm-pack test` for `lib-q-zkp` (`features=wasm,zkp`, `tests/wasm_smoke.rs`). |
 | Cross-platform testing | **Partial** | Linux CI matrix includes `zkp` (`lib-q`, `lib-q-zkp`). **Cross-Platform Builds** job compiles `lib-q` with `all-algorithms` (includes `zkp`) on multiple OSes; ZKP tests are not executed on every platform in CI. |
 | Performance regression testing | **Implemented** | Criterion benches [lib-q-zkp/benches/stark_arithmetic_bench.rs](../lib-q-zkp/benches/stark_arithmetic_bench.rs) and [lib-q-zkp/benches/zkp_benchmarks.rs](../lib-q-zkp/benches/zkp_benchmarks.rs). Non-PR CI runs shard **`lib-q-zkp`** in the `performance-benches` matrix (`zkp,std`, both bench targets). PRs validate the manifest via `bench-shards-validate` and verify matrix JSON via `bench-matrix` (no Criterion runs). |
 
@@ -188,7 +185,6 @@ This section tracks **what is automated in the repo and CI** versus **partial co
 | Side-channel analysis | **Deferred** | No automated lab harness; design/review only. |
 | Fuzzing of proof generation | **Implemented** | `cargo fuzz run zkp_prove_arithmetic` in [lib-q-zkp/fuzz/](../lib-q-zkp/fuzz/) (bounded `ArithmeticAir` inputs). |
 | Fuzzing of proof verification | **Implemented** | `cargo fuzz run zkp_verify_bytes` in [lib-q-zkp/fuzz/](../lib-q-zkp/fuzz/) (deserialization + verify). |
-| Fuzzing (lattice sigma path) | **Harness present** | Targets under [lib-q-lattice-zkp/fuzz/](../lib-q-lattice-zkp/fuzz/) (opening, nullifier, blind bundle/signature, witness nullifier, private membership). No dedicated scheduled workflow in-repo; run with `cargo fuzz` locally as needed. |
 | Formal verification of critical components | **Deferred** | Not wired for the ZKP pipeline in this repository. |
 
 Scheduled fuzzing: [.github/workflows/zkp-fuzz-scheduled.yml](../.github/workflows/zkp-fuzz-scheduled.yml) (weekly `workflow_dispatch` / cron).
@@ -203,7 +199,6 @@ Planned post-quantum-safe enhancements:
 - [ ] Broader recursive STARK composition (beyond current aggregation / recursive CI paths—see `lib-q-zkp` aggregation tests and the **ZKP Recursive Aggregation** job in `ci.yml`)
 - [ ] Heavier batch proof accumulation APIs (FRI-based batching where not yet exposed)
 - [ ] Post-quantum range proofs built on STARK arithmetic circuits
-- [ ] Uniform composition APIs between **lattice commitments** (`lib-q-lattice-zkp`) and **STARK Merkle / transcript** layers (`lib-q-zkp`), beyond today’s side-by-side crates
 
 ### Performance Optimizations
 - [ ] GPU acceleration for proof generation

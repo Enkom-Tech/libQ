@@ -13,7 +13,7 @@
 
 | # | Gate | Crate(s) | Detail docs | State |
 |---|------|----------|-------------|-------|
-| A | Anon-cred one-out-of-many membership | `lib-q-lattice-zkp` | `lib-q-lattice-zkp/docs/anon-cred-oom-signoff-brief.md` (+ 7 companions) | design + test-only oracles |
+| A | Anon-cred one-out-of-many membership | `lib-q-lattice-zkp` (removed) | `lib-q-lattice-zkp/docs/anon-cred-oom-signoff-brief.md` (+ 7 companions; branch-only) | **withdrawn: crate removed (audit: unsound parameters, no zero-knowledge)** |
 | B | Membership AIR soundness/ZK (Arm A + Arm B) | `lib-q-zkp` | `lib-q-zkp/docs/membership-freeze-gate-review.md`, `…-arm-b-obligation-packet.md`, `…-arm-{a,b}-soundness-params.md` | built + wire-frozen v0 |
 | C | Threshold-KEM CCA closure + its ZK encryption proof | `lib-q-threshold-kem-lattice`, `lib-q-zk-encryption-proof` | `lib-q-threshold-kem-lattice/SECURITY-STATUS.md` (shipped summary), those crates' `README.md` / `src/lib.rs`, `dev/conformance/…` design docs | KEM shipped (KAT v1); proof partial |
 | D | Saturnin CTX committing transform (H-1, S-2, Q-1, L-1, RK-1) | `lib-q-saturnin` | `lib-q-saturnin/src/commit.rs`, `src/aead_ctx.rs`, `src/qcb.rs`, `SECURITY.md` | **shipped and reachable** — opt-in `SaturninAeadCtx` / `SaturninQcb`. **Binding signed 2026-09-24 (conditional); H-1, Q-1, L-1, RK-1 open** |
@@ -32,6 +32,8 @@
 ---
 
 ## Gate A — Anon-cred one-out-of-many membership (`lib-q-lattice-zkp`)
+
+> **Withdrawn.** `lib-q-lattice-zkp` was removed from libQ after an audit found unsound parameters and missing zero-knowledge. The text below is a historical record, not an open sign-off item.
 
 **Blocking claim.** A log-size lattice one-out-of-many membership proof (Groth–Kohlweiss selector fold
 over `R_q = Z_q[X]/(X²⁵⁶+1)`, `q = 8380417`, on the shipped ABDLOP substrate) is knowledge-sound,

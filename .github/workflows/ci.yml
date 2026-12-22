@@ -211,7 +211,7 @@ jobs:
 
       # Cargo unifies features across a single invocation's dependency graph, including a
       # package's own dev-dependencies against its own lib target. lib-q-sca-test's default
-      # features (mlkem, mldsa, privacy) turn `hardened` on for lib-q-ml-kem/lib-q-ml-dsa
+      # features (mlkem, mldsa) turn `hardened` on for lib-q-ml-kem/lib-q-ml-dsa
       # unconditionally, so a consumer that takes it as a dev-dependency WITH DEFAULT FEATURES
       # gets its own `hardened` feature turned on by `cargo test`/`cargo bench` -- measuring the
       # side-channel-masked path, not what users get. This already produced a wrong
@@ -499,8 +499,8 @@ jobs:
             # through to a plain `cargo test` (which unifies dev-deps `criterion`/`rand,std`
             # and links std transitively, masking any no_std violation) instead of the real
             # `cargo check --profile dev-no-std --no-default-features` no_std path. Matching
-            # the shape used by the other genuine no_std rows below (lib-q-ring/lib-q-mac/
-            # lib-q-lattice-zkp) makes this row actually take that path.
+            # the shape used by the other genuine no_std rows below (lib-q-ring/lib-q-mac)
+            # makes this row actually take that path.
             features: "no_std"
             package: "lib-q-stark-dft"
           - name: "lib-q-stark-dft parallel"
@@ -509,9 +509,6 @@ jobs:
           - name: "lib-q-ring no_std"
             features: "no_std"
             package: "lib-q-ring"
-          - name: "lib-q-lattice-zkp no_std"
-            features: "no_std"
-            package: "lib-q-lattice-zkp"
           - name: "lib-q-mac"
             features: "std,random"
             package: "lib-q-mac"
@@ -557,15 +554,6 @@ jobs:
           - name: "lib-q-tweak-aead simd-avx2"
             features: "std,simd-avx2"
             package: "lib-q-tweak-aead"
-          - name: "lib-q-ring-sig pilot-insecure-prf-transcript"
-            features: "pilot-insecure-prf-transcript"
-            package: "lib-q-ring-sig"
-          - name: "lib-q-ring-sig default"
-            features: ""
-            package: "lib-q-ring-sig"
-          - name: "lib-q privacy_protocol_integration_tests"
-            features: ""
-            package: "lib-q"
     
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -721,17 +709,11 @@ jobs:
           - working-directory: "lib-q-prf"
             features: "wasm"
             check-only: "false"
-          - working-directory: "lib-q-lattice-zkp"
-            features: "wasm,random"
-            check-only: "false"
           - working-directory: "lib-q-ring"
             features: "wasm,alloc"
             check-only: "false"
           - working-directory: "lib-q-poseidon"
             features: "wasm,alloc"
-            check-only: "false"
-          - working-directory: "lib-q-ring-sig"
-            features: "wasm"
             check-only: "false"
           - working-directory: "lib-q-plonky"
             features: "wasm"
@@ -986,9 +968,7 @@ jobs:
       matrix:
         crate:
           - lib-q
-          - lib-q-lattice-zkp
           - lib-q-ring
-          - lib-q-ring-sig
           - lib-q-prf
           - lib-q-ml-kem
           - lib-q-ml-dsa
@@ -1070,7 +1050,6 @@ jobs:
         id: wpt
         run: |
           case "${{ matrix.crate }}" in
-            lib-q-ring-sig) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-prf) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-ml-kem) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-ml-dsa) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
@@ -1084,7 +1063,6 @@ jobs:
             lib-q-stark) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-plonky) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-poseidon) echo "features=wasm,alloc" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
-            lib-q-lattice-zkp) echo "features=wasm,random" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-ring) echo "features=wasm,alloc" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q) echo "features=wasm,ml-kem" >> $GITHUB_OUTPUT; echo "test=wasm_integration" >> $GITHUB_OUTPUT ;;
             lib-q-mac) echo "features=wasm,random" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
@@ -1242,10 +1220,9 @@ jobs:
   # Builds every standalone cargo-fuzz harness (workspace.exclude'd `*/fuzz` crates) with a plain
   # `cargo check`, so a fuzz target that drifts from the library API it targets fails CI instead
   # of rotting silently. This does NOT fuzz -- it only proves each harness still compiles.
-  # Audit findings L7/L8: lib-q-lattice-zkp/fuzz stopped compiling (verify_blind_signature signature drift,
-  # E0308) and nothing caught it, because the only fuzz-related CI (zkp-fuzz-scheduled.yml) only
-  # ever touches lib-q-zkp's two targets -- the other 5 excluded harnesses (lattice-zkp, ring-sig,
-  # prf, dkg, threshold-raccoon) had zero CI coverage of any kind. scripts/ci-check-fuzz-harnesses.sh
+  # Audit findings L7/L8: a fuzz harness stopped compiling and nothing caught it, because the only
+  # fuzz-related CI (zkp-fuzz-scheduled.yml) only ever touches lib-q-zkp's two targets -- the other
+  # excluded harnesses (prf, dkg, threshold-raccoon) had zero CI coverage of any kind. scripts/ci-check-fuzz-harnesses.sh
   # discovers harnesses by walking the tree for `*/fuzz/Cargo.toml` rather than hardcoding the
   # list, so a new or removed harness cannot silently drop out of coverage.
   fuzz-harnesses-build:
@@ -1322,10 +1299,9 @@ jobs:
           cargo check -p lib-q-k12 --no-default-features --target wasm32-unknown-unknown
           cargo check -p lib-q-k12 --target wasm32-unknown-unknown
 
-      - name: lib-q-ring + lib-q-lattice-zkp (no_std, thumbv7em)
+      - name: lib-q-ring (no_std, thumbv7em)
         run: |
           cargo check -p lib-q-ring --no-default-features --features no_std --target thumbv7em-none-eabi
-          cargo check -p lib-q-lattice-zkp --no-default-features --features no_std --target thumbv7em-none-eabi
 
   # Cross-platform builds - parallel execution
   cross-platform:
@@ -2069,7 +2045,7 @@ jobs:
 
       # The SLH-DSA timing-target follow-up: SLH-DSA has no TVLA/dudect timing target anywhere else in CI (only
       # functional constant_time.rs smoke tests, see lib-q-slh-dsa/tests/constant_time.rs).
-      # Mirrors the HQC/lattice-zkp self-cert smoke steps below.
+      # Mirrors the HQC self-cert smoke step below.
       - name: SCA SLH-DSA timing smoke (TVLA-style)
         if: matrix.action == 'test-slh-dsa'
         run: |
@@ -2446,35 +2422,14 @@ jobs:
           cd lib-q-ml-dsa
           cargo test --features "hardened,random,mldsa44,dudect-smoke-tests" --test hardened_dudect_smoke --verbose
 
-      - name: lib-q-lattice-zkp hardened timing smoke (dudect-style)
-        run: |
-          cd lib-q-lattice-zkp
-          cargo test --features hardened --test hardened_dudect_smoke --test hardened_masked_witness --verbose
-
-      - name: "lib-q-lattice-zkp LaZer interop (lazer-compat: KATs, constant-time sampler differential tests)"
-        run: |
-          # Every LaZer KAT and the constant-time sampler/ring/CtF64 differential tests sit behind
-          # `lazer-compat`, which no other row enables: the --all-features clippy pass compiles them
-          # but nothing else executes them. Same feature set the forge PR job runs
-          # (lib-q-lattice-zkp [package.metadata.libq-ci]). The dudect timing tests are #[ignore]d
-          # and run in lazer-dudect-scheduled.yml (release mode, weekly + on demand).
-          GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
-          bash "$GUARD" -- cargo test -p lib-q-lattice-zkp --features lazer-compat --verbose
-
       - name: SCA test harness crate
         run: cargo test -p lib-q-sca-test --verbose
-
-      - name: SCA lattice-zkp hardened prove smoke
-        run: |
-          # `lattice_zkp_hardened_prove_dudect_smoke` verified live via `-- --list` in 2026-08.
-          GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
-          bash "$GUARD" -- cargo test -p lib-q-sca-test --features lattice-zkp-hardened lattice_zkp_hardened_prove_dudect_smoke --verbose
 
       - name: SCA self-certification battery smoke
         run: |
           # `self_cert_smoke` verified live via `-- --list --exact` in 2026-08.
           GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
-          bash "$GUARD" -- cargo test -p lib-q-sca-test --features lattice-zkp-hardened --test self_cert_report self_cert_smoke --verbose
+          bash "$GUARD" -- cargo test -p lib-q-sca-test --test self_cert_report self_cert_smoke --verbose
 
       - name: Test ML-KEM integration
         run: |
@@ -2579,12 +2534,6 @@ jobs:
           cargo test -p lib-q --test hash_integration_tests --features "all-algorithms" --verbose
           echo "✅ Hash integration tests completed successfully"
 
-      - name: Lattice ZKP wire byte-budget gate
-        run: |
-          cargo test -p lib-q-lattice-zkp --profile release-ci --test kat_vectors --verbose
-          cargo test -p lib-q --test lattice_zkp_wire_budget_tests --profile release-ci --verbose
-          echo "Lattice ZKP wire budget gate passed"
-      
       - name: Run unified API tests
         run: |
           echo "Running unified API tests..."

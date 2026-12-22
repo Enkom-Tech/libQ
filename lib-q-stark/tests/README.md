@@ -34,4 +34,4 @@ Circle STARK tests (`prove_m31_circle_deg2`, `prove_m31_circle_deg3`) remain com
 
 ### Workspace context
 
-These tests exercise `lib-q-stark` in isolation. For how this crate relates to `lib-q-zkp`, `lib-q-plonky`, and the module-lattice path `lib-q-lattice-zkp`, see [docs/zkp-implementation.md](../../docs/zkp-implementation.md).
+These tests exercise `lib-q-stark` in isolation. For how this crate relates to `lib-q-zkp`, and `lib-q-plonky`, see [docs/zkp-implementation.md](../../docs/zkp-implementation.md).

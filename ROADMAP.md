@@ -171,7 +171,7 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
   - [x] Proof generation and verification
   - [x] WASM compatibility (lib-q-zkp wasm feature)
   - [x] Integration with post-quantum crypto (SHAKE256, Mersenne31)
-- [x] Module-lattice / sigma ZKP research path (`lib-q-lattice-zkp` on `lib-q-ring`; algebraic lattice relations, not the STARK AIR stack)
+- [x] Module-lattice / sigma ZKP research path: **removed** (`lib-q-lattice-zkp` and `lib-q-ring-sig`; audit found unsound parameters and missing zero-knowledge); a sound redesign is not scheduled
   - [ ] Protocol-level hardening, parameter audit, and API stability (research-grade today)
 
 #### RED — experimental ZK constructions (0.0.8; NOT proven sound, NOT audited, NOT production-ready)
@@ -270,20 +270,7 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
 
 Engineering trackers for Phase 7 “deferred” items. Implementations are **not** wired as `lib-q-core` KEM/signature providers; identifiers live in `AlgorithmCategory::PrivacyProtocol` ([`lib-q-types`](lib-q-types/README.md)).
 
-- [x] **Lattice ZKP** ([`lib-q-lattice-zkp`](../lib-q-lattice-zkp/))
-  - [x] `BlindIssuance` / blind bundle verification; pilot `BlindIssuerKeypair` + `BlindSignature` path (`BLIND_ISSUANCE.md`).
-  - [x] `AnonymousToken` + spending proofs.
-  - [x] Commitment nullifier openings (`NullifierOpeningProof`) + witness nullifier openings (`WitnessNullifierOpeningProof`); `Algorithm::LatticeWitnessNullifier` in `lib-q-types`.
-  - [x] Uniqueness batch labels for `amortise`.
-  - [x] Hierarchical `HierarchicalAuthProof` (Merkle + opening) + pilot `prove_private_membership` / `verify_private_membership`.
-- [x] **PRF building blocks** ([`lib-q-prf`](../lib-q-prf/)) — Legendre / Gold PRFs over safe-prime fields for optional `pilot-insecure-prf-transcript` laboratory wiring in [`lib-q-ring-sig`](../lib-q-ring-sig/).
-- [x] **Federation / ring-sig** ([`lib-q-ring-sig`](../lib-q-ring-sig/))
-  - [x] Fiat–Shamir opening proofs with ring digest; legacy scan verifier behind `federation-opening`.
-  - [x] DualRing-LB (`dualring_lb`, CCS 2021 Alg. 3 aggregated verify); `Algorithm::LatticeDualRingLb`.
-  - [x] `CredentialPresentation` default path uses `verify_dualring_lb`.
-- [x] **Fuzzing** — `lib-q-lattice-zkp/fuzz` (opening, nullifier, blind bundle, blind signature, witness nullifier, private membership), `lib-q-ring-sig/fuzz` (federation, pilot insecure PRF transcript, dualring LB).
-- [x] **Integration smoke** — [`lib-q/tests/privacy_protocol_integration_tests.rs`](../lib-q/tests/privacy_protocol_integration_tests.rs) (blind signature, witness nullifier, DualRing-LB, private membership, credentials).
-- [x] **SCA hooks** — [`lib-q-sca-test`](../lib-q-sca-test/) `privacy` feature: `touch_dualring_lb_verify`, `touch_witness_nullifier`, `touch_blind_signature_verify`, `touch_private_membership`.
+- [x] **PRF building blocks** ([`lib-q-prf`](../lib-q-prf/)) — Legendre / Gold PRFs over safe-prime fields.
 
 ## Ongoing development
 

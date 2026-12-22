@@ -69,19 +69,18 @@ facade at `lib-q-sig/src/slh_dsa.rs`).
 | SLH-DSA | **No** — no `slh`/`sphincs` target, gate, or reference anywhere in this crate | **Yes** — `lib-q-slh-dsa/tests/constant_time.rs`, but it is a **functional** comparison-hardening smoke, not a timing screen (see below) |
 
 (For context, the same battery also covers HQC — `lib-q-hqc:hqc*`, gated
-`#[cfg(feature = "hqc-hardened")]`, `src/self_cert.rs:137-217` — and
-lattice-zkp — `lib-q-lattice-zkp:prove_opening`, gated
-`#[cfg(feature = "lattice-zkp-hardened")]`, `src/self_cert.rs:123-135` —
-neither of which CT-KAT's PQClean corpus names.)
+`#[cfg(feature = "hqc-hardened")]`, `src/self_cert.rs:137-217` —
+which CT-KAT's PQClean corpus does not name; a lattice-ZKP target also existed
+and was removed together with its crate.)
 
 **Observed gap:** `lib-q-sca-test`'s `run_timing_battery` (`src/self_cert.rs`)
 is gated on exactly three feature flags — `mlkem`, `mldsa`, `hqc-hardened`
-(plus `lattice-zkp-hardened`) — and none of them bring SLH-DSA into scope.
+— and none of them bring SLH-DSA into scope.
 `grep -rniE 'slh|sphincs' src/ tests/` (excluding this doc) returns nothing:
 SLH-DSA has no TVLA/dudect target in this crate at all, gated or otherwise.
 The crate's own README (`README.md:3`) states its scope as
 "hardened **lib-q-ml-kem**, **lib-q-ml-dsa**, and **lib-q-lattice-zkp**
-paths" — SLH-DSA was never in scope, not merely disabled by a feature flag.
+paths" (the lattice-zkp part has since been removed) — SLH-DSA was never in scope, not merely disabled by a feature flag.
 
 `lib-q-slh-dsa/tests/constant_time.rs` exists, but it self-declares a
 narrower purpose than a timing screen (`tests/constant_time.rs:5-9`):
@@ -116,8 +115,8 @@ SLH-DSA gap:
   not the full battery) runs twice in `.github/workflows/ci.yml`:
   `--features hqc-hardened --test self_cert_report -- --exact self_cert_smoke`
   (line 1792, covering the default `mlkem`+`mldsa` targets plus `hqc`) and
-  `--features lattice-zkp-hardened --test self_cert_report self_cert_smoke`
-  (line 2048, covering `mlkem`+`mldsa`+`lattice-zkp`). Both runs exercise
+  `--test self_cert_report self_cert_smoke`
+  (line 2048, covering `mlkem`+`mldsa`). Both runs exercise
   ML-KEM and ML-DSA (default features); neither can exercise SLH-DSA, because
   no SLH-DSA target exists in the crate for a feature flag to select.
 
@@ -139,7 +138,7 @@ verdict is not OUT-OF-MODEL) and not a case where existing coverage already
 answers the question CT-KAT screens for (which is why it is not
 INFORMATIONAL). The follow-up work — an SLH-DSA target in
 `run_timing_battery`, feature-gated like the existing three, wired into the
-`ci.yml` self-cert smoke the same way `hqc-hardened`/`lattice-zkp-hardened`
+`ci.yml` self-cert smoke the same way `hqc-hardened`
 are — is tracked separately as **the SLH-DSA timing-target follow-up** and is out of scope for this
 assessment (documentation only; no `lib-q-sca-test` source was touched by
 this change).
@@ -148,7 +147,7 @@ Verdict: GAP
 
 **Update:** Gap closed — `lib-q-sca-test/src/self_cert.rs::run_timing_battery`
 now carries an `lib-q-slh-dsa:sign` target behind a new `slhdsa` feature, wired into the
-`ci.yml` self-cert smoke the same way `hqc-hardened`/`lattice-zkp-hardened` are; see
+`ci.yml` self-cert smoke the same way `hqc-hardened` is; see
 Enkom-Tech/libQ PR #44.
 
 ## Not checked

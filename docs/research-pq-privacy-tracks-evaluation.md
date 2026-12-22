@@ -1,5 +1,7 @@
 # PQ privacy tracks: lattice anonymous credentials, a PQ VRF for key transparency, lattice blind tokens
 
+> **Note:** `lib-q-lattice-zkp` (and `lib-q-ring-sig`) were removed from libQ after an audit found unsound parameters and missing zero-knowledge; references below are historical.
+
 Status: research evaluation, 2026-12-01. Tree: `main` at `cddd3d78`. **No crate code changed.**
 **Everything here is RED and needs a cryptographer's review before anyone relies on it** (section 6
 lists every claim this note makes, so that review has a checklist).

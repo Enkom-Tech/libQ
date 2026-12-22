@@ -8,8 +8,8 @@
 # wrong fix. If a build fails for want of one of these, the dependent's manifest is what needs
 # changing.
 #
-# Removing a line means you have decided the crate is safe again. It never is, for these two --
-# both defects are total compromises with no patch, only replacement.
+# Removing a line means you have decided the crate is safe again. It never is, for these --
+# each defect is a total compromise with no patch, only replacement.
 
 lib-q-threshold-kem | partial_decap returns the party's raw Shamir share of the ML-KEM-768 decapsulation key; ML-KEM decapsulation is non-linear so the Shamir construction is unsound. t shares reconstruct the key. Successor: lib-q-threshold-kem-lattice. Deleted at 401eb2e
 lib-q-threshold-sig | it is not a signature scheme. Keygen copied each party's raw Shamir share into that party's PUBLISHED verifying key, so public and private material were byte-identical; the "public" group key was Lagrange interpolation of those verifying keys at zero, i.e. the Shamir master secret reconstructed from purely public data; and the accept/reject relation contained no secret input and no one-way step. Structural, not a parameter choice. Withdrawn at 8a865cc, sources deleted at 5dce9d4
@@ -17,3 +17,5 @@ lib-q-fhe | decrypt never reads the key -- it computes body[i] - mask, so anyone
 lib-q-duplex-aead | forgeable AEAD: associated data and message are not domain-separated, so a ciphertext can be moved between AD contexts, and the tag construction is unfinalized. No in-place fix; a corrected construction would be a new, separately specified and reviewed AEAD. Deleted in the crate-withdrawal change
 lib-q-hiae | HiAE has a published key-recovery attack (ePrint 2025/1180). Never published. Removed before launch
 lib-q-rocca-s | Rocca-S is an unadopted IETF draft (draft-nakano-rocca-s) with no stable specification. 0.0.10, 0.0.11 and 0.0.12 are on crates.io and are to be yanked. Removed before launch
+lib-q-lattice-zkp | not sound and not zero-knowledge: rank-1 Ajtai openings are forgeable at the shipped parameters, private-membership proofs are forgeable (the credential commitment is not bound to the leaf), the batch verifier is unsound, there is no effective rejection sampling so presentations leak the witness, and range proofs reveal it. crates.io 0.0.10-0.0.12 yanked. Successor: lib-q-zkp anon (hash-based STARK). Deleted in the lattice-removal change
+lib-q-ring-sig | built entirely on lib-q-lattice-zkp's Ajtai commitments and proofs, so it inherits their forgeability. crates.io versions yanked. Deleted in the lattice-removal change

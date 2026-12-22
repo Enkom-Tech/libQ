@@ -1,6 +1,6 @@
 # lib-q-sca-test
 
-Workspace tooling crate for **first-order leakage screening** and **side-channel self-certification** of hardened [**lib-q-ml-kem**](../lib-q-ml-kem), [**lib-q-ml-dsa**](../lib-q-ml-dsa), and [**lib-q-lattice-zkp**](../lib-q-lattice-zkp) paths.
+Workspace tooling crate for **first-order leakage screening** and **side-channel self-certification** of hardened [**lib-q-ml-kem**](../lib-q-ml-kem), [**lib-q-ml-dsa**](../lib-q-ml-dsa) paths.
 
 ## Contents
 
@@ -16,11 +16,11 @@ This crate does **not** assert certification-grade side-channel resistance. It p
 
 ```bash
 # Fast plumbing smoke (reduced sample counts).
-cargo test -p lib-q-sca-test --features lattice-zkp-hardened \
+cargo test -p lib-q-sca-test \
     --test self_cert_report self_cert_smoke
 
 # Full battery; writes target/sca-self-cert/<unix-ts>/{report.json,report.md}.
-cargo test -p lib-q-sca-test --features lattice-zkp-hardened \
+cargo test -p lib-q-sca-test \
     --test self_cert_report self_cert_full_report -- --ignored --nocapture
 ```
 
@@ -34,25 +34,4 @@ Enable both backends (default):
 
 ```bash
 cargo test -p lib-q-sca-test --features mlkem,mldsa
-```
-
-## Privacy-protocol workloads
-
-Behind the `privacy` feature (enabled by default), [`privacy_workloads`](src/privacy_workloads.rs) exposes deterministic helpers that drive the constant-time-critical paths of the Phase 7 privacy stack:
-
-| Helper | Crate / function | Path under test |
-|--------|------------------|-----------------|
-| `touch_nullifier` | [`lib-q-lattice-zkp`](../lib-q-lattice-zkp/) `registry_nullifier` | SHAKE256 over commitment wire and realm |
-| `touch_federation_digest` | [`lib-q-ring-sig`](../lib-q-ring-sig/) `federation_digest` | SHAKE256 over ordered ring commitments |
-| `touch_blind_verify` | [`lib-q-lattice-zkp`](../lib-q-lattice-zkp/) `BlindIssuance::verify` | Fiat-Shamir verifier transcript and opening check |
-| `touch_federation_verify` | [`lib-q-ring-sig`](../lib-q-ring-sig/) `verify_federation_opening` | Federation opening proof verification |
-| `touch_dualring_lb_verify` | [`lib-q-ring-sig`](../lib-q-ring-sig/) `verify_dualring_lb` | Aggregated DualRing-LB opening verification (CCS 2021 Alg. 3 on Ajtai relation) |
-| `touch_witness_nullifier` | [`lib-q-lattice-zkp`](../lib-q-lattice-zkp/) `witness_nullifier` | SHAKE256 over witness wire and realm |
-| `touch_blind_signature_verify` | [`lib-q-lattice-zkp`](../lib-q-lattice-zkp/) `BlindSignature::verify_blind_signature` | Pilot blind-signature bundle verification |
-| `touch_private_membership` | [`lib-q-lattice-zkp`](../lib-q-lattice-zkp/) `verify_private_membership` | Private Merkle membership pilot verifier |
-
-Prover-side rejection-sampling paths (`BlindIssuance::request`/`issuer_sign`, `sign_federation_message`) are intentionally excluded: their timing is data-dependent by construction and is not a meaningful TVLA target.
-
-```bash
-cargo test -p lib-q-sca-test --features privacy
 ```

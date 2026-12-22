@@ -77,7 +77,7 @@ guess from the rank ratios, not a measurement. Nothing here has been built or ti
 - Build LaZer, run `python/anon_cred/anon_cred.py`, record proof size and prover/verifier time.
   Blocked in the environment used: no `gmp.h` or `mpfr.h` headers, no cffi or jinja2, and the disk
   was nearly full.
-- Map the chosen ranks onto `lib-q-lattice-zkp` parameters (this note does not touch any crate code).
+- Map the chosen ranks onto a lattice proof implementation (`lib-q-lattice-zkp` was removed; none exists in-tree).
 
 ## Reproduce
 

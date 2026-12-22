@@ -62,48 +62,13 @@ All tiers support post-quantum zero-knowledge proofs:
 - **Post-quantum secure (default pipeline)**: Soundness is argued from **collision resistance of the transcript layer** (default **SHAKE256** challenger and Merkle hashing in `lib-q-zkp::stark::default_config`) together with **FRI** and query repetition—not from a classical discrete-log or pairing assumption.
 - **Trace field**: The default native field for STARK traces is **`Complex<Mersenne31>`** (`ZkpField` in `lib-q-zkp`). It is chosen for FFT/FRI efficiency; security margins must be set via FRI parameters and the hash-backed transcript, not by treating the field as a 256-bit secrecy container.
 - **Poseidon inside some AIRs**: For constraint efficiency, several shipped paths use **Poseidon-128** *inside the AIR* (for example default secret-preimage proofs, Merkle inclusion, and `SessionKeyDerivationAir` commitments). **Transcript binding** for those proofs still uses the STARK challenger configuration (SHAKE256 by default). If your policy requires **NIST-only** hash commitments *inside* the proved statement, use the documented NIST variants (for example `prove_secret_value_nist` / `HashPreimageNistAir` and the NIST preimage APIs in `lib-q-zkp::api`).
-- **WASM**: `lib-q-zkp` and `lib-q-lattice-zkp` are exercised in CI for `wasm32-unknown-unknown` and wasm-bindgen smoke tests; see [ZKP Implementation](zkp-implementation.md#testing-strategy).
+- **WASM**: `lib-q-zkp` is exercised in CI for `wasm32-unknown-unknown` and wasm-bindgen smoke tests; see [ZKP Implementation](zkp-implementation.md#testing-strategy).
 - **Use cases**: Verifiable computation, privacy-preserving proofs of statements encoded as AIRs, and protocol-adjacent demos—always match the proof type to your assurance target.
 
 lib-Q implements zk-STARKs via its own NIST-adapted stack (`lib-q-stark` and satellite crates) and an optional full Plonky3-derived stack (`lib-q-plonky`); see [ZKP Implementation](zkp-implementation.md#library-layout-and-implementation-status) for layout, features, and CI.
 
-#### Other ZKP work in-tree
-- **`lib-q-lattice-zkp`**: Research crate for **module-lattice** commitments and sigma-style proofs on `lib-q-ring`; not an AIR/STARK pipeline. See [zkp-implementation.md](zkp-implementation.md).
-
 #### Privacy-oriented protocols (registry metadata only)
-These components use **NIST PQC** primitives (ML-KEM, ML-DSA-field-compatible rings, Saturnin, SHAKE256) but are **not** drop-in replacements for the `lib-q-core` KEM/signature providers. They are labeled under `AlgorithmCategory::PrivacyProtocol` in `lib-q-types` for policy and documentation.
-
-| Component | Crate / module | Security notes |
-|-----------|----------------|----------------|
-| Blind issuance + anonymous tokens | `lib-q-lattice-zkp` (`blind`, `token`) | CRS Ajtai model; see [`BLIND_ISSUANCE.md`](../lib-q-lattice-zkp/BLIND_ISSUANCE.md). Issuer attestation binds blinded commitments; not Chaum blind RSA. `SpendingProof` carries the token serial; double-spends are rejected at the application layer by serial-set membership (verifier-tracked registry, not in-protocol). |
-| Nullifier + batch amortisation | `lib-q-lattice-zkp` (`sigma/uniqueness`, `sigma/amortise`) | Deterministic nullifiers for registries; opening proofs bind nullifiers into Fiat–Shamir contexts. Uniqueness amortisation labels enable single-batch verification across multiple commitments under one realm. |
-| Hierarchical Merkle + opening | `lib-q-lattice-zkp` (`sigma/hierarchical`) — `prove_level_membership` / `verify_level_membership` | Leaf payload is **revealed** (clearance level, role tag, parent digest). The verifier learns the path position. Full position-and-attribute-hiding PVTN ZK is **future work**; this construction is a Merkle path certificate composed with an Ajtai opening tied to the leaf. |
-| Federation ring openings | `lib-q-ring-sig` | Opening proofs over a shared CRS; linear-scan verification is not issuer-hiding toward the verifier (see [crate DESIGN](../lib-q-ring-sig/DESIGN.md)). Default DualRing-LB path uses an aggregated CCS 2021–style verify (`verify_dual_ring_opening`). |
-| Credential presentation | `lib-q-ring-sig` (`credential`) | Default path verifies with **`verify_dualring_lb`** (full-ring aggregate). A **legacy** API remains that uses **`verify_federation_opening_scan`** (linear cost; see module docs). The verifier does not receive the signer index on the default path. |
-
-##### Constant-time scope (Phase 7 paths)
-
-The following paths are wired for statistical timing / TVLA-style harnesses via
-[`lib-q-sca-test` `privacy_workloads`](../lib-q-sca-test/src/privacy_workloads.rs)
-(scaffold only; not a certification claim):
-
-- `BlindIssuance::verify` — blind issuance bundle verification.
-- `verify_federation_opening` — federation opening at a **known** signer index.
-- `verify_dualring_lb` — DualRing-LB (aggregated `verify_dual_ring_opening`; uniform cost across ring slots).
-- `BlindSignature::verify_blind_signature` — pilot blind-signature bundle verify.
-- `verify_private_membership` — private-membership pilot verifier.
-- `registry_nullifier`, `witness_nullifier`, `federation_digest` — public transcript / registry digests (SHAKE256).
-
-Prover-side rejection-sampling paths (`BlindIssuance::request`/`issuer_sign`,
-`sign_federation_message`, `prove_opening`, `prove_dual_ring_opening`, `sign_dualring_lb`, `amortise`) are **intentionally excluded**:
-their timing is data-dependent by construction (loop count of the abort), and they
-must be invoked only on attacker-independent secrets.
-
-##### Replay model
-
-| Asset | Replay defence | Where enforced |
-|-------|----------------|----------------|
-| Anonymous token (`AnonymousToken::spend`) | Application-layer registry of spent serials | Verifier maintains a per-realm `serial → seen` set; `SpendingProof::verify` rejects mismatched serials. |
+The remaining `AlgorithmCategory::PrivacyProtocol` identifiers in `lib-q-types` (`MixOnionRouting`, `SessionResumptionBinding`) are policy labels for protocol compositions over ML-KEM, Saturnin and SHAKE256; they are **not** drop-in replacements for the `lib-q-core` KEM/signature providers. The lattice anonymous-credential, blind-issuance, token and ring-signature identifiers were removed together with `lib-q-lattice-zkp` and `lib-q-ring-sig` (audit: unsound parameters and missing zero-knowledge).
 
 #### ZKP Features
 - **Proof generation / verification**: `ZkpProver` / `ZkpVerifier` and lower-level `StarkProver` / `StarkVerifier` over configured AIRs (see [ZKP Implementation](zkp-implementation.md#public-api-surface)).

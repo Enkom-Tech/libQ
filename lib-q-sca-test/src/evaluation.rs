@@ -191,86 +191,6 @@ pub fn mldsa_sign_dudect_screen(samples: usize, threshold: f64) -> bool {
     crate::dudect::timing_passes_loose(threshold, &fixed, &random)
 }
 
-/// Collect fixed-vs-random wall-clock timings for the hardened lattice-ZKP opening prover.
-///
-/// The `fixed` class re-proves one fixed token opening; the `random` class rotates token
-/// header fields so the witness varies per sample. The hardened prover runs a fixed
-/// `max_attempts` rejection loop, so its wall time should be independent of which class is
-/// proved — that input-independence is the property under test.
-#[cfg(feature = "lattice-zkp-hardened")]
-pub fn lattice_zkp_prove_opening_tvla_timings(samples: usize) -> (Vec<f64>, Vec<f64>) {
-    use lib_q_lattice_zkp::{
-        AjtaiCommitmentKey, LatticeZkpProfileV0, TOKEN_EPOCH_LEN, TOKEN_ORIGIN_LEN,
-        TOKEN_SERIAL_LEN, commit, opening_from_token_fields,
-    };
-
-    use crate::privacy_workloads::touch_opening_prove;
-
-    let profile = LatticeZkpProfileV0::token_spend_v0();
-    let key = AjtaiCommitmentKey {
-        seed: [0x42u8; 32],
-        params: profile.ajtai.clone(),
-    };
-    let ctx = b"sca-test-lattice-zkp-prove";
-    let mut rng = lib_q_random::LibQRng::new_secure().expect("secure rng");
-
-    let fixed_serial = [0x11u8; TOKEN_SERIAL_LEN];
-    let fixed_origin = [0x22u8; TOKEN_ORIGIN_LEN];
-    let fixed_epoch = [0x33u8; TOKEN_EPOCH_LEN];
-    let fixed_opening = opening_from_token_fields(2, 1, &fixed_serial, &fixed_origin, &fixed_epoch)
-        .expect("opening");
-    let fixed_com = commit(&key, &fixed_opening);
-
-    let fixed = crate::sample_wall_times(
-        || {
-            let _ = touch_opening_prove(
-                &mut rng,
-                &key,
-                &fixed_opening,
-                &fixed_com,
-                ctx,
-                profile.tau,
-                profile.z_inf_bound,
-                profile.max_prove_attempts,
-            );
-        },
-        samples,
-    );
-
-    let mut random_idx = 0usize;
-    let random_openings: Vec<_> = (0..samples)
-        .map(|i| {
-            let serial = [i as u8; TOKEN_SERIAL_LEN];
-            let origin = [i.wrapping_add(1) as u8; TOKEN_ORIGIN_LEN];
-            let epoch = [i.wrapping_add(2) as u8; TOKEN_EPOCH_LEN];
-            let opening =
-                opening_from_token_fields(2, 1, &serial, &origin, &epoch).expect("opening");
-            let com = commit(&key, &opening);
-            (opening, com)
-        })
-        .collect();
-
-    let random = crate::sample_wall_times(
-        || {
-            let (opening, com) = &random_openings[random_idx];
-            let _ = touch_opening_prove(
-                &mut rng,
-                &key,
-                opening,
-                com,
-                ctx,
-                profile.tau,
-                profile.z_inf_bound,
-                profile.max_prove_attempts,
-            );
-            random_idx = (random_idx + 1) % random_openings.len();
-        },
-        samples,
-    );
-
-    (fixed, random)
-}
-
 /// Collect fixed-vs-random wall-clock timings for HQC KEM key generation.
 ///
 /// The `fixed` class reuses one 48-byte KEM seed. The `random` class rotates seeds so
@@ -527,13 +447,6 @@ pub fn hqc128_decapsulate_dudect_screen(samples: usize, threshold: f64) -> bool 
     )
 }
 
-/// CI-friendly dudect-style timing screen for hardened lattice-ZKP opening prove.
-#[cfg(feature = "lattice-zkp-hardened")]
-pub fn lattice_zkp_prove_opening_dudect_screen(samples: usize, threshold: f64) -> bool {
-    let (fixed, random) = lattice_zkp_prove_opening_tvla_timings(samples);
-    crate::dudect::timing_passes_loose(threshold, &fixed, &random)
-}
-
 /// Collect fixed-vs-random wall-clock timings for SLH-DSA signing (TVLA-style smoke harness).
 ///
 /// SLH-DSA signing is hash-based and randomized: in libQ's default configuration signing draws
@@ -630,12 +543,6 @@ mod tests {
     fn slhdsa_tvla_and_dudect_smoke() {
         let _ = slhdsa_sign_tvla_screen(8).expect("t-stat");
         let _ = slhdsa_sign_dudect_screen(8, DEFAULT_TVLA_ABS_T);
-    }
-
-    #[cfg(feature = "lattice-zkp-hardened")]
-    #[test]
-    fn lattice_zkp_hardened_prove_dudect_smoke() {
-        let _ = lattice_zkp_prove_opening_dudect_screen(16, DEFAULT_TVLA_ABS_T);
     }
 
     #[cfg(feature = "hqc-hardened")]

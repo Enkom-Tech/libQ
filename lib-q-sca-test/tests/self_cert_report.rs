@@ -6,7 +6,7 @@
 //! `target/sca-self-cert/<unix-ts>/` for archival:
 //!
 //! ```bash
-//! cargo test -p lib-q-sca-test --features lattice-zkp-hardened \
+//! cargo test -p lib-q-sca-test --features hqc-hardened \
 //!     --test self_cert_report self_cert_full_report -- --ignored --nocapture
 //! ```
 
@@ -23,7 +23,6 @@ fn self_cert_smoke() {
     #[cfg(any(
         feature = "mlkem",
         feature = "mldsa",
-        feature = "lattice-zkp-hardened",
         feature = "hqc-hardened",
         feature = "slhdsa"
     ))]

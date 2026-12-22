@@ -90,10 +90,6 @@ Full STARK prover/verifier AIR APIs remain in **Rust** (`lib-q-stark`, `lib-q-zk
 
 JSON/hex-oriented helpers for each algorithm family. See respective `lib_q_*.d.ts` files. CB-KEM is built for **one** parameter set per release artifact.
 
-## `@lib-q/ring-sig`
-
-Pilot DualRing-LB sign/verify (fixed CRS). Depends on lattice-zkp wire formats. See `lib_q_ring_sig.d.ts`.
-
 ## `@lib-q/prf`
 
 | JS name | Description |
@@ -124,14 +120,6 @@ Rust consumers enable `full`, `uni-stark`, `batch-stark`, etc. on `lib-q-plonky`
 | `poseidon128Hash12Hex` | Poseidon-128 sponge hash of field elements `[1, 2]`; returns 16-byte hex (real‖imag canonical u32) for smoke/KAT alignment |
 
 Field: `Complex<Mersenne31>`. For custom inputs, use Rust `lib-q-poseidon` or add bindings.
-
-## `@lib-q/lattice-zkp` (new)
-
-| JS name | Description |
-|---------|-------------|
-| `latticeZkpPilotCommitHex` | Hex-encoded Ajtai commitment for a fixed pilot CRS and zero opening (integration smoke) |
-
-Full sigma protocols, amortisation, and BLNS hooks are **Rust-only** (`lib-q-lattice-zkp` modules). `@lib-q/ring-sig` builds on the same serialization.
 
 ## `@lib-q/ring` (new)
 

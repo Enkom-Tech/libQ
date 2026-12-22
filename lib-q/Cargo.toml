@@ -52,7 +52,6 @@ lib-q-keccak = { path = "../lib-q-keccak", version = "0.1.0-rc.1", default-featu
 lib-q-fn-dsa = { path = "../lib-q-fn-dsa", version = "0.1.0-rc.1", optional = true }
 lib-q-cb-kem = { path = "../lib-q-cb-kem", version = "0.1.0-rc.1", optional = true }
 lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true }
-lib-q-ring-sig = { path = "../lib-q-ring-sig", version = "0.1.0-rc.1", optional = true, default-features = false }
 lib-q-prf = { path = "../lib-q-prf", version = "0.1.0-rc.1", optional = true }
 
 # WASM-specific dependencies
@@ -61,10 +60,7 @@ js-sys = { workspace = true, optional = true }
 web-sys = { workspace = true, optional = true, features = ["console"] }
 
 [dev-dependencies]
-lib-q-lattice-zkp = { path = "../lib-q-lattice-zkp", version = "0.1.0-rc.1" }
 lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.1.0-rc.1", default-features = false, features = ["std", "random"] }
-lib-q-ring = { path = "../lib-q-ring", version = "0.1.0-rc.1" }
-lib-q-ring-sig = { path = "../lib-q-ring-sig", version = "0.1.0-rc.1" }
 lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
 rand_core = { workspace = true }
 
@@ -102,7 +98,6 @@ wasm = [
     "lib-q-hpke?/wasm",
     "lib-q-hqc?/wasm",
     "lib-q-cb-kem?/wasm",
-    "lib-q-ring-sig?/wasm",
     "lib-q-prf?/wasm",
     "lib-q-random?/wasm",
 ]
@@ -158,10 +153,7 @@ getrandom = ["lib-q-core/getrandom"]
 random = ["dep:lib-q-random", "lib-q-random/std"]
 random-custom-entropy = ["dep:lib-q-random", "lib-q-random/custom-entropy"]
 
-# Federation ring openings + optional pilot insecure PRF transcript (lab only; see lib-q-ring-sig)
-ring-sig = ["dep:lib-q-ring-sig", "lib-q-ring-sig/std"]
 prf = ["dep:lib-q-prf"]
-pilot-insecure-prf-transcript = ["ring-sig", "prf", "lib-q-ring-sig/pilot-insecure-prf-transcript"]
 
 # Security features
 # Enable memory zeroization for hash functions and their dependencies
@@ -191,10 +183,6 @@ required-features = ["all-algorithms"]
 name = "zkp_plonky_umbrella_tests"
 path = "tests/zkp_plonky_umbrella_tests.rs"
 required-features = ["zkp-plonky"]
-
-[[test]]
-name = "privacy_protocol_integration_tests"
-path = "tests/privacy_protocol_integration_tests.rs"
 
 [[test]]
 name = "wasm_integration"

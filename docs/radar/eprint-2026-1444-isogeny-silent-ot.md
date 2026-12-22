@@ -24,9 +24,8 @@ structural reasons:
 
 1. **`lib-q` ships no oblivious transfer, PCF, VOLE, or secure-computation layer.** The
    workspace is KEMs (`lib-q-ml-kem`, `lib-q-hqc`, `lib-q-cb-kem`), signatures
-   (`lib-q-ml-dsa`, `lib-q-fn-dsa`, `lib-q-slh-dsa`, `lib-q-mayo`, `lib-q-ring-sig`,
-   `lib-q-threshold-raccoon`), AEAD/hash/symmetric, ZKPs (`lib-q-stark`/`lib-q-plonky`,
-   `lib-q-lattice-zkp`), DKG and threshold KEM. There is **no two-party correlation
+   (`lib-q-ml-dsa`, `lib-q-fn-dsa`, `lib-q-slh-dsa`, `lib-q-mayo`,
+   `lib-q-threshold-raccoon`), AEAD/hash/symmetric, ZKPs (`lib-q-stark`/`lib-q-plonky`), DKG and threshold KEM. There is **no two-party correlation
    generation, no OT, and no MPC protocol**. The only `VOLE`/`MPC` strings in the tree name
    the **VOLE-in-the-Head** (FAEST) and **MPC-in-the-Head** (Picnic) *proof* paradigms in
    [`lib-q-sig/docs/FAEST_EVALUATION.md`](../../lib-q-sig/docs/FAEST_EVALUATION.md) and the

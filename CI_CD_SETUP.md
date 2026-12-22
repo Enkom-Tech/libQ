@@ -54,7 +54,7 @@ consumer source rather than substituting upstream test results.
 - **Triggers**: `push` / `pull_request` on `main` and `develop`, `workflow_dispatch`, and a weekly schedule (`cron: 0 5 * * 0`).
 - **PR vs full runs**: Pull requests run a slimmer set of jobs to save minutes. Pushes to `main`/`develop`, the weekly schedule, and manual dispatch also run heavier jobs (e.g. cross-platform builds, valgrind, HQC SIMD debug, full ML-DSA audit script, ZKP recursive aggregation, extended benchmarks where enabled).
 - **Core validation**: Fast gate (15 min timeout)—format, security audit, workspace Clippy with all features (`rust-build`).
-- **Test matrix**: Feature and package combinations via `rust-test` (e.g. `std`, `all-algorithms`, ML-KEM, ML-DSA modes, `no_std`, WASM, ZKP, `lib-q-random`, `lib-q-ring`, `lib-q-lattice-zkp`, STARK crates). Non-PR runs also `cargo check` both ring crates for `thumbv7em-none-eabi` and execute `lib-q-sca-test` (see `ci.yml`).
+- **Test matrix**: Feature and package combinations via `rust-test` (e.g. `std`, `all-algorithms`, ML-KEM, ML-DSA modes, `no_std`, WASM, ZKP, `lib-q-random`, `lib-q-ring`, STARK crates). Non-PR runs also `cargo check` both ring crates for `thumbv7em-none-eabi` and execute `lib-q-sca-test` (see `ci.yml`).
 - **WASM validation**: `wasm-build` across several crates; additional Romulus `no_std` / `wasm32` smoke checks.
 - **Cross-platform builds**: Non-PR only; multiple OS/target combinations.
 - **Algorithm tests**: Composite `test-*` actions for Keccak, SHA3, K12 (in `lib-q-hash`), Saturnin, FN-DSA, RNG (`lib-q-random`), CB-KEM, SLH-DSA, HPKE, and HQC (see [Composite actions](#composite-actions)).
@@ -304,7 +304,7 @@ There are **no publishing secrets** in this repository: crates.io and npm are re
 
 Publishing order and membership are defined **only** in `cd.yml` (tiers 0–16). In addition to umbrella and algorithm crates, the pipeline includes **platform/intrinsics**, **HQC**, **`lib-q-poseidon`**, **`lib-q-zkp`**, and the **`lib-q-stark-*`** / **`lib-q-plonky-*`** crate families. The following are representative, not exhaustive:
 
-**Workspace-only (not in `cd.yml` publish tiers):** examples package, **`lib-q-ring`**, **`lib-q-lattice-zkp`**, **`lib-q-ring-sig`**, **`lib-q-prf`**, **`lib-q-sca-test`**, and other tooling crates—built and tested in CI but not released through this CD graph unless added to `cd.yml`.
+**Workspace-only (not in `cd.yml` publish tiers):** examples package, **`lib-q-ring`**, **`lib-q-prf`**, **`lib-q-sca-test`**, and other tooling crates—built and tested in CI but not released through this CD graph unless added to `cd.yml`.
 
 - **`lib-q`** — Meta crate re-exporting the workspace surface.
 - **`lib-q-core`**, **`lib-q-utils`**, **`lib-q-platform`**, **`lib-q-intrinsics`**, **`lib-q-random`** — Infrastructure and utilities.
@@ -327,7 +327,7 @@ crate-type = ["cdylib", "rlib"]
 
 Per `cd.yml` `publish-wasm-packages` matrix (names and `out-dir` vary by crate). Manual publish: [docs/npm-publish.md](docs/npm-publish.md) (`scripts/publish-npm-ordered.sh` / `.ps1`).
 
-- **`@lib-q/core`**, **`@lib-q/ml-kem`**, **`@lib-q/kem`**, **`@lib-q/sig`**, **`@lib-q/hash`**, **`@lib-q/utils`**, **`@lib-q/fn-dsa`**, **`@lib-q/aead`**, **`@lib-q/hpke`**, **`@lib-q/zkp`**, **`@lib-q/random`**, **`@lib-q/hqc`**, **`@lib-q/slh-dsa`**, **`@lib-q/cb-kem`**, **`@lib-q/ring-sig`**, **`@lib-q/prf`**, **`@lib-q/stark`**, **`@lib-q/plonky`**, **`@lib-q/poseidon`**, **`@lib-q/lattice-zkp`**, **`@lib-q/ring`**, **`@lib-q/types`** (22 total; see [docs/npm-coverage.md](docs/npm-coverage.md))
+- **`@lib-q/core`**, **`@lib-q/ml-kem`**, **`@lib-q/kem`**, **`@lib-q/sig`**, **`@lib-q/hash`**, **`@lib-q/utils`**, **`@lib-q/fn-dsa`**, **`@lib-q/aead`**, **`@lib-q/hpke`**, **`@lib-q/zkp`**, **`@lib-q/random`**, **`@lib-q/hqc`**, **`@lib-q/slh-dsa`**, **`@lib-q/cb-kem`**, **`@lib-q/prf`**, **`@lib-q/stark`**, **`@lib-q/plonky`**, **`@lib-q/poseidon`**, **`@lib-q/ring`**, **`@lib-q/types`** (20 total; see [docs/npm-coverage.md](docs/npm-coverage.md))
 
 ### Additional publishing
 

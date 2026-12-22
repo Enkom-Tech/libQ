@@ -31,4 +31,4 @@ All components are built on the `lib-q-stark-*` primitives (SHAKE256-oriented pi
 
 ## Architecture
 
-For the overall ZKP/STARK/Plonky architecture, when to use **`lib-q-zkp`**, and how this differs from [**lib-q-lattice-zkp**](../lib-q-lattice-zkp), see [docs/zkp-implementation.md](../docs/zkp-implementation.md) (section "Library layout and implementation status").
+For the overall ZKP/STARK/Plonky architecture, when to use **`lib-q-zkp`**, see [docs/zkp-implementation.md](../docs/zkp-implementation.md) (section "Library layout and implementation status").

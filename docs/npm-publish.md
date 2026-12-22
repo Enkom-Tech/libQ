@@ -50,13 +50,11 @@ The script skips packages that are already published at the target version (npm 
 | `@lib-q/hqc` | `lib-q-hqc` | |
 | `@lib-q/slh-dsa` | `lib-q-slh-dsa` | |
 | `@lib-q/cb-kem` | `lib-q-cb-kem` | single compile-time parameter set |
-| `@lib-q/ring-sig` | `lib-q-ring-sig` | pilot |
 | `@lib-q/prf` | `lib-q-prf` | pilot |
 | `@lib-q/types` | `npm/lib-q-types` | TypeScript only; no wasm-pack |
 | `@lib-q/stark` | `lib-q-stark` | `wasm` |
 | `@lib-q/plonky` | `lib-q-plonky` | `wasm` |
 | `@lib-q/poseidon` | `lib-q-poseidon` | `wasm`, `alloc` |
-| `@lib-q/lattice-zkp` | `lib-q-lattice-zkp` | `wasm`, `random` |
 | `@lib-q/ring` | `lib-q-ring` | `wasm`, `alloc` |
 | `@lib-q/mac` | `lib-q-mac` | `wasm`, `random` |
 | `@lib-q/blind-pcs` | `lib-q-blind-pcs` | `wasm`, `blind-pcs`; EXPERIMENTAL_NON_NIST |
@@ -66,7 +64,7 @@ The script skips packages that are already published at the target version (npm 
 | `@lib-q/ml-dsa` | `lib-q-ml-dsa` | `wasm`; ML-DSA-65 |
 | `@lib-q/jose` | `npm/lib-q-jose` | JavaScript only; exact dependency on `@lib-q/sig` at the same version; publishes after the WASM matrix |
 
-**Total: 29 packages** (indices 0–28 in `publish-npm-ordered.sh`). See [npm-coverage.md](npm-coverage.md).
+**Total: 27 packages** (indices 0–26 in `publish-npm-ordered.sh`). See [npm-coverage.md](npm-coverage.md).
 `@lib-q/fhe` and `@lib-q/threshold-kem` were withdrawn and removed in 0.0.10 — see
 [Removed crates](npm-coverage.md#removed-crates).
 

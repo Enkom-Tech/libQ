@@ -42,15 +42,6 @@ const packages = [
       return `${hex.slice(0, 16)}…`;
     },
   },
-  {
-    name: "@lib-q/lattice-zkp",
-    file: "lib_q_lattice_zkp.js",
-    dir: "lib-q-lattice-zkp/pkg/nodejs",
-    check(m) {
-      const hex = m.latticeZkpPilotCommitHex?.();
-      if (typeof hex !== "string" || hex.length < 16) throw new Error("latticeZkpPilotCommitHex invalid");
-      return `${hex.slice(0, 16)}…`;
-    },
   },
   {
     name: "@lib-q/ring",

@@ -25,7 +25,6 @@ Parts of the portable and AVX2 field/NTT and related paths are amenable to forma
 ## Related workspace crates
 
 - [**lib-q-ring**](../lib-q-ring) — negacyclic NTT / polynomial layer.
-- [**lib-q-lattice-zkp**](../lib-q-lattice-zkp) — research module-lattice proofs that reuse the same ring (not a replacement for this signature API).
 - [**lib-q-sca-test**](../lib-q-sca-test) — optional TVLA/timing harness for `hardened` paths (screening, not certification).
 
 ## Documentation in this crate

@@ -4,14 +4,6 @@
 
 use std::time::Instant;
 
-use lib_q_lattice_zkp::{
-    AjtaiCommitmentKey, AjtaiOpening, LatticeZkpProfileV0, MerklePath, commit,
-    decode_opening_proof_v0, encode_opening_proof_v0, encode_private_membership_proof_v0,
-    encode_pvtn_leaf, leaf_hash, node_hash, prove_opening, prove_private_membership,
-    verify_opening, verify_private_membership, wire_byte_len,
-};
-use lib_q_random::new_deterministic_rng;
-use lib_q_ring::{ModuleVec, Poly};
 use lib_q_stark_baby_bear::BabyBear;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_mersenne31::Mersenne31;
@@ -50,8 +42,6 @@ pub struct Measure {
 /// Which credential track a workload belongs to (selects the decision-rule thresholds).
 #[derive(Clone, Copy)]
 pub enum Track {
-    /// Lattice track, step L5.
-    Lattice,
     /// STARK track, step S3.
     Stark,
 }
@@ -59,7 +49,6 @@ pub enum Track {
 impl Track {
     pub fn as_str(self) -> &'static str {
         match self {
-            Track::Lattice => "lattice",
             Track::Stark => "stark",
         }
     }
@@ -76,21 +65,6 @@ pub struct Workload {
 }
 
 pub const ALL: &[Workload] = &[
-    Workload {
-        name: "lattice.private_membership",
-        track: Track::Lattice,
-        standin: true,
-        desc: "lib-q-lattice-zkp private membership proof (PVTN profile). STAND-IN for the BLNS \
-               L3-profile presentation (L4), which is not implemented yet.",
-        run: lattice_private_membership,
-    },
-    Workload {
-        name: "lattice.opening",
-        track: Track::Lattice,
-        standin: true,
-        desc: "lib-q-lattice-zkp Ajtai opening proof (token-spend profile). STAND-IN, see above.",
-        run: lattice_opening,
-    },
     Workload {
         name: "stark.membership_bb_zk",
         track: Track::Stark,
@@ -133,130 +107,6 @@ fn time<T>(f: impl FnOnce() -> T) -> (T, u128) {
     let t = Instant::now();
     let v = f();
     (v, t.elapsed().as_nanos())
-}
-
-const SEED: [u8; 32] = [0x47u8; 32];
-
-fn lattice_private_membership(iters: usize, _depth: usize) -> Result<Measure, String> {
-    let profile = LatticeZkpProfileV0::pvtn_membership_v0();
-    let key = AjtaiCommitmentKey {
-        seed: SEED,
-        params: profile.ajtai.clone(),
-    };
-    let opening = AjtaiOpening {
-        message: ModuleVec(vec![Poly::zero()]),
-        randomness: ModuleVec(vec![Poly::zero()]),
-    };
-    let com = commit(&key, &opening);
-    let role = [0x5Au8; 16];
-    let leaf_payload = encode_pvtn_leaf(8, &role, &[0u8; 32]);
-    let l0 = leaf_hash(b"bench-0");
-    let l1 = leaf_hash(&leaf_payload);
-    let root = node_hash(&l0, &l1);
-
-    let mut m = Measure {
-        prove_ns: vec![],
-        verify_ns: vec![],
-        wire_bytes: 0,
-    };
-    for _ in 0..iters {
-        let mut rng = new_deterministic_rng(SEED);
-        let path = MerklePath {
-            path_index: 1,
-            siblings: vec![l0],
-        };
-        let (proof, ns) = time(|| {
-            prove_private_membership(
-                &mut rng,
-                &key,
-                &opening,
-                &com,
-                leaf_payload.clone(),
-                path,
-                &root,
-                3,
-                b"phone-bench",
-                profile.tau,
-                profile.z_inf_bound,
-                profile.max_prove_attempts,
-            )
-        });
-        let proof = proof.map_err(|e| format!("prove: {e:?}"))?;
-        m.prove_ns.push(ns);
-        let wire = encode_private_membership_proof_v0(&profile, &proof, &root, 3)
-            .map_err(|e| format!("encode: {e:?}"))?;
-        m.wire_bytes = wire_byte_len(&wire);
-        let (r, ns) = time(|| {
-            verify_private_membership(
-                &key,
-                &proof,
-                &root,
-                3,
-                b"phone-bench",
-                profile.tau,
-                profile.z_inf_bound,
-            )
-        });
-        r.map_err(|e| format!("verify: {e:?}"))?;
-        m.verify_ns.push(ns);
-    }
-    Ok(m)
-}
-
-fn lattice_opening(iters: usize, _depth: usize) -> Result<Measure, String> {
-    let profile = LatticeZkpProfileV0::token_spend_v0();
-    let key = AjtaiCommitmentKey {
-        seed: SEED,
-        params: profile.ajtai.clone(),
-    };
-    let opening = AjtaiOpening {
-        message: ModuleVec(vec![Poly::zero(), Poly::zero()]),
-        randomness: ModuleVec(vec![Poly::zero()]),
-    };
-    let com = commit(&key, &opening);
-    let mut m = Measure {
-        prove_ns: vec![],
-        verify_ns: vec![],
-        wire_bytes: 0,
-    };
-    for _ in 0..iters {
-        let mut rng = new_deterministic_rng(SEED);
-        let (proof, ns) = time(|| {
-            prove_opening(
-                &mut rng,
-                &key,
-                &opening,
-                &com,
-                b"phone-bench",
-                profile.tau,
-                profile.z_inf_bound,
-                profile.max_prove_attempts,
-            )
-        });
-        let proof = proof.map_err(|e| format!("prove: {e:?}"))?;
-        m.prove_ns.push(ns);
-        let wire =
-            encode_opening_proof_v0(&profile, &proof).map_err(|e| format!("encode: {e:?}"))?;
-        m.wire_bytes = wire_byte_len(&wire);
-        let (r, ns) = time(|| {
-            decode_opening_proof_v0(&wire)
-                .map_err(|e| format!("decode: {e:?}"))
-                .and_then(|(p, _)| {
-                    verify_opening(
-                        &key,
-                        &com,
-                        &p,
-                        b"phone-bench",
-                        profile.tau,
-                        profile.z_inf_bound,
-                    )
-                    .map_err(|e| format!("verify: {e:?}"))
-                })
-        });
-        r?;
-        m.verify_ns.push(ns);
-    }
-    Ok(m)
 }
 
 fn fe(x: u64) -> Complex<Mersenne31> {

@@ -499,55 +499,7 @@ impl AlgorithmRegistry {
             enabled: true,
         });
 
-        // Privacy-oriented protocol identifiers (implementations: lib-q-lattice-zkp, lib-q-ring-sig)
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeRingSignature,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice federation ring signature",
-            description: "Federation ring-style opening proofs over Ajtai commitments (lib-q-ring-sig)",
-            enabled: true,
-        });
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeBlindIssuance,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice blind issuance",
-            description: "CRS blind issuance plumbing and issuer attestation (lib-q-lattice-zkp/blind)",
-            enabled: true,
-        });
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeAnonymousToken,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice anonymous token",
-            description: "Commitment-backed anonymous token and spending proof (lib-q-lattice-zkp/token)",
-            enabled: true,
-        });
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeNullifierRegistry,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice nullifier registry",
-            description: "SHAKE256 nullifier binding for Sybil-evidence style proofs (lib-q-lattice-zkp/sigma/uniqueness)",
-            enabled: true,
-        });
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeWitnessNullifier,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice witness nullifier",
-            description: "Witness-derived SHAKE256 nullifier and opening binding (lib-q-lattice-zkp/sigma/uniqueness)",
-            enabled: true,
-        });
-        self.register(AlgorithmMetadata {
-            algorithm: Algorithm::LatticeDualRingLb,
-            category: AlgorithmCategory::PrivacyProtocol,
-            security_level: 3,
-            name: "Lattice DualRing-LB pilot",
-            description: "DualRing-LB (CCS 2021 Alg. 3) aggregated opening verify over Ajtai ring (lib-q-ring-sig/dualring_lb)",
-            enabled: true,
-        });
+        // Privacy-oriented protocol identifiers
         self.register(AlgorithmMetadata {
             algorithm: Algorithm::MixOnionRouting,
             category: AlgorithmCategory::PrivacyProtocol,
@@ -657,12 +609,6 @@ impl AlgorithmRegistry {
                 Algorithm::RomulusM,
             ],
             AlgorithmCategory::PrivacyProtocol => &[
-                Algorithm::LatticeRingSignature,
-                Algorithm::LatticeBlindIssuance,
-                Algorithm::LatticeAnonymousToken,
-                Algorithm::LatticeNullifierRegistry,
-                Algorithm::LatticeWitnessNullifier,
-                Algorithm::LatticeDualRingLb,
                 Algorithm::MixOnionRouting,
                 Algorithm::SessionResumptionBinding,
             ],
@@ -838,12 +784,6 @@ pub fn algorithms_by_category(category: AlgorithmCategory) -> &'static [Algorith
             Algorithm::RomulusM,
         ],
         AlgorithmCategory::PrivacyProtocol => &[
-            Algorithm::LatticeRingSignature,
-            Algorithm::LatticeBlindIssuance,
-            Algorithm::LatticeAnonymousToken,
-            Algorithm::LatticeNullifierRegistry,
-            Algorithm::LatticeWitnessNullifier,
-            Algorithm::LatticeDualRingLb,
             Algorithm::MixOnionRouting,
             Algorithm::SessionResumptionBinding,
         ],
@@ -899,12 +839,6 @@ const SECURITY_LEVEL_3_ALGORITHMS: &[Algorithm] = &[
     Algorithm::Hqc192,
     Algorithm::MlDsa65,
     Algorithm::SlhDsaShake256192fRobust,
-    Algorithm::LatticeRingSignature,
-    Algorithm::LatticeBlindIssuance,
-    Algorithm::LatticeAnonymousToken,
-    Algorithm::LatticeNullifierRegistry,
-    Algorithm::LatticeWitnessNullifier,
-    Algorithm::LatticeDualRingLb,
     Algorithm::MixOnionRouting,
     Algorithm::SessionResumptionBinding,
 ];

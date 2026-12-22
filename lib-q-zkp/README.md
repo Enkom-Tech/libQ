@@ -26,7 +26,7 @@ Generic recovery-policy STARK proofs over weighted key sets:
 
 ## Where to read more
 
-- [**docs/zkp-implementation.md**](../docs/zkp-implementation.md) — layout of `lib-q-zkp`, `lib-q-stark*`, `lib-q-plonky`, and how they differ from the research [**lib-q-lattice-zkp**](../lib-q-lattice-zkp) path.
+- [**docs/zkp-implementation.md**](../docs/zkp-implementation.md) — layout of `lib-q-zkp`, `lib-q-stark*`, `lib-q-plonky`.
 - [**lib-q-plonky**](../lib-q-plonky) — batch STARK, Keccak AIR, lookups, etc.
 
 ## WASM

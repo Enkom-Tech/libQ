@@ -21,7 +21,6 @@ dependencies = [
  "cipher",
  "cpubits",
  "cpufeatures 0.3.1",
- "zeroize",
 ]
 
 [[package]]
@@ -905,13 +904,10 @@ dependencies = [
  "lib-q-hqc",
  "lib-q-keccak",
  "lib-q-kem",
- "lib-q-lattice-zkp",
  "lib-q-ml-dsa",
  "lib-q-ml-kem",
  "lib-q-prf",
  "lib-q-random",
- "lib-q-ring",
- "lib-q-ring-sig",
  "lib-q-sig",
  "lib-q-utils",
  "lib-q-zkp",
@@ -1278,26 +1274,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lib-q-lattice-zkp"
-version = "0.1.0-rc.1"
-dependencies = [
- "aes",
- "criterion",
- "hex",
- "lib-q-core",
- "lib-q-random",
- "lib-q-ring",
- "lib-q-sca-test",
- "lib-q-sha3",
- "proptest",
- "rand_core 0.10.1",
- "subtle",
- "wasm-bindgen",
- "wasm-bindgen-test",
- "zeroize",
-]
-
-[[package]]
 name = "lib-q-mac"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -1422,9 +1398,6 @@ dependencies = [
 name = "lib-q-phone-bench"
 version = "0.1.0-rc.1"
 dependencies = [
- "lib-q-lattice-zkp",
- "lib-q-random",
- "lib-q-ring",
  "lib-q-stark",
  "lib-q-stark-baby-bear",
  "lib-q-stark-field",
@@ -1631,28 +1604,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lib-q-ring-sig"
-version = "0.1.0-rc.1"
-dependencies = [
- "crypto-bigint",
- "hex",
- "js-sys",
- "lib-q-core",
- "lib-q-lattice-zkp",
- "lib-q-prf",
- "lib-q-random",
- "lib-q-ring",
- "lib-q-sha3",
- "rand_core 0.10.1",
- "serde",
- "serde-wasm-bindgen",
- "serde_json",
- "subtle",
- "wasm-bindgen",
- "wasm-bindgen-test",
-]
-
-[[package]]
 name = "lib-q-romulus"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -1677,12 +1628,9 @@ name = "lib-q-sca-test"
 version = "0.1.0-rc.1"
 dependencies = [
  "lib-q-hqc",
- "lib-q-lattice-zkp",
  "lib-q-ml-dsa",
  "lib-q-ml-kem",
  "lib-q-random",
- "lib-q-ring",
- "lib-q-ring-sig",
  "lib-q-slh-dsa",
  "rand_core 0.10.1",
 ]

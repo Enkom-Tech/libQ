@@ -32,11 +32,11 @@ $packages = @(
     "lib-q-random",
     "lib-q-fn-dsa-kgen", "lib-q-fn-dsa-sign", "lib-q-fn-dsa-vrfy", "lib-q-fn-dsa-alg",
     "lib-q-fn-dsa",
-    "lib-q-ml-kem", "lib-q-hqc", "lib-q-slh-dsa", "lib-q-lattice-zkp", "lib-q-mayo",
+    "lib-q-ml-kem", "lib-q-hqc", "lib-q-slh-dsa", "lib-q-mayo",
     "lib-q-aegis",
     "lib-q-cb-kem",
     "lib-q-ml-dsa",
-    "lib-q-aead", "lib-q-kem", "lib-q-sig", "lib-q-ring-sig",
+    "lib-q-aead", "lib-q-kem", "lib-q-sig",
     "lib-q-hpke", "lib-q-sca-test",
     # tier 4b. (lib-q-fhe and lib-q-threshold-kem were dropped from the publish set in 0.0.10 —
     # see the tier-4b matrix in cd.yml for why. The blind-pcs-before-fhe ordering note that used
