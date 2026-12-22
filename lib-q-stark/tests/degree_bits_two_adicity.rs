@@ -9,9 +9,9 @@
 //! `TwoAdicMultiplicativeCoset::new(...).unwrap()` and `.unwrap()` on `None` panics
 //! (`lib-q-stark-fri/src/two_adic_pcs.rs:227`, `lib-q-stark-commit/src/domain.rs:175`), and this
 //! was reachable BEFORE any shape validation (`valid_shape`) in `verify_with_preprocessed`,
-//! `initial_fri_eval_for_query`, and `all_fri_reduced_openings_for_query` -- an unauthenticated,
+//! -- an unauthenticated,
 //! deserialization-only remote DoS (the audit reproduced it with an 84-byte and a 111-byte proof
-//! via `lib_q_zkp`/`lib_q_mve`, which both route into `verify_with_preprocessed`).
+//! via `lib_q_zkp`, which routes into `verify_with_preprocessed`).
 //!
 //! These tests build one real, honestly-generated small proof (`degree_bits` small enough to be
 //! valid) and then tamper only the `degree_bits` field before re-verifying -- the cheapest way to

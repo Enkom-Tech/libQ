@@ -30,6 +30,9 @@ pub struct ProvenArm {
     pub num_queries: usize,
     /// FRI `proof_of_work_bits`.
     pub pow_bits: usize,
+    /// FRI `log_final_poly_len`: folding stops at a final polynomial of `2^this` coefficients,
+    /// which removes that many fold rounds.
+    pub log_final_poly_len: usize,
     /// `true` under the hiding PCS, which commits the trace at twice its degree.
     pub zk: bool,
     /// Largest trace height the VERIFIER accepts, or `None` when the verifier does not bound it
@@ -49,64 +52,61 @@ pub struct ProvenArm {
 /// BabyBear prime `q`, the Arm B base field.
 pub const BABY_BEAR_MODULUS: f64 = 2_013_265_921.0;
 
-/// Largest trace height the Arm A verifiers accept: `lib_q_zkp::membership::MAX_DEPTH`, one row
-/// per tree level. Both Arm A verifiers pin `degree_bits` to the padded declared depth.
-pub const ARM_A_MAX_TRACE_ROWS: usize = 64;
+/// Largest trace height the Arm A verifier accepts: every depth up to `MAX_DEPTH` is padded to
+/// `lib_q_zkp::membership::MIN_ZK_DEPTH` rows, and the verifier pins `degree_bits` to that.
+pub const ARM_A_ZK_MAX_TRACE_ROWS: usize = 128;
 /// Two-adicity of `Complex<Mersenne31>`, the Arm A FRI value field.
 pub const ARM_A_LDE_TWO_ADICITY: usize = 32;
 /// Two-adicity of BabyBear, the Arm B FRI value field.
 pub const ARM_B_LDE_TWO_ADICITY: usize = 27;
 
-/// Arm A membership config (`membership_config`): challenge field
-/// `BinomialExtensionField<Complex<Mersenne31>, 3>` = `GF(p^6)`, FRI `log_blowup 3 / q 96 / PoW 20`.
-pub fn arm_a_membership() -> ProvenArm {
+/// Arm A hiding config (`prove_unlinkable_membership_zk`): challenge field
+/// `BinomialExtensionField<Complex<Mersenne31>, 3>` = `GF(p^6)`, FRI `log_blowup 3 / q 96 / PoW 20`
+/// (`ZK_LOG_BLOWUP / ZK_NUM_QUERIES / ZK_POW_BITS`) under the hiding PCS.
+pub fn arm_a_membership_zk() -> ProvenArm {
     ProvenArm {
         challenge_field_bits: 6.0 * M31_BITS,
         log_blowup: 3,
         num_queries: 96,
         pow_bits: 20,
-        zk: false,
-        max_trace_rows: Some(ARM_A_MAX_TRACE_ROWS),
+        log_final_poly_len: 0,
+        zk: true,
+        max_trace_rows: Some(ARM_A_ZK_MAX_TRACE_ROWS),
         lde_two_adicity: ARM_A_LDE_TWO_ADICITY,
-        batched_openings: 34_326,
+        batched_openings: 34_441,
         max_constraint_degree: 5,
     }
 }
 
-/// Arm A hiding config (`prove_unlinkable_membership_zk`): same field and FRI parameters
-/// (`ZK_LOG_BLOWUP 3 / ZK_NUM_QUERIES 96 / ZK_POW_BITS 20`) under the hiding PCS.
-pub fn arm_a_membership_zk() -> ProvenArm {
-    ProvenArm {
-        zk: true,
-        batched_openings: 34_441,
-        ..arm_a_membership()
-    }
-}
-
-/// Arm B membership config (`default_config_bb`): challenge field
+/// Arm B hiding config (`ZkProfileBb::DEFAULT`): challenge field
 /// `BinomialExtensionField<BabyBear, 8>` = `GF(q^8)`, FRI `log_blowup 4 / q 96 / PoW 20`.
-/// `verify_membership_bb` does not bind `degree_bits` to a depth, so the trace height is bounded
-/// only by the FRI verifier's two-adicity check.
-pub fn arm_b_membership() -> ProvenArm {
+/// `verify_membership_bb_zk` does not bind `degree_bits` to a depth, so the trace height is
+/// bounded only by the FRI verifier's two-adicity check.
+pub fn arm_b_membership_zk() -> ProvenArm {
     ProvenArm {
         challenge_field_bits: 8.0 * BABY_BEAR_MODULUS.log2(),
         log_blowup: 4,
         num_queries: 96,
         pow_bits: 20,
-        zk: false,
+        log_final_poly_len: 0,
+        zk: true,
         max_trace_rows: None,
         lde_two_adicity: ARM_B_LDE_TWO_ADICITY,
-        batched_openings: 3_386,
+        batched_openings: 3_534,
         max_constraint_degree: 7,
     }
 }
 
-/// Arm B hiding config (`default_zk_config_bb`): same field and FRI parameters.
-pub fn arm_b_membership_zk() -> ProvenArm {
+/// The phone profile (`ZkProfileBb::PHONE`): the Arm B field and hiding PCS
+/// with 67 queries and a 256-coefficient final polynomial. Its users are the S1/S2 narrow-trace
+/// AIRs and Arm B; `l` is priced at the widest of them (Arm B hiding), and the degree at the
+/// narrow AIRs' 8. No verifier cap on the height is assumed.
+pub fn phone_profile_zk() -> ProvenArm {
     ProvenArm {
-        zk: true,
-        batched_openings: 3_534,
-        ..arm_b_membership()
+        num_queries: 67,
+        log_final_poly_len: 8,
+        max_constraint_degree: 8,
+        ..arm_b_membership_zk()
     }
 }
 
@@ -115,7 +115,7 @@ pub fn arm_b_membership_zk() -> ProvenArm {
 pub fn arm_b_superseded_gf_q5() -> ProvenArm {
     ProvenArm {
         challenge_field_bits: 5.0 * BABY_BEAR_MODULUS.log2(),
-        ..arm_b_membership()
+        ..arm_b_membership_zk()
     }
 }
 
@@ -199,10 +199,11 @@ fn bciks_first_term_log2_numerator(arm: &ProvenArm) -> f64 {
 
 /// `eps_C` of BCIKS20 Lemma 8.2 eq (8.5), both terms, in bits. Second term:
 /// `(2m+1)(|D|+1) sum_i l^(i) / (sqrt(rho) |F|)` with `l^(i) = 2` for each binary folding round
-/// (at most `log2(n) - log_blowup` of them, `log_final_poly_len = 0`).
+/// (at most `log2(n) - log_blowup - log_final_poly_len` of them).
 pub fn bciks_commit_phase_bits(arm: &ProvenArm) -> f64 {
     let n = domain_size(arm);
-    let rounds = lde_domain_log2(arm).saturating_sub(arm.log_blowup) as f64;
+    let rounds =
+        lde_domain_log2(arm).saturating_sub(arm.log_blowup + arm.log_final_poly_len) as f64;
     let first = 2.0_f64.powf(bciks_first_term_log2_numerator(arm));
     let second = (2.0 * BCIKS_M + 1.0) * (n + 1.0) * (2.0 * rounds) / rate(arm).sqrt();
     arm.challenge_field_bits - (first + second).log2()

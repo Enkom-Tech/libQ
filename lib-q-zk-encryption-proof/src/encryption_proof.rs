@@ -23,9 +23,8 @@
 //! re-export, and the FRI/MMCS/challenger crates are dev-dependencies, so this module cannot construct
 //! the config or name the `prove_batch` bound. It therefore exposes the (config-independent) assembly:
 //! [`assemble_e_provenance_prover`] (needs the witness) and [`assemble_e_provenance_verifier`] (public
-//! inputs + the [`EncProofShape`] only). The caller runs `build_preprocessed` + `prove_batch` /
-//! `verify_batch` with the config it chose (test or **production** FRI params — see the module tests for
-//! both, and the gate-wiring test that turns this into a sound `proof_verifies` closure).
+//! inputs + the [`EncProofShape`] only). The caller commits the preprocessed traces and runs
+//! `prove_batch` / `verify_batch` with a transparent-PCS config of its choice.
 //!
 //! ## Three tiers (cheapest → complete)
 //! 1. [`assemble_e_provenance_prover`] — binds `e` (ternary) + proves R3b. `g`/`f` fed directly.
@@ -62,19 +61,15 @@
 //! * **Verifier obligation, load-bearing:** every fold's public multiplier `ψ` lives in a
 //!   **preprocessed** trace. The verifier MUST commit that trace itself, from its own AIRs built from
 //!   public data, and MUST NOT reuse the prover's preprocessed `CommonData` — otherwise the prover
-//!   chooses the linear functional and every relation is vacuous. This holds on the hiding-FRI path
-//!   too: `tests::e_provenance_zero_knowledge_round_trip` rebuilds it verifier-side (the "S2 fix"),
-//!   and that is the pattern a deployment must copy. Note the rebuild currently reproduces the hiding
-//!   commitment by restarting the MMCS RNG at a fixed seed; a deployment wanting genuinely random
-//!   witness blinding needs preprocessed committed under a separate NON-hiding sub-commitment instead
-//!   (`ψ` is public, so it needs no blinding). This remains a cryptographer sign-off item.
-//! * **Zero-knowledge:** the assembly runs unchanged under a hiding-FRI config
-//!   (`is_zk() == 1`), which blinds every committed matrix and randomizes the quotient. `κ`, `ρ` and
-//!   `ψ` are public functions of the statement and leak nothing about `μ`. Demonstrated (for
-//!   completeness, not soundness) by `tests::e_provenance_zero_knowledge_round_trip`.
-//! * **The crate is still RED.** The remaining obligations are a human cryptographer's: the
-//!   Fiat–Shamir/grinding bound in the (Q)ROM, the `κ ⊥ ρ` independence given a shared statement
-//!   hash, and the preprocessed obligation above. Nothing here has been reviewed by one.
+//!   chooses the linear functional and every relation is vacuous.
+//! * **NOT zero-knowledge: a proof discloses `μ`.** With a transparent PCS the openings reveal the
+//!   witness. A hiding PCS does not help: the μ bridge table is 16 rows, below
+//!   `Pcs::min_hiding_trace_height`, so `prove_batch` refuses the assembly. `μ` is the KEM secret,
+//!   so a proof MUST NOT reach anyone who may not learn the shared secret.
+//! * **The crate is still RED.** Besides zero-knowledge, the remaining obligations are a human
+//!   cryptographer's: the Fiat–Shamir/grinding bound in the (Q)ROM, the `κ ⊥ ρ` independence given a
+//!   shared statement hash, and the preprocessed obligation above. Nothing here has been reviewed by
+//!   one.
 
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
@@ -122,10 +117,9 @@ use crate::zq::{
 
 /// The **public** shape parameters of a byte-provenance proof: the sizes the prover chose (sponge
 /// height / squeeze coverage / consumed-byte count) that the verifier must rebuild the AIRs and
-/// lookups against. These are NOT secret — they are a function of `e`'s XOF rejection-sampling byte
-/// consumption (a mild `μ`-dependent leak addressed by the hiding-FRI ZK path, not a
-/// soundness issue: the joins enforce that the sponge covers every consumed byte regardless of the
-/// declared sizes). Communicated alongside the proof; the verifier feeds them to
+/// lookups against. They are a function of `e`'s XOF rejection-sampling byte consumption and so
+/// depend on `μ`. This is not a soundness issue: the joins enforce that the sponge covers every
+/// consumed byte regardless of the declared sizes. Communicated alongside the proof; the verifier feeds them to
 /// [`assemble_e_provenance_verifier`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EncProofShape {
@@ -1446,9 +1440,7 @@ mod tests {
     use lib_q_stark_mersenne31::Mersenne31;
     use lib_q_stark_shake256::Shake256Hash;
     use lib_q_threshold_kem_lattice::kem::encode_msg;
-    use lib_q_zkp::stark::{
-        ConfigChallenge, ConfigDft, DefaultValMmcs, MembershipChallengeMmcs, MembershipPcs,
-    };
+    use lib_q_zkp::stark::{ConfigChallenge, ConfigDft, DefaultValMmcs};
 
     use super::*;
     use crate::logup_join::MU_BIT_BUS;
@@ -1458,29 +1450,30 @@ mod tests {
     // `ConfigChallenge = GF(p^6)` (~186 bits), NOT the value field `ConfigVal = GF(p^2)` (~62 bits).
     // The 62-bit challenge field was a hard ceiling on Fiat–Shamir/DEEP/FRI-fold soundness far below
     // 128, un-rescued by the m-challenge (which only amplifies the Layer-A ciphertext-grind term).
-    // `MembershipPcs` is the same value field / DFT / Merkle commitment as `DefaultPcs`; only the
-    // FRI challenge field is the larger extension. Mirrors the sibling membership STARK.
-    type Cfg = StarkConfig<MembershipPcs, ConfigChallenge, TestChallenger>;
+    // `ExtPcs` is the same value field / DFT / Merkle commitment as `DefaultPcs`; only the FRI
+    // challenge field is the larger extension. Mirrors the sibling membership STARK.
+    type ChallengeMmcs =
+        lib_q_stark_commit::ExtensionMmcs<ConfigVal, ConfigChallenge, DefaultValMmcs>;
+    type ExtPcs =
+        lib_q_stark_fri::TwoAdicFriPcs<ConfigVal, ConfigDft, DefaultValMmcs, ChallengeMmcs>;
+    type Cfg = StarkConfig<ExtPcs, ConfigChallenge, TestChallenger>;
 
     /// Assemble a `StarkConfig` from a set of FRI parameters (shared plumbing for the test and
     /// production configs).
-    fn config_from_fri(
-        fri_params: FriParameters<MembershipChallengeMmcs>,
-        val_mmcs: DefaultValMmcs,
-    ) -> Cfg {
+    fn config_from_fri(fri_params: FriParameters<ChallengeMmcs>, val_mmcs: DefaultValMmcs) -> Cfg {
         let dft = ConfigDft::default();
-        let pcs = MembershipPcs::new(dft, val_mmcs, fri_params);
+        let pcs = ExtPcs::new(dft, val_mmcs, fri_params);
         let base = Shake256Challenger32::<Mersenne31>::from_hasher(Vec::new(), Shake256Hash);
         StarkConfig::new(pcs, ComplexFieldChallenger::new(base))
     }
 
-    fn mmcs_pair() -> (DefaultValMmcs, MembershipChallengeMmcs) {
+    fn mmcs_pair() -> (DefaultValMmcs, ChallengeMmcs) {
         let shake = Shake256Hash {};
         let hash = lib_q_stark_symmetric::SerializingHasher::<Shake256Hash>::new(shake);
         let compress =
             lib_q_stark_symmetric::CompressionFunctionFromHasher::<Shake256Hash, 2, 32>::new(shake);
         let val_mmcs = DefaultValMmcs::new(hash, compress);
-        let challenge_mmcs = MembershipChallengeMmcs::new(val_mmcs.clone());
+        let challenge_mmcs = ChallengeMmcs::new(val_mmcs.clone());
         (val_mmcs, challenge_mmcs)
     }
 
@@ -1629,8 +1622,7 @@ mod tests {
         .is_ok()
     }
 
-    // ── Hiding-FRI (zero-knowledge) config: blinds the witness so the proof reveals nothing
-    //    about μ beyond the statement. Mirrors `compose::tests::test_batch_config_zk`. ──
+    // ── Hiding-FRI config, to show the prover refuses this assembly under one. ──
     type ZkValMmcs = lib_q_stark_merkle::MerkleTreeHidingMmcs<
         <ConfigVal as lib_q_stark_field::Field>::Packing,
         u8,
@@ -1641,7 +1633,7 @@ mod tests {
         4,
     >;
     // S1 fix (SECURITY_REVIEW §8): ZK path also runs over the GF(p^6) challenge extension, not the
-    // ~62-bit value field. Mirrors `MembershipZkChallengeMmcs`/`MembershipZkConfig`.
+    // ~62-bit value field. Mirrors `lib_q_zkp::stark::MembershipZkConfig`.
     type ZkChallengeMmcs = lib_q_stark_commit::ExtensionMmcs<ConfigVal, ConfigChallenge, ZkValMmcs>;
     type ZkPcs = lib_q_stark_fri::HidingFriPcs<
         ConfigVal,
@@ -1652,8 +1644,7 @@ mod tests {
     >;
     type ZkCfg = StarkConfig<ZkPcs, ConfigChallenge, TestChallenger>;
 
-    /// A hiding-FRI (zero-knowledge) config at test FRI params: `is_zk() == 1`, so the batch prover
-    /// blinds the trace + randomizes the quotient (μ is blinded). The ZK code path a deployment uses.
+    /// A hiding-FRI config at test FRI params (`is_zk() == 1`). Fixed seeds: test use only.
     fn zk_batch_config() -> ZkCfg {
         use lib_q_random::DeterministicRng;
         let shake = Shake256Hash {};
@@ -1675,22 +1666,16 @@ mod tests {
         StarkConfig::new(pcs, ComplexFieldChallenger::new(base))
     }
 
-    /// **Zero-knowledge round-trip.** The `e`-provenance proof proven + verified under the
-    /// **hiding-FRI** config (`is_zk() == 1`): the prover blinds every committed matrix and randomizes
-    /// the quotient, so the proof is zero-knowledge (μ is not revealed) while remaining sound. This
-    /// exercises the ZK code path the deployment gate uses; `#[ignore]` for wall-clock.
+    /// The assembly cannot be hidden: the μ bridge table is 16 rows, so a hiding PCS would reveal it,
+    /// and the batch prover refuses the whole proof instead of emitting one.
     #[test]
-    #[ignore = "heavy: hiding-FRI ZK config over the N=1024 e-provenance batch"]
-    fn e_provenance_zero_knowledge_round_trip() {
-        let t0 = test_t0();
-        let mu = [0x6Bu8; 32];
+    fn hiding_prover_refuses_the_assembly() {
         let config = zk_batch_config();
-        let (ct, shape, prover) = assemble_e_provenance_prover(&t0, &mu).expect("prover assembly");
-        let (global, prover_only) = build_preprocessed(&config, &prover.airs);
-        let common = CommonData::new(global, prover.lookups.clone());
+        let (_, _, prover) =
+            assemble_e_provenance_prover(&test_t0(), &[0x6Bu8; 32]).expect("prover assembly");
         let prover_data = ProverData {
-            common,
-            prover_only,
+            common: CommonData::new(None, prover.lookups.clone()),
+            prover_only: ProverOnlyData::empty(),
         };
         let instances: Vec<StarkInstance<'_, ZkCfg, EncProofAir>> = prover
             .airs
@@ -1705,33 +1690,10 @@ mod tests {
                 lookups: lk.clone(),
             })
             .collect();
-        let proof = prove_batch(&config, &instances, &prover_data).expect("prove_batch ZK");
-        // S2 fix (SECURITY_REVIEW §8): the verifier MUST NOT trust the prover's committed preprocessed
-        // (`prover_data.common`). The preprocessed carries the sponge round-constants / position column
-        // that pin `e = XOF(pk‖μ)`; trusting a prover-supplied commitment lets a malicious prover doctor
-        // it and make the sponge AIR accept `e ≠ XOF(pk‖μ)`. Instead the verifier REBUILDS the
-        // preprocessed independently from its own (public) AIRs, exactly as the non-ZK path does. This
-        // is sound AND loses no zero-knowledge: the preprocessed is public and secret-free, so its
-        // commitment is a deterministic function of the AIR set and reproducing it reveals nothing about
-        // μ — only the witness-bearing main/aux/quotient matrices need (and keep) their blinding. A fresh
-        // `zk_batch_config()` restarts the hiding MMCS's RNG at its fixed seed, so the verifier's
-        // preprocessed commitment is bit-identical to the prover's canonical one.
-        let verifier = assemble_e_provenance_verifier(&t0, &ct, shape);
-        let vconfig = zk_batch_config();
-        let (vglobal, _) = build_preprocessed(&vconfig, &verifier.airs);
-        let vcommon = CommonData::new(vglobal, verifier.lookups.clone());
-        assert!(
-            verify_batch(
-                &config,
-                &verifier.airs,
-                &proof,
-                &verifier.public_values,
-                &vcommon
-            )
-            .is_ok(),
-            "the e-provenance proof must verify under the hiding-FRI (zero-knowledge) config with a \
-             verifier-rebuilt (not prover-trusted) preprocessed commitment"
-        );
+        assert!(matches!(
+            prove_batch(&config, &instances, &prover_data),
+            Err(lib_q_plonky_uni_stark::ProverError::TraceTooShortToHide { height: 16, .. })
+        ));
     }
 
     /// **Round-trip through the real library API.** A genuine ciphertext's `e`

@@ -174,7 +174,7 @@ fn proof_field_elements_at_or_above_p_are_rejected_on_the_wire() {
         assert!(
             matches!(
                 Presentation::from_bytes(&wire_bytes),
-                Err(AnonError::Wire("non-canonical field element in proof"))
+                Err(AnonError::Wire("undecodable proof"))
             ),
             "limb {bad:#x} accepted"
         );

@@ -1,5 +1,8 @@
 # Security Review — `lib-q-threshold-kem-lattice` + `lib-q-zk-encryption-proof`
 
+> **Withdrawn (2026-12-22): the zero-knowledge statements below.** The assembly has tables too short
+> for a hiding PCS, so its proofs disclose `μ`; the batch prover now refuses it under a hiding config.
+
 **Date:** 2026-07-14
 **Reviewers:** in-house adversarial review (no external cryptographer available). Five independent
 expert lenses (KEM correctness/FO-CCA, threshold security, concrete lattice parameters, ZK/STARK

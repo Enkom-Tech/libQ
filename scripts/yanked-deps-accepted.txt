@@ -1,0 +1,6 @@
+# Published versions that name a crate yanked on purpose. Read by
+# scripts/ci-guard-yanked-deps.sh --published. Format: <crate>@<version> <dependency> | <reason>
+lib-q-aead@0.0.12 lib-q-duplex-aead | withdrawn as forgeable; optional, behind the off-by-default feature duplex-sponge-aead
+lib-q-aead@0.0.12 lib-q-rocca-s | withdrawn; optional, behind the off-by-default feature rocca-s
+lib-q-sca-test@0.0.12 lib-q-lattice-zkp | withdrawn as unsound; test tooling whose default feature privacy no longer resolves, fixed in 0.1.0-rc.1
+lib-q-sca-test@0.0.12 lib-q-ring-sig | withdrawn as unsound; test tooling whose default feature privacy no longer resolves, fixed in 0.1.0-rc.1

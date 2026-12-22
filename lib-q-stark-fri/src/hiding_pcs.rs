@@ -21,6 +21,20 @@ use tracing::{info_span, instrument};
 use crate::verifier::FriError;
 use crate::{FriParameters, FriProof, TwoAdicFriPcs};
 
+/// Safety margin (rows) added by [`min_hiding_rows`].
+pub const HIDING_MARGIN: usize = 16;
+
+/// Fewest trace rows `h` for which the hiding PCS hides a column.
+///
+/// Each committed column is masked by `h` random rows, but the verifier sees one evaluation per
+/// FRI query plus two out-of-domain points of `ext_degree` base coordinates each. With fewer
+/// masking rows than revealed evaluations the verifier can solve the linear system for the
+/// witness, so a prover MUST refuse (or pad to) any trace height below
+/// `num_queries + 2 * ext_degree + HIDING_MARGIN`.
+pub const fn min_hiding_rows(num_queries: usize, ext_degree: usize) -> usize {
+    num_queries + 2 * ext_degree + HIDING_MARGIN
+}
+
 /// A hiding FRI PCS. Both MMCSs must also be hiding; this is not enforced at compile time so it's
 /// the user's responsibility to configure.
 ///
@@ -50,6 +64,11 @@ impl<Val, Dft, InputMmcs, FriMmcs, R> HidingFriPcs<Val, Dft, InputMmcs, FriMmcs,
             num_random_codewords,
             rng: rng.into(),
         }
+    }
+
+    /// FRI queries per proof (each reveals one evaluation of every committed column).
+    pub fn num_queries(&self) -> usize {
+        self.inner.fri.num_queries
     }
 }
 
@@ -82,6 +101,10 @@ where
     type Error = FriError<FriMmcs::Error, InputMmcs::Error>;
 
     const ZK: bool = true;
+
+    fn min_hiding_trace_height(&self) -> usize {
+        min_hiding_rows(self.num_queries(), Challenge::DIMENSION)
+    }
 
     fn natural_domain_for_degree(&self, degree: usize) -> Self::Domain {
         <TwoAdicFriPcs<Val, Dft, InputMmcs, FriMmcs> as Pcs<Challenge, Challenger>>::natural_domain_for_degree(

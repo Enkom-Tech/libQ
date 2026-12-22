@@ -66,6 +66,13 @@
 #   YANK_GUARD_PUBLISHED_CRATES="name1 name2 ..." (mode 2 only) overrides crate-list discovery.
 #     (Mode 2 has no workspace-version knob: it resolves each crate's latest LIVE version from the
 #     registry response. Auditing the workspace version is the bug it was rewritten to fix.)
+#   YANK_GUARD_ACCEPTED=<file> (mode 2 only) replaces scripts/yanked-deps-accepted.txt.
+#
+# ACCEPTED FINDINGS (mode 2)
+# --------------------------
+# Withdrawing a crate means yanking it, and published versions that name it stay on the registry
+# for ever. Each such edge is listed in scripts/yanked-deps-accepted.txt by EXACT dependent
+# version, so a later release that repeats the edge still fails.
 #
 # Usage:
 #   bash scripts/ci-guard-yanked-deps.sh [REPO_ROOT]              # mode 1: Cargo.lock, every PR
@@ -78,6 +85,13 @@ set -o pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UA="lib-q-ci-yank-guard/1.0 (+https://github.com/enkom-tech/libQ; accounts@enkom.tech)"
 API_BASE="https://crates.io/api/v1/crates"
+
+# is_accepted <crate>@<version> <dependency>: the edge is listed as "<crate>@<version> <dependency> | <reason>".
+is_accepted() {
+  local list="${YANK_GUARD_ACCEPTED:-$SCRIPT_DIR/yanked-deps-accepted.txt}"
+  [[ -f "$list" ]] || return 1
+  awk -F'|' -v edge="$1 $2" '{ sub(/[[:space:]]+$/, "", $1) } $1 == edge && $2 ~ /[^[:space:]]/ { found = 1 } END { exit !found }' "$list"
+}
 
 # fetch_crate_json <crate-name>
 # Prints the crate's crates.io JSON on stdout. Returns 0 on a usable response, 3 when crates.io
@@ -453,6 +467,10 @@ published_mode() {
       fi
       any_live="$(printf '%s' "$depjson" | jq -r '[.versions[] | select(.yanked == false)] | length')"
       if [[ "$any_live" == "0" ]]; then
+        if is_accepted "$name@$auditver" "$dep"; then
+          echo "  ACCEPTED: $name@$auditver -> $dep (yanked-deps-accepted.txt)"
+          continue
+        fi
         PROBLEMS=$((PROBLEMS + 1))
         FAILS+=("$name@$auditver -> $dep: dependency crate is FULLY YANKED (no live version anywhere) while $name@$auditver is still live -- registry drift")
       fi
@@ -691,6 +709,21 @@ JSON
     echo "  MUTATION-CHECK FAIL (L): expected exactly 1 crate to be audited at its live version (AUDITED=${AUDITED:-unset})"
     problems=1
   fi
+
+  # === Case Q: an accepted edge is silent for exactly the listed version. Same drift as case J; a
+  # list naming that version passes it, a list naming another version (or giving no reason) fires. ===
+  cases=$((cases + 1))
+  local list expect
+  for list in "0.0.10 lib-q-bad-dep | withdrawn:0" "0.0.9 lib-q-bad-dep | withdrawn:1" "0.0.10 lib-q-bad-dep |:1"; do
+    expect="${list##*:}"
+    printf 'lib-q-live-consumer@%s\n' "${list%:*}" > "$tmp/accepted.txt"
+    YANK_GUARD_ACCEPTED="$tmp/accepted.txt" YANK_GUARD_PUBLISHED_CRATES="lib-q-live-consumer" \
+      YANK_GUARD_FIXTURE_DIR="$fixtures" published_mode "$tmp" >/dev/null
+    if [[ $PROBLEMS -ne $expect ]]; then
+      echo "  MUTATION-CHECK FAIL (Q): accepted list '${list%:*}' must give $expect problem(s), got $PROBLEMS"
+      problems=1
+    fi
+  done
 
   # === Case M: a crate with NO live version anywhere -> nothing to audit, and auditing nothing at
   # all must FAIL rather than report a clean registry. This is the tripwire that would have made

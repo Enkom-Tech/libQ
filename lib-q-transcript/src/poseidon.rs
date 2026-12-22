@@ -2,7 +2,7 @@
 //!
 //! [`PoseidonTranscript`] realises the [`DuplexTranscript`] discipline with `Unit = PoseidonField`
 //! (`Complex<Mersenne31>` = GF(p²)). It uses the **same** Poseidon-256 permutation (state width 7,
-//! rate 2, capacity 5) the membership / mVE AIRs constrain, so it is the value-level reference an
+//! rate 2, capacity 5) the membership AIR constrains, so it is the value-level reference an
 //! in-circuit transcript can re-derive: the construction is a Poseidon hash *chain* over a
 //! length-prefixed, domain-separated encoding — exactly the shape an AIR enforces.
 //!

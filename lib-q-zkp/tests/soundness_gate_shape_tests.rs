@@ -11,25 +11,26 @@ use lib_q_stark_baby_bear::BabyBear;
 use lib_q_stark_field::TwoAdicField;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_mersenne31::Mersenne31;
+use lib_q_zkp::air::narrow_credential_baby_bear::{
+    CredentialBounds, CredentialWitness, credential_trace_height, prove_credential_bb_zk,
+};
 use lib_q_zkp::air::unlinkable_membership_baby_bear::{
     CTX_ELEMS as BB_CTX_ELEMS, SECRET_T_ELEMS as BB_SECRET_T_ELEMS, membership_leaf_bb,
 };
 use lib_q_zkp::air::wide_merkle_path_baby_bear::WideDigestBb;
 use lib_q_zkp::air::{CTX_ELEMS, SECRET_T_ELEMS, WideDigest, membership_leaf};
 use lib_q_zkp::membership::{
-    MAX_DEPTH, MembershipWitness, membership_signal, prove_unlinkable_membership,
-    prove_unlinkable_membership_zk,
+    MAX_DEPTH, MembershipWitness, membership_signal, prove_unlinkable_membership_zk,
 };
 use lib_q_zkp::merkle::WidePoseidonMerkleTree;
-use lib_q_zkp::merkle_baby_bear::{WidePoseidonMerkleTreeBb, wide_node_hash_bb};
-use lib_q_zkp::stark::{MembershipConfig, MembershipZkConfig};
+use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
+use lib_q_zkp::stark::MembershipZkConfig;
 use lib_q_zkp::stark_baby_bear::{
-    default_config_bb, default_zk_config_bb, prove_membership_bb, prove_membership_bb_zk,
-    verify_membership_bb,
+    MIN_ZK_DEPTH, ZkProfileBb, prove_membership_bb_zk, verify_membership_bb_zk,
 };
 use soundness_gate::{
-    ARM_A_LDE_TWO_ADICITY, ARM_A_MAX_TRACE_ROWS, ARM_B_LDE_TWO_ADICITY, ProvenArm,
-    arm_a_membership, arm_a_membership_zk, arm_b_membership, arm_b_membership_zk,
+    ARM_A_LDE_TWO_ADICITY, ARM_A_ZK_MAX_TRACE_ROWS, ARM_B_LDE_TWO_ADICITY, ProvenArm,
+    arm_a_membership_zk, arm_b_membership_zk, phone_profile_zk,
 };
 
 /// Tree depth the shape is measured at. `l` depends on the AIR width, not on the depth; the LDE
@@ -57,8 +58,8 @@ fn lde_log2(fold_rounds: usize, arm: &ProvenArm) -> usize {
     fold_rounds + arm.log_blowup
 }
 
-fn expected_lde_log2(arm: &ProvenArm) -> usize {
-    DEPTH.ilog2() as usize + usize::from(arm.zk) + arm.log_blowup
+fn expected_lde_log2(arm: &ProvenArm, rows: usize) -> usize {
+    rows.ilog2() as usize + usize::from(arm.zk) + arm.log_blowup
 }
 
 /// The gate prices FRI on ONE batched word (BCGM Lemma 9.3 + BCIKS20 Thm 8.3, no `beta^2` roll-in),
@@ -107,23 +108,6 @@ fn arm_b_secret() -> [BabyBear; BB_SECRET_T_ELEMS] {
     core::array::from_fn(|i| BabyBear::new(31 * i as u32 + 5))
 }
 
-fn arm_b_witness() -> ArmBWitness {
-    let mut secrets: Vec<[BabyBear; BB_SECRET_T_ELEMS]> = (0..1u32 << DEPTH)
-        .map(|s| core::array::from_fn(|i| BabyBear::new(s * 7 + i as u32 + 1)))
-        .collect();
-    secrets[3] = arm_b_secret();
-    let leaves: Vec<WideDigestBb> = secrets.iter().map(membership_leaf_bb).collect();
-    let tree = WidePoseidonMerkleTreeBb::from_leaf_digests(&leaves).expect("tree");
-    let (bits, sibs) = tree.path(3).expect("path");
-    ArmBWitness {
-        t: secrets[3],
-        ctx: core::array::from_fn(|i| BabyBear::new(100 + i as u32)),
-        bits,
-        sibs,
-        root: tree.root(),
-    }
-}
-
 /// An Arm B path of any depth, built by folding the leaf with arbitrary siblings (no `2^depth`
 /// tree), in the tree's own orientation: bit set means the running node is the right child.
 fn arm_b_synthetic_witness(depth: usize) -> ArmBWitness {
@@ -152,28 +136,9 @@ fn arm_b_synthetic_witness(depth: usize) -> ArmBWitness {
 }
 
 #[test]
-fn arm_a_transparent_shape_matches_the_gate() {
-    let arm = arm_a_membership();
-    let (_, zkp) = prove_unlinkable_membership(&arm_a_witness()).expect("prove");
-    let proof = zkp.to_stark_proof::<MembershipConfig>().expect("decode");
-    assert_eq!(stark_openings(&proof.opened_values), arm.batched_openings);
-    let rounds = proof.opening_proof.commit_phase_commits.len();
-    assert_eq!(lde_log2(rounds, &arm), expected_lde_log2(&arm));
-    assert_single_lde_height(
-        proof
-            .opening_proof
-            .query_proofs
-            .iter()
-            .flat_map(|q| q.input_proof.iter().map(|b| b.opening_proof.len())),
-        lde_log2(rounds, &arm),
-    );
-}
-
-#[test]
 fn arm_a_zk_shape_matches_the_gate() {
     let arm = arm_a_membership_zk();
-    let (_, zkp) =
-        prove_unlinkable_membership_zk(&arm_a_witness(), [1; 32], [2; 32]).expect("prove");
+    let (_, zkp) = prove_unlinkable_membership_zk(&arm_a_witness()).expect("prove");
     let proof = zkp.to_stark_proof::<MembershipZkConfig>().expect("decode");
     let (hiding, fri) = &proof.opening_proof;
     assert_eq!(
@@ -182,7 +147,7 @@ fn arm_a_zk_shape_matches_the_gate() {
     );
     assert_eq!(
         lde_log2(fri.commit_phase_commits.len(), &arm),
-        expected_lde_log2(&arm)
+        expected_lde_log2(&arm, ARM_A_ZK_MAX_TRACE_ROWS)
     );
     assert_single_lde_height(
         fri.query_proofs
@@ -193,11 +158,11 @@ fn arm_a_zk_shape_matches_the_gate() {
 }
 
 #[test]
-fn arm_b_transparent_shape_matches_the_gate() {
-    let arm = arm_b_membership();
-    let w = arm_b_witness();
-    let (_, proof) = prove_membership_bb(
-        &default_config_bb(),
+fn arm_b_zk_shape_matches_the_gate() {
+    let arm = arm_b_membership_zk();
+    let w = arm_b_synthetic_witness(MIN_ZK_DEPTH);
+    let (_, proof) = prove_membership_bb_zk(
+        ZkProfileBb::DEFAULT,
         &w.t,
         &w.ctx,
         &w.bits,
@@ -205,26 +170,6 @@ fn arm_b_transparent_shape_matches_the_gate() {
         &w.root,
     )
     .expect("prove");
-    assert_eq!(stark_openings(&proof.opened_values), arm.batched_openings);
-    let rounds = proof.opening_proof.commit_phase_commits.len();
-    assert_eq!(lde_log2(rounds, &arm), expected_lde_log2(&arm));
-    assert_single_lde_height(
-        proof
-            .opening_proof
-            .query_proofs
-            .iter()
-            .flat_map(|q| q.input_proof.iter().map(|b| b.opening_proof.len())),
-        lde_log2(rounds, &arm),
-    );
-}
-
-#[test]
-fn arm_b_zk_shape_matches_the_gate() {
-    let arm = arm_b_membership_zk();
-    let w = arm_b_witness();
-    let config = default_zk_config_bb([1; 32], [2; 32]);
-    let (_, proof) =
-        prove_membership_bb_zk(&config, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root).expect("prove");
     let (hiding, fri) = &proof.opening_proof;
     assert_eq!(
         stark_openings(&proof.opened_values) + hiding_openings(hiding),
@@ -232,7 +177,7 @@ fn arm_b_zk_shape_matches_the_gate() {
     );
     assert_eq!(
         lde_log2(fri.commit_phase_commits.len(), &arm),
-        expected_lde_log2(&arm)
+        expected_lde_log2(&arm, MIN_ZK_DEPTH)
     );
     assert_single_lde_height(
         fri.query_proofs
@@ -242,12 +187,53 @@ fn arm_b_zk_shape_matches_the_gate() {
     );
 }
 
-/// The gate's trace-height limits are the code's: Arm A's is `MAX_DEPTH` (a power of two, so the
-/// padded height never exceeds it) and the two-adicity limits are the fields' own.
+/// The phone profile as the gate prices it: query count, final polynomial length and fold rounds
+/// measured from a real S2 credential proof, whose batched openings stay within the priced `l`.
+#[test]
+fn phone_profile_shape_matches_the_gate() {
+    let arm = phone_profile_zk();
+    let witness = CredentialWitness {
+        t: arm_b_secret(),
+        attrs: core::array::from_fn(|i| BabyBear::new(i as u32 + 1)),
+        path_bits: vec![false; DEPTH],
+        siblings: vec![WideDigestBb::default(); DEPTH],
+    };
+    let (_, proof) = prove_credential_bb_zk(
+        ZkProfileBb::PHONE,
+        &witness,
+        &core::array::from_fn(|i| BabyBear::new(100 + i as u32)),
+        &CredentialBounds::OPEN,
+        &core::array::from_fn(|i| BabyBear::new(200 + i as u32)),
+    )
+    .expect("prove");
+    let (hiding, fri) = &proof.opening_proof;
+    assert!(stark_openings(&proof.opened_values) + hiding_openings(hiding) <= arm.batched_openings);
+    assert_eq!(fri.query_proofs.len(), arm.num_queries);
+    assert_eq!(fri.final_poly.len(), 1 << arm.log_final_poly_len);
+    let lde_log2 =
+        credential_trace_height(DEPTH).ilog2() as usize + usize::from(arm.zk) + arm.log_blowup;
+    assert_eq!(
+        fri.commit_phase_commits.len(),
+        lde_log2 - arm.log_blowup - arm.log_final_poly_len
+    );
+    assert_single_lde_height(
+        fri.query_proofs
+            .iter()
+            .flat_map(|q| q.input_proof.iter().map(|b| b.opening_proof.1.len())),
+        lde_log2,
+    );
+}
+
+/// The gate's trace-height limits are the code's: Arm A pads to its hiding floor, which is at
+/// least `MAX_DEPTH`, and the two-adicity limits are the fields' own.
 #[test]
 fn trace_height_limits_match_the_code() {
-    assert_eq!(ARM_A_MAX_TRACE_ROWS, MAX_DEPTH);
     assert!(MAX_DEPTH.is_power_of_two());
+    // The hiding prover pads every depth up to `MAX_DEPTH` to its hiding floor.
+    assert_eq!(
+        ARM_A_ZK_MAX_TRACE_ROWS,
+        lib_q_zkp::membership::MIN_ZK_DEPTH.max(MAX_DEPTH)
+    );
     assert_eq!(
         ARM_A_LDE_TWO_ADICITY,
         <Complex<Mersenne31> as TwoAdicField>::TWO_ADICITY
@@ -262,13 +248,15 @@ fn trace_height_limits_match_the_code() {
 /// proof whose trace is taller than `MAX_DEPTH` rows.
 #[test]
 fn arm_b_verifier_accepts_a_trace_taller_than_max_depth() {
-    let depth = 2 * MAX_DEPTH;
+    let depth = 2 * MIN_ZK_DEPTH;
+    assert!(depth > MAX_DEPTH);
     let w = arm_b_synthetic_witness(depth);
-    let config = default_config_bb();
+    let profile = ZkProfileBb::DEFAULT;
     let (nullifier, proof) =
-        prove_membership_bb(&config, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root).expect("prove");
-    assert_eq!(1usize << proof.degree_bits, depth);
-    assert!(verify_membership_bb(
-        &config, &proof, &w.root, &w.ctx, &nullifier
+        prove_membership_bb_zk(profile, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root).expect("prove");
+    // The hiding PCS commits twice the trace height.
+    assert_eq!(1usize << (proof.degree_bits - 1), depth);
+    assert!(verify_membership_bb_zk(
+        profile, &proof, &w.root, &w.ctx, &nullifier
     ));
 }

@@ -145,7 +145,7 @@ mod tests {
     use crate::air::anon_v1_trace::testutil::*;
     use crate::air::narrow_credential_baby_bear::{RANGE_BITS, RANGE_LIMIT};
     use crate::check_constraints;
-    use crate::stark_baby_bear::default_zk_config_bb;
+    use crate::stark_baby_bear::ZkProfileBb;
     use lib_q_stark_field::{PrimeCharacteristicRing, PrimeField32};
 
     const BOUNDS: CredentialBounds = CredentialBounds {
@@ -187,12 +187,14 @@ mod tests {
     #[test]
     fn public_cells_are_bound() {
         let (_, _, trace, st) = good(11);
-        // L, the four bounds, issuer (signal is transcript-bound only).
+        // Every cell of L, the four bounds and the issuer (the signal, after them, is
+        // transcript-bound only).
+        let signal_start = V1Kind::Issuance.layout().signal;
         assert_public_bound(
             &ISSUANCE_AIR,
             &trace,
             &issuance_public_values(&st),
-            &[0, 8, 9, 10, 11, 12, 13, 16],
+            &(0..signal_start).collect::<Vec<_>>(),
         );
     }
 
@@ -289,7 +291,7 @@ mod tests {
 
     #[test]
     fn zk_roundtrip_binding_and_tamper() {
-        let cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
+        let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let (w, iss) = (witness(22), cells::<6>(72));
         let (st, proof) =
             prove_issuance_zk(&cfg, &w, &iss, &BOUNDS, &cells::<8>(23)).expect("prove");

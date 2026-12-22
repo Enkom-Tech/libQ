@@ -93,7 +93,6 @@ wasm = [
     "lib-q-utils/wasm_js",
     "lib-q-sig/wasm",
     "lib-q-sig/slh-dsa-wasm",
-    "lib-q-zkp/wasm",
     "lib-q-aead/wasm",
     "lib-q-hpke?/wasm",
     "lib-q-hqc?/wasm",
@@ -142,7 +141,6 @@ zkp-plonky-lookup = ["zkp", "lib-q-zkp/plonky-lookup"]
 zkp-plonky-uni-stark = ["zkp", "lib-q-zkp/plonky-uni-stark"]
 zkp-plonky-batch-stark = ["zkp", "lib-q-zkp/plonky-batch-stark"]
 zkp-parallel = ["zkp", "lib-q-zkp/parallel"]
-zkp-recursive-experimental = ["zkp", "lib-q-zkp/recursive-proofs-experimental"]
 
 # Random number generation features
 # Note: getrandom requires std in this configuration

@@ -169,7 +169,7 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
 - [x] Zero-knowledge proofs (zk-STARKs)
   - [x] Core STARK implementation
   - [x] Proof generation and verification
-  - [x] WASM compatibility (lib-q-zkp wasm feature)
+  - [x] WASM compatibility (compiles for wasm32; no JavaScript bindings)
   - [x] Integration with post-quantum crypto (SHAKE256, Mersenne31)
 - [x] Module-lattice / sigma ZKP research path: **removed** (`lib-q-lattice-zkp` and `lib-q-ring-sig`; audit found unsound parameters and missing zero-knowledge); a sound redesign is not scheduled
   - [ ] Protocol-level hardening, parameter audit, and API stability (research-grade today)
@@ -185,7 +185,7 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
 > do not treat any of these as load-bearing, and do not hide their residual implementation risk.
 
 - [ ] **Unlinkable set-membership STARK** (`lib-q-zkp`, Fiat-Shamir domain `libq.zkfri.membership.v0`)
-  - [x] Construction implemented (transparent STARK, two field/hash arms)
+  - [x] Construction implemented (hiding STARK, two field/hash arms)
   - [x] Negative-proof matrix + proof-determinism tests
   - [ ] **Arm A** — value field `Complex<Mersenne31>` = GF(p²); FRI challenge field = degree-3
     extension GF(p⁶) (~186 bits). Reaches **128-bit post-quantum *only at the PCS/commitment layer***
@@ -198,21 +198,12 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
     capped at ~116-bit conjectured / ~99-bit provable. The Poseidon2 round-count soundness (obligations
     **O1/O4**) is **STILL UNVERIFIED** — this is **not** a complete soundness proof.
   - [ ] Human cryptographer sign-off (membership freeze gate; not peer-reviewed — ePrint submission desk-rejected, self-published preprint instead)
-- [ ] **Verifiable rekey / multi-recipient verifiable encryption** (`lib-q-mve`, crates.io-only)
-  - [x] mVE-v0 construction implemented: a producer distributes a fresh group key `K` to many
-    recipients (each wrapped under that recipient's ML-KEM update key) with a **single proof** that
-    every recipient receives the **same** `K`, checkable by an untrusted relay **without** learning
-    `K` (insider-robustness / anti-split)
-  - [ ] In-circuit binding of each `ss_i` to its KEM ciphertext is **NOT** proven (backstopped by the
-    recipient commitment check, mve-rekey-v0 §4.3/§6); shares the membership AIR's unverified
-    Poseidon-256-over-GF(p²) obligations
-  - [ ] Human cryptographer sign-off (`docs/mve-freeze-gate-review.md` M1–M4)
 - [ ] **Shared Fiat-Shamir duplex transcript** (`lib-q-transcript`, `no_std` + `alloc`, crates.io-only)
   - [x] One hash-agnostic chaining-value duplex transcript discipline; two instantiations —
     `K12Transcript` (out-of-circuit, KangarooTwelve) and `PoseidonTranscript` (in-circuit,
     Poseidon-256, behind the `poseidon` feature)
   - [ ] Construction + label domain-separation strings are engineering drafts; **not** a certified
-    Fiat-Shamir transform. Deliberately **not** retrofitted into the frozen `lib-q-mve` / membership
+    Fiat-Shamir transform. Deliberately **not** retrofitted into the frozen membership
     wire formats
   - [ ] Human cryptographer sign-off on the construction + labels
 

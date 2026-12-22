@@ -32,6 +32,14 @@ Log file: `scripts/publish-npm-ordered.log`.
 
 The script skips packages that are already published at the target version (npm 403 “cannot publish over”).
 
+## Prereleases and the `latest` tag
+
+A version with a `-` (for example `0.1.0-rc.1`) is published under the dist-tag `next`, by CD and by the script: npm refuses a prerelease without an explicit tag. A first publication by hand needs it too (`npm publish <tarball> --access public --tag next`).
+
+`latest` stays on 0.0.12 while 0.1.0-rc.1 is under `next`; a release candidate is installed only by naming it (`npm install @lib-q/core@0.1.0-rc.1`). `@lib-q/ml-dsa` has no earlier version, so npm may also point `latest` at its first publication.
+
+`@lib-q/core` 0.0.10–0.0.12 export the preimage prover, which reveals the secret (see [CHANGELOG.md](../CHANGELOG.md)). On 2026-12-22 `@lib-q/core` 0.0.12, the version `latest` names, carried no deprecation notice. Deprecating it and `@lib-q/zkp` (which gets no new version) is a manual step with an npm login; trusted publishing cannot do it.
+
 ## Package list (CD order)
 
 | npm package | Crate / directory | Notes |
@@ -45,7 +53,6 @@ The script skips packages that are already published at the target version (npm 
 | `@lib-q/fn-dsa` | `lib-q-fn-dsa` | |
 | `@lib-q/aead` | `lib-q-aead` | `wasm,saturnin,romulus` |
 | `@lib-q/hpke` | `lib-q-hpke` | |
-| `@lib-q/zkp` | `lib-q-zkp` | |
 | `@lib-q/random` | `lib-q-random` | |
 | `@lib-q/hqc` | `lib-q-hqc` | |
 | `@lib-q/slh-dsa` | `lib-q-slh-dsa` | |
@@ -64,7 +71,7 @@ The script skips packages that are already published at the target version (npm 
 | `@lib-q/ml-dsa` | `lib-q-ml-dsa` | `wasm`; ML-DSA-65 |
 | `@lib-q/jose` | `npm/lib-q-jose` | JavaScript only; exact dependency on `@lib-q/sig` at the same version; publishes after the WASM matrix |
 
-**Total: 27 packages** (indices 0–26 in `publish-npm-ordered.sh`). See [npm-coverage.md](npm-coverage.md).
+**Total: 26 packages** (indices 0–25 in `publish-npm-ordered.sh`). See [npm-coverage.md](npm-coverage.md).
 `@lib-q/fhe` and `@lib-q/threshold-kem` were withdrawn and removed in 0.0.10 — see
 [Removed crates](npm-coverage.md#removed-crates).
 

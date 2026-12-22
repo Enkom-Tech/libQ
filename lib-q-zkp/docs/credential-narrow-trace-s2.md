@@ -82,7 +82,7 @@ same as S1.
 ## 2. Measurements (MEASURED, this VM, not a phone)
 
 Host: 2-vCPU microVM, `AMD EPYC` (cpuinfo), x86_64, single thread, release profile, no
-`target-cpu=native`. The hiding (ZK) config `default_zk_config_bb` is used: blowup 16, 96 queries,
+`target-cpu=native`. The hiding (ZK) profile `ZkProfileBb::DEFAULT` is used: blowup 16, 96 queries,
 PoW 20, degree-8 challenge field, SHAKE256 Merkle with salted leaves. These are VM numbers. Only the
 size column carries over to a phone (section 3).
 
@@ -220,8 +220,8 @@ claim is made.
 - **R5, depth and height.** The depth is pinned by `rem` on row 0, and the root check is gated
   on `rem == 0`. As for S1, the trace height is not bound to the depth, so extra `PAD` rows are
   harmless but change `|D|` in the soundness accounting.
-- **R6, zero knowledge.** Only the hiding config may be used for presentations. The transparent
-  `prove_credential_bb` is for measurement only and leaks the witness through openings. Attributes
+- **R6, zero knowledge.** Presentations are proven with the hiding config only
+  (`prove_credential_bb_zk`); there is no transparent prover. Attributes
   are constant columns, and leakage through OOD openings relies on the hiding PCS's randomisation,
   the same assumption as the membership arms.
 - **R7, inherited.** Poseidon2 round-count obligations O1/O4 and the FRI soundness accounting of

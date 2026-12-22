@@ -140,8 +140,8 @@ is `t` (3 elements). (O3 covers cross-preimage separation.)
 ## 4. Proof envelope — `MembershipProofEnvelopeV0` (FROZEN header)
 
 The raw `postcard(StarkProof)` bytes carry **neither** the public statement **nor** the
-`ProofMetadata{tree_depth, digest_width, zk}` the verifier needs to reconstruct the AIR and pick
-the STARK config type. The envelope prepends an **8-byte frozen header** so a byte-only (FFI)
+`ProofMetadata{tree_depth, digest_width}` the verifier needs to reconstruct the AIR. The
+envelope prepends an **8-byte frozen header** so a byte-only (FFI)
 consumer can verify from `&[u8]` alone.
 
 | Offset | Width | Field | Notes |
@@ -149,13 +149,30 @@ consumer can verify from `&[u8]` alone.
 | `0` | `1` | `envelope_version` | `= 0x01` (`MEMBERSHIP_ENVELOPE_VERSION`). `0x00` reserved. |
 | `1` | `1` | `tree_depth` | Real Merkle path depth, `1..=MAX_DEPTH` (`MAX_DEPTH = 64`). |
 | `2` | `1` | `digest_width` | `= 5` (`WIDE_DIGEST_ELEMS`). Other values rejected. |
-| `3` | `1` | `flags` | bit `0` = `zk` (hiding/ZK proof); bits `1..7` **reserved = 0** (set ⇒ reject). |
+| `3` | `1` | `flags` | `= 0x01`: bit `0` = `zk` (hiding proof), **must be set**; bits `1..7` reserved = 0. Any other value is rejected. |
 | `4` | `4` | `proof_len` | `u32` little-endian = `proof_bytes.len()`. |
 | `8` | `proof_len` | `proof_bytes` | `postcard(StarkProof)` — **opaque, NOT frozen** (proof math/length is a parameter of the proof system per unlinkable-membership-v0 §7). |
 
 `tree_depth` is **authenticated** at verify time against the proof's actual STARK trace height
-(`1 << degree_bits == next_pow2(tree_depth)`; ZK path: `== 2·next_pow2(tree_depth)`) — the
-depth-confusion guard (O5). `digest_width ≠ 5` and the `zk` flag mismatch both fail closed.
+(`1 << degree_bits == 2·max(next_pow2(tree_depth), 128)`) — the depth-confusion guard (O5).
+`digest_width ≠ 5` and a clear hiding flag both fail closed.
+
+> **Transparent proofs are no longer accepted.** Earlier revisions also accepted `flags = 0`, a
+> proof made with a non-hiding PCS, which opens witness values: whoever held such a proof could
+> learn `t`. The transparent prover and verifier are removed. Treat the `t` behind any transparent
+> membership proof as disclosed. The layout and version byte are unchanged.
+
+> **In-place change before launch (ZK depth rule).** An earlier revision checked the ZK path as
+> `== 2·next_pow2(tree_depth)`, padding to as few as 8 rows. Such a hiding proof reveals more
+> evaluations than it has masking rows, so a verifier can solve for `t`. The rule is **replaced,
+> not versioned**: the wire version string, the envelope version byte and the envelope layout are
+> unchanged, and **every hiding proof produced before the change stops verifying**; treat the `t`
+> behind such a proof as disclosed.
+>
+> The same change gave proof-body field elements exactly one encoding: `Mersenne31` zero is
+> written as `0` (earlier builds could write `p = 2³¹−1`) and a value `>= p` is refused. An
+> earlier proof body that carries `p`, transparent ones included, no longer decodes. The body is
+> not a frozen item (§6); this is recorded because old proofs are affected.
 
 Codec: `membership::encode_membership_envelope` / `decode_membership_envelope`.
 
@@ -175,11 +192,11 @@ pub fn verify_membership_envelope(
 
 This is the single entry point a consumer `Verify(root, ctx, nullifier, signal, proof) → bool` FFI
 seam needs. The consumer builds `signal` from the payload it received (§2.2).
-Internally: `decode_membership_envelope` → `verify_unlinkable_membership_bytes` →
-transparent/hiding verifier (selected by the `zk` flag) on the production config.
+Internally: `decode_membership_envelope` → `verify_unlinkable_membership_bytes` → the hiding
+verifier on the production config.
 
-Provers emit the wire with `prove_unlinkable_membership` (transparent) or
-`prove_unlinkable_membership_zk_auto` (hiding; OS-CSPRNG seeds) → `encode_membership_envelope`.
+Provers emit the wire with `prove_unlinkable_membership_zk` (OS-CSPRNG seeds) →
+`encode_membership_envelope`.
 
 ---
 
@@ -192,8 +209,8 @@ Provers emit the wire with `prove_unlinkable_membership` (transparent) or
 - **NOT frozen:** the opaque FRI/STARK proof body bytes and their length; the Poseidon-256
   parameters (round counts) pending O1; the concrete FRI parameters (a `lib-q-zk-fri` parameter
   row per §7 "suite agility"). A change to any frozen item requires a new wire version byte,
-  with the one recorded exception in §2: the pre-launch in-place replacement of the 96-byte
-  signal-less statement.
+  with two recorded pre-launch exceptions: the in-place replacement of the 96-byte signal-less
+  statement (§2) and of the ZK depth rule (§4).
 
 ## 7. Tier / sign-off status
 

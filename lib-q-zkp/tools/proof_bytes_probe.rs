@@ -23,15 +23,14 @@ use lib_q_zkp::air::unlinkable_membership_baby_bear::{
 use lib_q_zkp::air::wide_merkle_path_baby_bear::WideDigestBb;
 use lib_q_zkp::air::{CTX_ELEMS, SECRET_T_ELEMS, WideDigest, membership_leaf};
 use lib_q_zkp::membership::{
-    MembershipWitness, membership_signal, prove_unlinkable_membership,
-    prove_unlinkable_membership_zk, verify_unlinkable_membership, verify_unlinkable_membership_zk,
+    MembershipWitness, membership_signal, prove_unlinkable_membership_zk,
+    verify_unlinkable_membership_zk,
 };
 use lib_q_zkp::merkle::wide_node_hash;
 use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
-use lib_q_zkp::stark::{MembershipConfig, MembershipZkConfig};
+use lib_q_zkp::stark::MembershipZkConfig;
 use lib_q_zkp::stark_baby_bear::{
-    default_config_bb, default_zk_config_bb, prove_membership_bb, prove_membership_bb_zk,
-    verify_membership_bb, verify_membership_bb_zk,
+    MIN_ZK_DEPTH, ZkProfileBb, prove_membership_bb_zk, verify_membership_bb_zk,
 };
 
 /// Tree depths measured: one trace row per level, so these are the trace heights.
@@ -43,8 +42,8 @@ fn bytes<T: serde::Serialize>(part: &T) -> usize {
 
 /// Prints one CSV row and asserts that the parts are the whole proof.
 ///
-/// `$fri` is the FRI proof, `$hiding` the bytes of the hiding PCS's own opened values (0 for the
-/// transparent PCS). Postcard writes a struct or tuple as its fields, so the parts are exhaustive.
+/// `$fri` is the FRI proof, `$hiding` the bytes of the hiding PCS's own opened values. Postcard
+/// writes a struct or tuple as its fields, so the parts are exhaustive.
 macro_rules! report {
     ($arm:expr, $depth:expr, $proof:expr, $fri:expr, $hiding:expr) => {{
         let proof = $proof;
@@ -160,20 +159,7 @@ fn proof_bytes_by_part() {
     for depth in DEPTHS {
         let (witness, root) = arm_a_witness(depth);
 
-        let (nullifier, zkp) = prove_unlinkable_membership(&witness).expect("prove arm A");
-        let verified =
-            verify_unlinkable_membership(&zkp, &root, &witness.ctx, &nullifier, &witness.signal);
-        assert!(verified.expect("verify arm A"));
-        let proof = zkp.to_stark_proof::<MembershipConfig>().expect("decode");
-        assert_eq!(
-            bytes(&proof),
-            zkp.data.len(),
-            "wire payload is not the STARK proof"
-        );
-        report!("arm_a", depth, &proof, &proof.opening_proof, 0);
-
-        let (nullifier, zkp) =
-            prove_unlinkable_membership_zk(&witness, [1; 32], [2; 32]).expect("prove arm A zk");
+        let (nullifier, zkp) = prove_unlinkable_membership_zk(&witness).expect("prove arm A zk");
         let verified =
             verify_unlinkable_membership_zk(&zkp, &root, &witness.ctx, &nullifier, &witness.signal);
         assert!(verified.expect("verify arm A zk"));
@@ -186,22 +172,14 @@ fn proof_bytes_by_part() {
         let (hiding, fri) = &proof.opening_proof;
         report!("arm_a_zk", depth, &proof, fri, bytes(hiding));
 
-        let w = arm_b_witness(depth);
-
-        let config = default_config_bb();
+        // The hiding Arm B prover needs a path at least as long as its hiding floor.
+        let w = arm_b_witness(depth.max(MIN_ZK_DEPTH));
+        let profile = ZkProfileBb::DEFAULT;
         let (nullifier, proof) =
-            prove_membership_bb(&config, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root).expect("prove");
-        assert!(verify_membership_bb(
-            &config, &proof, &w.root, &w.ctx, &nullifier
-        ));
-        report!("arm_b", depth, &proof, &proof.opening_proof, 0);
-
-        let config = default_zk_config_bb([1; 32], [2; 32]);
-        let (nullifier, proof) =
-            prove_membership_bb_zk(&config, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root)
+            prove_membership_bb_zk(profile, &w.t, &w.ctx, &w.bits, &w.sibs, &w.root)
                 .expect("prove zk");
         assert!(verify_membership_bb_zk(
-            &config, &proof, &w.root, &w.ctx, &nullifier
+            profile, &proof, &w.root, &w.ctx, &nullifier
         ));
         let (hiding, fri) = &proof.opening_proof;
         report!("arm_b_zk", depth, &proof, fri, bytes(hiding));

@@ -3,13 +3,13 @@
 lib-Q ships **two release surfaces**:
 
 1. **crates.io** — full workspace (50+ crates), including `lib-q-stark-*`, `lib-q-plonky-*`, research crates, and infrastructure.
-2. **npm (`@lib-q/*`)** — **29** scoped packages: **27** built with [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) for Node.js and browsers, plus the hand-written `@lib-q/types` (TypeScript only) and `@lib-q/jose` (Node JOSE verifier).
+2. **npm (`@lib-q/*`)** — **26** scoped packages: **24** built with [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) for Node.js and browsers, plus the hand-written `@lib-q/types` (TypeScript only) and `@lib-q/jose` (Node JOSE verifier).
 
 npm is the **JavaScript product boundary**, not a 1:1 mirror of every Rust crate name.
 
-## Package map (25 npm packages)
+## Package map (26 npm packages)
 
-### Core cryptography (16, published in 0.0.2)
+### Core cryptography (17)
 
 | npm | Rust crate | Role |
 |-----|------------|------|
@@ -18,11 +18,11 @@ npm is the **JavaScript product boundary**, not a 1:1 mirror of every Rust crate
 | `@lib-q/kem` | `lib-q-kem` | KEM façade |
 | `@lib-q/sig` | `lib-q-sig` | ML-DSA / SLH-DSA paths |
 | `@lib-q/fn-dsa` | `lib-q-fn-dsa` | FN-DSA (FIPS 206 not yet published) |
+| `@lib-q/ml-dsa` | `lib-q-ml-dsa` | ML-DSA-65 (FIPS 204) |
 | `@lib-q/hash` | `lib-q-hash` | SHA-3 family façade |
 | `@lib-q/utils` | `lib-q-utils` | Shared helpers |
 | `@lib-q/aead` | `lib-q-aead` | AEAD (Saturnin, Romulus) |
 | `@lib-q/hpke` | `lib-q-hpke` | HPKE (ML-KEM + symmetric) |
-| `@lib-q/zkp` | `lib-q-zkp` | High-level preimage STARK proofs (JSON API) |
 | `@lib-q/random` | `lib-q-random` | `secureRandomBytes` |
 | `@lib-q/hqc` | `lib-q-hqc` | HQC KEM |
 | `@lib-q/slh-dsa` | `lib-q-slh-dsa` | SLH-DSA (FIPS 205) |
@@ -35,7 +35,7 @@ npm is the **JavaScript product boundary**, not a 1:1 mirror of every Rust crate
 
 | npm | Rust crate | Role |
 |-----|------------|------|
-| `@lib-q/stark` | `lib-q-stark` | STARK framework metadata; full prove/verify flows use `@lib-q/zkp` or Rust |
+| `@lib-q/stark` | `lib-q-stark` | STARK framework metadata; prove/verify flows are Rust only |
 | `@lib-q/plonky` | `lib-q-plonky` | Plonky3-derived STARK components (feature-gated re-exports) |
 | `@lib-q/poseidon` | `lib-q-poseidon` | Poseidon-128 over `Complex<Mersenne31>` |
 | `@lib-q/ring` | `lib-q-ring` | Shared ring \(R_q\) for ML-DSA |
@@ -65,10 +65,9 @@ These **compile for `wasm32`** in CI (`cargo check` / `check-only` wasm gate) bu
 
 | Family | Examples | Use from JS via |
 |--------|----------|-----------------|
-| STARK internals | `lib-q-stark-air`, `lib-q-stark-fri`, `lib-q-stark-field`, `lib-q-stark-matrix`, … | `@lib-q/stark` (metadata), `@lib-q/zkp` (preimage API), or Rust |
+| STARK internals | `lib-q-stark-air`, `lib-q-stark-fri`, `lib-q-stark-field`, `lib-q-stark-matrix`, … | `@lib-q/stark` (metadata) or Rust |
 | Plonky internals | `lib-q-plonky-uni-stark`, `lib-q-plonky-batch-stark`, `lib-q-plonky-keccak-air`, … | `@lib-q/plonky` or Rust `lib-q-plonky` features |
 | Hash primitives | `lib-q-keccak`, `lib-q-sha3`, `lib-q-k12` | `@lib-q/hash` / `@lib-q/core` |
-| ML-DSA crate | `lib-q-ml-dsa` | `@lib-q/sig` / `@lib-q/core` |
 | Platform | `lib-q-platform`, `lib-q-intrinsics`, `lib-q-core` (as Rust lib) | Rust only |
 | Research | `lib-q-ring` (full arithmetic) | `@lib-q/ring` (initial WASM exports), Rust for production |
 
@@ -82,8 +81,7 @@ Some crates ship to **crates.io only** — they are Rust libraries with no corre
 |------------|--------|--------------------|
 | `lib-q-blind-token` | PROVISIONAL (pre-standard) | `crate-type = ["rlib"]` with no `wasm-pack` bindings; secure-params keygen is impractical in wasm (debug keygen is on the order of minutes). **Exempt** from the tier-4b npm-parity guard. |
 | `lib-q-transcript` | **RED** — experimental / research, NOT proven sound, NOT audited; pending human cryptographer sign-off (IACR review) | Rust-only Fiat-Shamir duplex-transcript discipline (K12 out-of-circuit, Poseidon-256 in-circuit); no npm consumer surface, like the other STARK subcrates. |
-| `lib-q-mve` | **RED** — experimental / research, NOT proven sound, NOT audited; pending human cryptographer sign-off (IACR review) | Rust-only multi-recipient verifiable encryption (verifiable rekey); no npm package, like the other STARK subcrates. |
-| `lib-q-stark-baby-bear` | New in 0.0.8 | BabyBear prime field (a `lib-q-stark-monty31` instance); a low-level STARK subcrate — used from JS via `@lib-q/stark` / `@lib-q/zkp` or Rust, never its own tarball. |
+| `lib-q-stark-baby-bear` | New in 0.0.8 | BabyBear prime field (a `lib-q-stark-monty31` instance); a low-level STARK subcrate — used from JS via `@lib-q/stark` or Rust, never its own tarball. |
 
 These are **new in 0.0.8** (except `lib-q-blind-token`, which was already crates.io-only) and intentionally have **no npm / wasm packages**, matching the policy above for low-level STARK subcrates.
 
@@ -101,7 +99,7 @@ These are **new in 0.0.8** (except `lib-q-blind-token`, which was already crates
 ```text
 Need everything in one bundle?     → @lib-q/core
 Need only ML-KEM?                    → @lib-q/ml-kem
-Need STARK preimage prove/verify?    → @lib-q/zkp
+Need STARK prove/verify?             → Rust (lib-q-zkp); no npm package
 Need Poseidon / STARK field hash?    → @lib-q/poseidon (+ @lib-q/stark for version checks)
 Need ring constants?                 → @lib-q/ring
 Need Plonky3 stack in Rust from JS?  → @lib-q/plonky (metadata today; extend bindings as needed)

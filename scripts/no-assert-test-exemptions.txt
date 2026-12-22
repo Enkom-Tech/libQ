@@ -131,12 +131,7 @@ lib-q-stark/tests/zeroization_tests.rs:test_secret_witness_drop | delegates to a
 lib-q-zk-encryption-proof/src/sponge_air.rs:sponge_air_accepts_honest_shake | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-zk-encryption-proof/src/sponge_air.rs:sponge_air_mu_is_free_witness | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-zkp/src/air/poseidon2_gadget.rs:constraints_hold_on_valid_trace | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-zkp/src/lib.rs:test_proof_type_only_stark_exists | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-zkp/src/lib.rs:test_zkp_prover_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-zkp/src/lib.rs:test_zkp_verifier_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-zkp/src/stark.rs:test_default_config | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-zkp/src/stark.rs:test_stark_prover_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
 lib-q-zkp/src/stark.rs:test_stark_verifier_creation | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-zkp/tests/aggregation_tests.rs:test_debug_one_fri_round_returns_early_when_round_index_invalid | delegates to a real-asserting helper/generic fn (spot-checked class, see header above)
-lib-q-zkp/tests/wasm_smoke.rs:wasm_smoke_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file
 lib-q/tests/wasm_integration.rs:wasm_integration_skipped_on_native_host | wasm-only test stub; real assertions live in the wasm32 sibling fn in the same file

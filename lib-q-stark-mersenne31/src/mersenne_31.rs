@@ -187,16 +187,16 @@ impl Distribution<Mersenne31> for StandardUniform {
 
 impl Serialize for Mersenne31 {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // No need to convert to canonical.
-        serializer.serialize_u32(self.value)
+        // Zero has two internal forms (0 and `P`); the wire carries only the canonical one.
+        serializer.serialize_u32(self.as_canonical_u32())
     }
 }
 
 impl<'a> Deserialize<'a> for Mersenne31 {
     fn deserialize<D: Deserializer<'a>>(d: D) -> Result<Self, D::Error> {
         let val = u32::deserialize(d)?;
-        // Ensure that `val` satisfies our invariant. i.e. Not necessarily canonical, but must fit in 31 bits.
-        if val <= P {
+        // Only the canonical encoding is accepted, so each element has exactly one byte form.
+        if val < P {
             Ok(Self::new(val))
         } else {
             Err(D::Error::custom("Value is out of range"))
@@ -585,6 +585,24 @@ mod tests {
     use crate::Mersenne31;
 
     type F = Mersenne31;
+
+    #[test]
+    fn serde_carries_only_canonical_values() {
+        use lib_q_stark_field::PrimeField32;
+        use serde::Deserialize;
+        use serde::de::IntoDeserializer;
+        use serde::de::value::{Error, U32Deserializer};
+
+        let decode = |v: u32| {
+            let d: U32Deserializer<Error> = v.into_deserializer();
+            F::deserialize(d)
+        };
+        let p = F::ORDER_U32;
+        assert_eq!(decode(p - 1), Ok(F::from_u32(p - 1)));
+        for bad in [p, p + 1, u32::MAX] {
+            assert!(decode(bad).is_err(), "{bad} accepted");
+        }
+    }
 
     #[test]
     fn exp_root() {

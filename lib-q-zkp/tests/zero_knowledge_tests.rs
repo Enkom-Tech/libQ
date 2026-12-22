@@ -5,62 +5,62 @@
 
 use std::collections::BTreeSet;
 
+use lib_q_stark_air::{AirBuilder, BaseAir, WindowAccess};
 use lib_q_stark_field::extension::Complex;
-use lib_q_stark_matrix::Matrix;
+use lib_q_stark_field_testing::{assert_rejects_changed_public_inputs, each_incremented};
+use lib_q_stark_matrix::dense::RowMajorMatrix;
 use lib_q_stark_mersenne31::Mersenne31;
-use lib_q_zkp::air::{ArithmeticAir, TraceGenerator};
-use lib_q_zkp::stark::{
-    StarkProver, StarkVerifier, default_config, zk_config, zk_config_with_seeds,
-};
+use lib_q_zkp::Air;
+use lib_q_zkp::stark::{StarkProver, StarkVerifier, default_config, membership_zk_config};
 
 type Val = Complex<Mersenne31>;
 
-/// Minimum trace height for FRI (log_min_height > log_final_poly_len + log_blowup).
-const MIN_TRACE_ROWS: usize = 64;
+/// Smallest power-of-two height the production hiding config accepts.
+const MIN_TRACE_ROWS: usize = 128;
 
-fn make_arithmetic_trace_and_pv(
-    a: u32,
-    b: u32,
-) -> (lib_q_stark_matrix::dense::RowMajorMatrix<Val>, Vec<Val>) {
-    let air = ArithmeticAir::new(1).unwrap();
-    let product = a * b;
-    let inputs = vec![(Val::from(Mersenne31::new(a)), Val::from(Mersenne31::new(b)))];
-    let trace = air.generate_trace(&inputs).unwrap();
-    let width = trace.width();
-    let current_height = trace.height();
-    let mut padded_values = trace.values.clone();
-    if current_height < MIN_TRACE_ROWS {
-        let row: Vec<Val> = (0..width)
-            .map(|i| {
-                if i % 3 == 0 {
-                    Val::from(Mersenne31::new(a))
-                } else if i % 3 == 1 {
-                    Val::from(Mersenne31::new(b))
-                } else {
-                    Val::from(Mersenne31::new(product))
-                }
-            })
-            .collect();
-        for _ in current_height..MIN_TRACE_ROWS {
-            padded_values.extend_from_slice(&row);
-        }
+fn zk_prover() -> StarkProver<lib_q_zkp::stark::MembershipZkConfig> {
+    StarkProver::new(membership_zk_config().expect("entropy"))
+}
+
+/// `a * b = c` on every row, with the first `c` public.
+struct MulAir;
+
+impl<F> BaseAir<F> for MulAir {
+    fn width(&self) -> usize {
+        3
     }
-    let trace = lib_q_stark_matrix::dense::RowMajorMatrix::new(padded_values, width);
-    let pv = vec![Val::from(Mersenne31::new(product))];
-    (trace, pv)
+
+    fn num_public_values(&self) -> usize {
+        1
+    }
+}
+
+impl<AB: AirBuilder> Air<AB> for MulAir {
+    fn eval(&self, builder: &mut AB) {
+        let (a, b, c) = {
+            let main = builder.main();
+            let row = main.current_slice();
+            (row[0], row[1], row[2])
+        };
+        let product: AB::Expr = builder.public_values()[0].into();
+        builder.assert_eq(a * b, c);
+        builder.when_first_row().assert_eq(c, product);
+    }
+}
+
+fn make_trace_and_pv(a: u32, b: u32) -> (RowMajorMatrix<Val>, Vec<Val>) {
+    let row = [a, b, a * b].map(|x| Val::from(Mersenne31::new(x)));
+    let trace = RowMajorMatrix::new(row.repeat(MIN_TRACE_ROWS), 3);
+    (trace, vec![row[2]])
 }
 
 #[test]
 fn test_zk_proofs_have_distinct_trace_commitments() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
 
-    let proof1 = StarkProver::new(zk_config_with_seeds(0, 1))
-        .prove(&air, trace.clone(), &pv)
-        .expect("prove");
-    let proof2 = StarkProver::new(zk_config_with_seeds(1, 2))
-        .prove(&air, trace, &pv)
-        .expect("prove");
+    let proof1 = zk_prover().prove(&air, trace.clone(), &pv).expect("prove");
+    let proof2 = zk_prover().prove(&air, trace, &pv).expect("prove");
 
     assert_ne!(
         proof1.commitments.trace, proof2.commitments.trace,
@@ -70,15 +70,11 @@ fn test_zk_proofs_have_distinct_trace_commitments() {
 
 #[test]
 fn test_zk_proofs_have_distinct_quotient_commitments() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
 
-    let proof1 = StarkProver::new(zk_config_with_seeds(0, 1))
-        .prove(&air, trace.clone(), &pv)
-        .expect("prove");
-    let proof2 = StarkProver::new(zk_config_with_seeds(1, 2))
-        .prove(&air, trace, &pv)
-        .expect("prove");
+    let proof1 = zk_prover().prove(&air, trace.clone(), &pv).expect("prove");
+    let proof2 = zk_prover().prove(&air, trace, &pv).expect("prove");
 
     assert_ne!(
         proof1.commitments.quotient_chunks, proof2.commitments.quotient_chunks,
@@ -88,8 +84,8 @@ fn test_zk_proofs_have_distinct_quotient_commitments() {
 
 #[test]
 fn test_non_zk_proofs_are_deterministic() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
 
     let proof1 = StarkProver::new(default_config())
         .prove(&air, trace.clone(), &pv)
@@ -105,16 +101,26 @@ fn test_non_zk_proofs_are_deterministic() {
 }
 
 #[test]
+fn stark_prover_rejects_changed_public_inputs() {
+    let (trace, pv) = make_trace_and_pv(3, 4);
+    let proof = StarkProver::new(default_config())
+        .prove(&MulAir, trace, &pv)
+        .expect("prove");
+    let verifier = StarkVerifier::new(default_config());
+    assert_rejects_changed_public_inputs(&pv, each_incremented(&pv), |p| {
+        verifier.verify(&MulAir, &proof, p).is_ok()
+    });
+}
+
+#[test]
 fn test_zk_degree_bits_are_extended() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
 
     let nozk = StarkProver::new(default_config())
         .prove(&air, trace.clone(), &pv)
         .expect("prove");
-    let zk = StarkProver::new(zk_config())
-        .prove(&air, trace, &pv)
-        .expect("prove");
+    let zk = zk_prover().prove(&air, trace, &pv).expect("prove");
 
     assert_eq!(
         zk.degree_bits,
@@ -125,14 +131,12 @@ fn test_zk_degree_bits_are_extended() {
 
 #[test]
 fn test_zk_mode_all_5_proofs_verify() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
-    let verifier = StarkVerifier::new(zk_config());
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
+    let verifier = StarkVerifier::new(membership_zk_config().expect("entropy"));
 
     for _ in 0..5 {
-        let proof = StarkProver::new(zk_config())
-            .prove(&air, trace.clone(), &pv)
-            .expect("prove");
+        let proof = zk_prover().prove(&air, trace.clone(), &pv).expect("prove");
         assert!(
             verifier.verify(&air, &proof, &pv).is_ok(),
             "each ZK proof must verify"
@@ -146,15 +150,13 @@ const STATISTICAL_ZK_DISTINCT_COMMITMENT_SAMPLES: usize = 24;
 
 #[test]
 fn test_statistical_zk_no_repeated_commitments_many_proofs() {
-    let air = ArithmeticAir::new(1).unwrap();
-    let (trace, pv) = make_arithmetic_trace_and_pv(3, 4);
+    let air = MulAir;
+    let (trace, pv) = make_trace_and_pv(3, 4);
     let n = STATISTICAL_ZK_DISTINCT_COMMITMENT_SAMPLES;
 
     let hashes: BTreeSet<[u8; 32]> = (0u64..n as u64)
-        .map(|i| {
-            let proof = StarkProver::new(zk_config_with_seeds(i, i + 100))
-                .prove(&air, trace.clone(), &pv)
-                .expect("prove");
+        .map(|_| {
+            let proof = zk_prover().prove(&air, trace.clone(), &pv).expect("prove");
             let bytes: [u8; 32] = proof.commitments.trace.into();
             bytes
         })
@@ -169,13 +171,11 @@ fn test_statistical_zk_no_repeated_commitments_many_proofs() {
 
 #[test]
 fn test_zk_proof_bytes_do_not_contain_raw_witness_value() {
-    let air = ArithmeticAir::new(1).unwrap();
+    let air = MulAir;
     let sentinel = 0x5EAD_BEEFu32;
-    let (trace, pv) = make_arithmetic_trace_and_pv(sentinel, 1);
+    let (trace, pv) = make_trace_and_pv(sentinel, 1);
 
-    let proof = StarkProver::new(zk_config())
-        .prove(&air, trace, &pv)
-        .expect("prove");
+    let proof = zk_prover().prove(&air, trace, &pv).expect("prove");
     let bytes = postcard::to_allocvec(&proof).unwrap();
 
     let pattern = sentinel.to_le_bytes();

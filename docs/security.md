@@ -61,9 +61,9 @@ All tiers support post-quantum zero-knowledge proofs:
 - **Transparent**: No trusted setup required.
 - **Post-quantum secure (default pipeline)**: Soundness is argued from **collision resistance of the transcript layer** (default **SHAKE256** challenger and Merkle hashing in `lib-q-zkp::stark::default_config`) together with **FRI** and query repetition—not from a classical discrete-log or pairing assumption.
 - **Trace field**: The default native field for STARK traces is **`Complex<Mersenne31>`** (`ZkpField` in `lib-q-zkp`). It is chosen for FFT/FRI efficiency; security margins must be set via FRI parameters and the hash-backed transcript, not by treating the field as a 256-bit secrecy container.
-- **Poseidon inside some AIRs**: For constraint efficiency, several shipped paths use **Poseidon-128** *inside the AIR* (for example default secret-preimage proofs, Merkle inclusion, and `SessionKeyDerivationAir` commitments). **Transcript binding** for those proofs still uses the STARK challenger configuration (SHAKE256 by default). If your policy requires **NIST-only** hash commitments *inside* the proved statement, use the documented NIST variants (for example `prove_secret_value_nist` / `HashPreimageNistAir` and the NIST preimage APIs in `lib-q-zkp::api`).
-- **WASM**: `lib-q-zkp` is exercised in CI for `wasm32-unknown-unknown` and wasm-bindgen smoke tests; see [ZKP Implementation](zkp-implementation.md#testing-strategy).
-- **Use cases**: Verifiable computation, privacy-preserving proofs of statements encoded as AIRs, and protocol-adjacent demos—always match the proof type to your assurance target.
+- **Poseidon inside the AIRs**: The membership, credential and `anon` statements hash with **Poseidon-256** or **Poseidon2** *inside the AIR*. These are not NIST-standardized primitives and their round counts over these fields are unreviewed; the transcript and Merkle commitments use SHAKE256.
+- **Zero knowledge**: Only the hiding provers (`membership`, the Arm B BabyBear membership and credential provers, `anon`) are meant to hide a witness, and that claim is itself pending review. `StarkProver` with `default_config` is **not** zero-knowledge.
+- **Use cases**: Unlinkable set membership, anonymous credentials, and computational-integrity proofs over your own AIRs—always match the proof type to your assurance target.
 
 lib-Q implements zk-STARKs via its own NIST-adapted stack (`lib-q-stark` and satellite crates) and an optional full Plonky3-derived stack (`lib-q-plonky`); see [ZKP Implementation](zkp-implementation.md#library-layout-and-implementation-status) for layout, features, and CI.
 
@@ -71,7 +71,7 @@ lib-Q implements zk-STARKs via its own NIST-adapted stack (`lib-q-stark` and sat
 The remaining `AlgorithmCategory::PrivacyProtocol` identifiers in `lib-q-types` (`MixOnionRouting`, `SessionResumptionBinding`) are policy labels for protocol compositions over ML-KEM, Saturnin and SHAKE256; they are **not** drop-in replacements for the `lib-q-core` KEM/signature providers. The lattice anonymous-credential, blind-issuance, token and ring-signature identifiers were removed together with `lib-q-lattice-zkp` and `lib-q-ring-sig` (audit: unsound parameters and missing zero-knowledge).
 
 #### ZKP Features
-- **Proof generation / verification**: `ZkpProver` / `ZkpVerifier` and lower-level `StarkProver` / `StarkVerifier` over configured AIRs (see [ZKP Implementation](zkp-implementation.md#public-api-surface)).
+- **Proof generation / verification**: The statement provers in `lib-q-zkp` and the lower-level `StarkProver` / `StarkVerifier` over your own AIRs (see [ZKP Implementation](zkp-implementation.md#public-api-surface)).
 - **Privacy-preserving statements**: Depends on what is public in the AIR (public inputs, Merkle roots, metadata); not every API hides all witness bits—read the AIR and proof-type docs.
 - **Scalable verification**: Verifier cost is dominated by Merkle openings and FRI checks at the chosen security parameters.
 
@@ -96,7 +96,7 @@ For **general-purpose** hashing and XOFs in KEM, signature, and AEAD-facing APIs
    - Used for specific applications requiring customization
    - NIST standardized
 
-**STARK / ZKP note:** `lib-q-zkp` also uses **Poseidon-128** inside specific AIR and Merkle gadgets where documented. That is an **in-circuit** primitive for arithmetization efficiency; it does not replace SHAKE256 as the default **Fiat-Shamir / Merkle** transcript hash in the recommended STARK configuration. Integrators with a strict "NIST-only inside the proved commitment" requirement should select the NIST preimage and NIST-hash AIR paths described in [ZKP Implementation](zkp-implementation.md).
+**STARK / ZKP note:** `lib-q-zkp` also uses **Poseidon-256** / **Poseidon2** inside its statement AIRs. That is an **in-circuit** primitive for arithmetization efficiency; it does not replace SHAKE256 as the default **Fiat-Shamir / Merkle** transcript hash in the recommended STARK configuration. No statement AIR with a NIST hash inside the proved commitment ships (see [ZKP Implementation](zkp-implementation.md)).
 
 ### NIST PQC Standardization
 Our post-quantum asymmetric primitives are drawn from NIST's Post-Quantum Cryptography process; each one's exact status (published standard, selected-but-unpublished, or unselected submission) is called out below, and the emerging-algorithm family further down in this document is outside that process entirely:

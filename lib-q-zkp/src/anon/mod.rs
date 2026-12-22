@@ -369,4 +369,6 @@ mod tests_flows;
 #[cfg(test)]
 mod tests_f1;
 #[cfg(test)]
+mod tests_public_inputs;
+#[cfg(test)]
 mod tests_review;

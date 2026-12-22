@@ -6,12 +6,8 @@
 //!
 //! # Trace Layout
 //!
-//! For Poseidon-128 (state width 5, rate 2):
-//! - Input: 2 field elements (rate = 2)
-//! - Intermediate states: 5 elements × (full_rounds + partial_rounds) rounds × 3 (ARC, Sbox, MDS)
-//! - Output: 1 field element
-//!
-//! Total columns per hash: 64 rounds × 15 = 960 columns
+//! One permutation uses `(full_rounds + partial_rounds) * state_width * 3` intermediate columns
+//! (the ARC, S-box and MDS state of every round).
 //!
 //! # Constraints
 //!
@@ -27,7 +23,7 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
-use lib_q_poseidon::{Poseidon128, PoseidonField, PoseidonParams};
+use lib_q_poseidon::{PoseidonField, PoseidonParams};
 use lib_q_stark_air::{AirBuilder, WindowAccess};
 use lib_q_stark_field::{BasedVectorSpace, Field};
 use lib_q_stark_mersenne31::Mersenne31;
@@ -48,24 +44,11 @@ struct PoseidonRoundParams<'a> {
 /// of the Poseidon permutation.
 #[derive(Debug, Clone)]
 pub struct PoseidonGadget {
-    /// Poseidon-128 parameters (state_width 5 for 128-bit security)
+    /// Permutation parameters (width, round counts, constants).
     params: PoseidonParams,
 }
 
 impl PoseidonGadget {
-    /// Number of columns required per hash computation for intermediate states
-    ///
-    /// For each round, we store state_width columns for ARC, Sbox, and MDS.
-    /// Poseidon-128: 64 rounds × (5 × 3) = 960 columns per hash
-    pub const COLUMNS_PER_HASH: usize = (8 + 56) * (5 * 3);
-
-    /// Create a new PoseidonGadget with Poseidon-128 parameters
-    pub fn new() -> Self {
-        Self {
-            params: Poseidon128::params(),
-        }
-    }
-
     /// Create a PoseidonGadget with explicit parameters (e.g. `Poseidon256::params()`
     /// for capacity-5, wide-digest hashing). The constraint logic is width-generic over
     /// `params.state_width` / round counts.
@@ -81,8 +64,7 @@ impl PoseidonGadget {
 
     /// Number of intermediate columns this gadget consumes for ONE permutation, for the
     /// configured parameter set: `(full_rounds + partial_rounds) * (state_width * 3)`.
-    /// Equals [`Self::COLUMNS_PER_HASH`] for Poseidon-128 (width 5 → 960); Poseidon-256
-    /// (width 7, 8 + 60 rounds) → 1428.
+    /// Poseidon-256 (width 7, 8 + 60 rounds) → 1428.
     pub fn columns_per_hash(&self) -> usize {
         (self.params.full_rounds + self.params.partial_rounds) * (self.params.state_width * 3)
     }
@@ -92,60 +74,8 @@ impl PoseidonGadget {
         &self.params
     }
 
-    /// Add constraints for a single Poseidon hash computation (2-input rate).
-    ///
-    /// This constrains that `Poseidon(left, right, 0, 0, 0) = output` by verifying all
-    /// intermediate round states stored in the trace.
-    pub fn constrain<AB: AirBuilder>(
-        &self,
-        builder: &mut AB,
-        left: AB::Expr,
-        right: AB::Expr,
-        output: AB::Expr,
-        intermediate_start_col: usize,
-    ) -> Result<(), AirError>
-    where
-        AB::F: Field + BasedVectorSpace<Mersenne31>,
-    {
-        use lib_q_stark_field::PrimeCharacteristicRing;
-        let n = self.params.state_width;
-        let zero_expr = AB::Expr::from(<AB::F as PrimeCharacteristicRing>::ZERO);
-        let initial_state: Vec<AB::Expr> = (0..n)
-            .map(|i| {
-                if i == 0 {
-                    left.clone()
-                } else if i == 1 {
-                    right.clone()
-                } else {
-                    zero_expr.clone()
-                }
-            })
-            .collect();
-        self.constrain_full_state(builder, &initial_state, output, intermediate_start_col)
-    }
-
-    /// Add constraints for a single Poseidon permutation with full n-element initial state.
-    ///
-    /// Use this for multi-row sponge traces where capacity state (positions 2..n) carries
-    /// from the previous row. `initial_state` must have exactly `self.params.state_width`
-    /// elements.
-    pub fn constrain_full_state<AB: AirBuilder>(
-        &self,
-        builder: &mut AB,
-        initial_state: &[AB::Expr],
-        output: AB::Expr,
-        intermediate_start_col: usize,
-    ) -> Result<(), AirError>
-    where
-        AB::F: Field + BasedVectorSpace<Mersenne31>,
-    {
-        let state = self.constrain_rounds(builder, initial_state, intermediate_start_col)?;
-        builder.assert_eq(state[0].clone(), output);
-        Ok(())
-    }
-
-    /// Like [`Self::constrain_full_state`] but binds the first `outputs.len()` elements of the
-    /// final permutation state to `outputs` — used for WIDE digests. Reaching ≥128-bit
+    /// Constrain one permutation of `initial_state` (exactly `state_width` elements) and bind the
+    /// first `outputs.len()` elements of the final state to `outputs`. Reaching ≥128-bit
     /// collision resistance over `Complex<Mersenne31>` needs capacity ≥ 5 (i.e.
     /// `Poseidon256::params()`) AND a multi-element output (≥5 elements). `outputs.len()` must
     /// not exceed the state width.
@@ -196,7 +126,7 @@ impl PoseidonGadget {
     }
 
     /// Constrain every round of one permutation and return the final state expressions.
-    /// Shared by [`Self::constrain_full_state`] and [`Self::constrain_full_state_wide`];
+    /// Shared by [`Self::constrain_permutation`] and [`Self::constrain_full_state_wide`];
     /// width-generic over `self.params`.
     fn constrain_rounds<AB: AirBuilder>(
         &self,
@@ -367,11 +297,5 @@ impl PoseidonGadget {
         *intermediate_col += n;
 
         Ok(next_state)
-    }
-}
-
-impl Default for PoseidonGadget {
-    fn default() -> Self {
-        Self::new()
     }
 }

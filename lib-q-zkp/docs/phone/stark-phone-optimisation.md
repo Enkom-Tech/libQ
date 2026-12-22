@@ -9,7 +9,7 @@ Measurement knob: `PHONE_BENCH_FRI=log_blowup,log_final_poly_len,queries,pow_bit
 
 ## 1. Result
 
-Recommended: `phone_zk_config_bb` (`log_blowup 4`, `log_final_poly_len 8`, 67 queries, PoW 20) plus the
+Recommended: `ZkProfileBb::PHONE` (`log_blowup 4`, `log_final_poly_len 8`, 67 queries, PoW 20) plus the
 packed wire form `wire::proof_pack`. Pixel 7 Pro, median of 11, S2 (S1 in the last row):
 
 | config | depth | proof B | prove ms | verify ms | RSS MiB |
@@ -106,7 +106,7 @@ quoted as a libQ result.
 
 - `lib-q-stark-symmetric`, `-shake256`, `-challenger`: transcript-preserving fast PoW grind
   (prefix-state probe; same witness as the generic path).
-- `lib-q-zkp`: `stark_baby_bear::zk_config_bb_tuned`, `stark_phone_profile`, `wire::proof_pack`.
+- `lib-q-zkp`: `stark_baby_bear::ZkProfileBb`, `stark_phone_profile`, `wire::proof_pack`.
 - `lib-q-phone-bench`: `PHONE_BENCH_FRI`, `PHONE_BENCH_PACK`.
 - Tests: `grind_probe` (fast grind equals generic grind for 0, 1, 40, 1500 observed elements),
   `proof_pack::tests`, `phone_profile_*` (round trip, packed round trip, single-byte tampering

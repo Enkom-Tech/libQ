@@ -676,13 +676,6 @@ SRC_EXCLUDE_ALLOWLIST = {
     "lib-q-stark-monty31/src/x86_64_avx512/**",
     "lib-q-stark-monty31/src/aarch64_neon/*",
     "lib-q-stark-monty31/src/aarch64_neon/**",
-    # Experimental recursive-verifier internals, covered by dedicated long-running integration
-    # suites rather than the default crate gate (see the comment in scripts/run-coverage.sh).
-    "lib-q-zkp/src/aggregation.rs",
-    "lib-q-zkp/src/air/stark_verifier.rs",
-    "lib-q-zkp/src/air/fri_verifier.rs",
-    "lib-q-zkp/src/air/commitment_verifier.rs",
-    "lib-q-zkp/src/air/constraint_verifier.rs",
 }
 
 

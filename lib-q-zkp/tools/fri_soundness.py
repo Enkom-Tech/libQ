@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Membership-STARK soundness calculator — BOTH arms, transparent AND hiding, classical AND post-quantum.
+"""Membership-STARK soundness calculator — both arms (hiding PCS), classical AND post-quantum.
 
 Computes the bits of security delivered by each arm's membership config across every soundness term
 and the overall (min). Run: `python fri_soundness.py`. Mirrors `tests/soundness_gate/mod.rs`, which
@@ -44,14 +44,15 @@ BABYBEAR = 2_013_265_921     # BabyBear (Arm B base)
 M = 3                        # BCIKS20 m (Thm 5.1 / 6.2 / 7.2 / Lemma 8.2 need m >= 3)
 
 
-def fri_proven(field, log_blowup, num_queries, pow_bits, lde_log2, batched, m=M):
+def fri_proven(field, log_blowup, num_queries, pow_bits, lde_log2, batched, m=M,
+               log_final_poly_len=0):
     """Returns (eps_MCA bits, eps_C bits, query bits, eps_FRI bits). `m` is the BCIKS20 / BCGM
     parameter (any integer >= 3); the gate prices m = 3."""
     rho = 2.0 ** (-log_blowup)
     n = 2.0 ** lde_log2
     d = batched - 1                                                    # powers generator degree
     mca = (m + 0.5) ** 7 * d * n * n / (3 * rho ** 1.5)               # BCGM Def 9.1
-    rounds = lde_log2 - log_blowup                                    # binary folds, final poly 1
+    rounds = lde_log2 - log_blowup - log_final_poly_len               # binary folds
     lemma = (m + 0.5) ** 7 * n * n / (2 * rho ** 1.5) \
         + (2 * m + 1) * (n + 1) * (2 * rounds) / math.sqrt(rho)       # BCIKS20 Lemma 8.2 (8.5)
     mca_bits = field - log2(mca) if d > 0 else math.inf
@@ -74,7 +75,7 @@ def manzur_powers_radius(log_blowup, num_queries, pow_bits, batched):
 
 
 def report(label, cell_bits, challenge_ext_deg, log_blowup, num_queries, pow_bits,
-           max_deg, lde_log2, batched, hash_bits=256):
+           max_deg, lde_log2, batched, hash_bits=256, log_final_poly_len=0):
     rho = 2.0 ** (-log_blowup)
     field = challenge_ext_deg * cell_bits
     deep = deep_ali_bits(field, max_deg, lde_log2)
@@ -83,8 +84,10 @@ def report(label, cell_bits, challenge_ext_deg, log_blowup, num_queries, pow_bit
     ud, john_limit, conj = q((1 + rho) / 2), q(math.sqrt(rho)), q(rho)
     hash_coll = hash_bits / 2
     pq_grind_conj = conj - pow_bits + pow_bits / 2                 # quantum: grinding Grover-halved
-    mca, commit, query, fri = fri_proven(field, log_blowup, num_queries, pow_bits, lde_log2, batched)
-    _, _, _, fri_pq = fri_proven(field, log_blowup, num_queries, pow_bits / 2, lde_log2, batched)
+    mca, commit, query, fri = fri_proven(field, log_blowup, num_queries, pow_bits, lde_log2, batched,
+                                         log_final_poly_len=log_final_poly_len)
+    _, _, _, fri_pq = fri_proven(field, log_blowup, num_queries, pow_bits / 2, lde_log2, batched,
+                                 log_final_poly_len=log_final_poly_len)
     manzur_j, manzur_bits = manzur_powers_radius(log_blowup, num_queries, pow_bits, batched)
     classical = min(deep, conj, hash_coll)
     classical_prov = min(deep, fri, hash_coll)
@@ -120,34 +123,35 @@ class Arm(typing.NamedTuple):
     max_deg: int
     lde_log2: int
     batched: int
+    log_final_poly_len: int = 0
 
 
-# Arm A (`membership_config` / hiding `prove_unlinkable_membership_zk`): challenge field =
-# degree-3 over Complex<Mersenne31> = GF(p^6); FRI log_blowup 3 / q 96 / PoW 20; AIR degree 5.
-# Both verifiers pin the trace height to the padded depth <= MAX_DEPTH = 64 rows (doubled under
-# the hiding PCS), so n <= 2^(6 + zk + 3).
-# Arm B (`default_config_bb` / `default_zk_config_bb`): challenge field = degree-8 over BabyBear
-# = GF(q^8); FRI log_blowup 4 / q 96 / PoW 20; AIR degree 7. `verify_membership_bb` does not bind
-# the trace height to a depth, so only BabyBear's two-adicity (27) bounds n.
+# Arm A (`prove_unlinkable_membership_zk`): challenge field = degree-3 over Complex<Mersenne31>
+# = GF(p^6); FRI log_blowup 3 / q 96 / PoW 20; AIR degree 5. The verifier pins the trace height to
+# the padded depth, 128 rows (the hiding floor, doubled under the hiding PCS), so
+# n <= 2^(log2 rows + 1 + 3).
+# Arm B (`ZkProfileBb::DEFAULT`): challenge field = degree-8 over BabyBear = GF(q^8); FRI
+# log_blowup 4 / q 96 / PoW 20; AIR degree 7. `verify_membership_bb_zk` does not bind the trace
+# height to a depth, so only BabyBear's two-adicity (27) bounds n.
 ARMS = (
-    Arm("arm_a", "ARM A  (Complex<M31> value, Poseidon256, challenge GF(p^6))",
-        log2(M31), 6, 3, 96, 20, max_deg=5, lde_log2=6 + 3, batched=34_326),
-    Arm("arm_a_zk", "ARM A zk (hiding PCS)",
-        log2(M31), 6, 3, 96, 20, max_deg=5, lde_log2=6 + 1 + 3, batched=34_441),
-    Arm("arm_b", "ARM B  (BabyBear value, Poseidon2, challenge GF(q^8))",
-        log2(BABYBEAR), 8, 4, 96, 20, max_deg=7, lde_log2=27, batched=3_386),
-    Arm("arm_b_zk", "ARM B zk (hiding PCS)",
+    Arm("arm_a_zk", "ARM A zk (Complex<M31> value, Poseidon256, challenge GF(p^6))",
+        log2(M31), 6, 3, 96, 20, max_deg=5, lde_log2=7 + 1 + 3, batched=34_441),
+    Arm("arm_b_zk", "ARM B zk (BabyBear value, Poseidon2, challenge GF(q^8))",
         log2(BABYBEAR), 8, 4, 96, 20, max_deg=7, lde_log2=27, batched=3_534),
+    # `ZkProfileBb::PHONE` (S1/S2 narrow AIRs and Arm B), priced at the widest of them.
+    Arm("phone_zk", "PHONE PROFILE zk (67 queries, final poly 2^8)",
+        log2(BABYBEAR), 8, 4, 67, 20, max_deg=8, lde_log2=27, batched=3_534,
+        log_final_poly_len=8),
 )
 SUPERSEDED_ARM_B = Arm(
     "arm_b_gf_q5", "superseded ARM B GF(q^5) (positive control: must be < 128)",
-    log2(BABYBEAR), 5, 4, 96, 20, max_deg=7, lde_log2=27, batched=3_386)
+    log2(BABYBEAR), 5, 4, 96, 20, max_deg=7, lde_log2=27, batched=3_534)
 
 
 def report_arm(arm):
     return report(arm.label, arm.cell_bits, arm.challenge_ext_deg, arm.log_blowup,
                   arm.num_queries, arm.pow_bits, max_deg=arm.max_deg, lde_log2=arm.lde_log2,
-                  batched=arm.batched)
+                  batched=arm.batched, log_final_poly_len=arm.log_final_poly_len)
 
 
 if __name__ == "__main__":

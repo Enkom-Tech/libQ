@@ -67,19 +67,6 @@ AEAD encrypt/decrypt (Saturnin, Romulus per CD features). See `lib_q_aead.d.ts`.
 
 See `lib_q_hpke.d.ts` and `@lib-q/types` (`HpkeSealResult`, etc.).
 
-## `@lib-q/zkp`
-
-High-level **preimage** STARK proofs (JSON-serialized proof objects):
-
-| JS name | Description |
-|---------|-------------|
-| `zkpProvePreimageJson` | Prove knowledge of secret preimage (Poseidon-128 commitment) |
-| `zkpVerifyPreimageJson` | Verify proof; `expected_hash_hex` is 32-byte hash as hex |
-| `zkpProvePreimageNistJson` | NIST cSHAKE256 variant |
-| `zkpVerifyPreimageNistJson` | Verify NIST variant |
-
-Full STARK prover/verifier AIR APIs remain in **Rust** (`lib-q-stark`, `lib-q-zkp::stark`). Use `@lib-q/stark` / `@lib-q/plonky` for integration metadata or extend bindings as needed.
-
 ## `@lib-q/random`
 
 | JS name | Description |
@@ -103,7 +90,7 @@ JSON/hex-oriented helpers for each algorithm family. See respective `lib_q_*.d.t
 |---------|-------------|
 | `starkPackageVersion` | Crate version string (`0.0.2`, …) |
 
-Use **`@lib-q/zkp`** for preimage prove/verify from JavaScript. Use **Rust** `lib-q-stark` for `prove`, `verify`, AIR builders, and FRI APIs.
+There are no prove/verify bindings for JavaScript. Use **Rust** `lib-q-stark` for `prove`, `verify`, AIR builders, and FRI APIs.
 
 ## `@lib-q/plonky` (new)
 
@@ -236,7 +223,7 @@ All packages share the workspace version on release — currently **0.1.0-rc.1**
 truth is `version` under `[workspace.package]` in the root `Cargo.toml`). Pin in production:
 
 ```bash
-npm install @lib-q/core@0.1.0-rc.1 @lib-q/zkp@0.1.0-rc.1
+npm install @lib-q/core@0.1.0-rc.1 @lib-q/hpke@0.1.0-rc.1
 ```
 
 ## Security

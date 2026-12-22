@@ -25,7 +25,6 @@ const pkgs = [
   "@lib-q/fn-dsa",
   "@lib-q/aead",
   "@lib-q/hpke",
-  "@lib-q/zkp",
   "@lib-q/random",
   "@lib-q/hqc",
   "@lib-q/slh-dsa",

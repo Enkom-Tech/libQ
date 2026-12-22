@@ -459,48 +459,6 @@ pub fn generate_narrow_trace_bb(
     )
 }
 
-/// Prove the membership statement with the narrow-trace AIR (transparent config).
-pub fn prove_narrow_membership_bb(
-    config: &crate::stark_baby_bear::BbConfig,
-    t: &[BabyBear; SECRET_T_ELEMS],
-    ctx: &[BabyBear; CTX_ELEMS],
-    path_bits: &[bool],
-    siblings: &[WideDigestBb],
-) -> Result<
-    (
-        WideDigestBb,
-        lib_q_stark::Proof<crate::stark_baby_bear::BbConfig>,
-    ),
-    lib_q_stark::ProverError,
-> {
-    let (trace, null, root) = generate_narrow_trace_bb(t, ctx, path_bits, siblings);
-    let pubs =
-        super::unlinkable_membership_baby_bear::membership_public_values_bb(&root, ctx, &null);
-    let proof = lib_q_stark::prove(
-        config,
-        &NarrowMembershipBbAir {
-            depth: path_bits.len(),
-        },
-        trace,
-        &pubs,
-    )?;
-    Ok((null, proof))
-}
-
-/// Verify a narrow-trace membership proof for a tree of `depth` levels.
-pub fn verify_narrow_membership_bb(
-    config: &crate::stark_baby_bear::BbConfig,
-    depth: usize,
-    proof: &lib_q_stark::Proof<crate::stark_baby_bear::BbConfig>,
-    root: &WideDigestBb,
-    ctx: &[BabyBear; CTX_ELEMS],
-    nullifier: &WideDigestBb,
-) -> bool {
-    let pubs =
-        super::unlinkable_membership_baby_bear::membership_public_values_bb(root, ctx, nullifier);
-    lib_q_stark::verify(config, &NarrowMembershipBbAir { depth }, proof, &pubs).is_ok()
-}
-
 /// Number of public values (same layout as the wide membership AIR).
 pub const NARROW_NUM_PUBLIC: usize = MEMBERSHIP_NUM_PUBLIC;
 
@@ -649,30 +607,27 @@ mod tests {
         }
     }
 
+    /// The hiding prove / verify path an application composes from this AIR.
     #[test]
     fn narrow_prove_verify_roundtrip_and_tamper() {
-        use crate::stark_baby_bear::default_config_bb;
-        let cfg = default_config_bb();
+        use crate::stark_baby_bear::ZkProfileBb;
+        let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let depth = 4;
         let f = fixture(depth, 21);
-        let (null, proof) =
-            prove_narrow_membership_bb(&cfg, &f.t, &f.ctx, &f.bits, &f.sibs).expect("prove");
-        assert!(verify_narrow_membership_bb(
-            &cfg, depth, &proof, &f.root, &f.ctx, &null
-        ));
-        let mut bad = null;
-        bad[0] = bad[0] + BabyBear::ONE;
-        assert!(!verify_narrow_membership_bb(
-            &cfg, depth, &proof, &f.root, &f.ctx, &bad
-        ));
-        assert!(!verify_narrow_membership_bb(
-            &cfg,
-            depth + 1,
-            &proof,
-            &f.root,
-            &f.ctx,
-            &null
-        ));
+        let (trace, null, root) = generate_narrow_trace_bb(&f.t, &f.ctx, &f.bits, &f.sibs);
+        let pubs = membership_public_values_bb(&root, &f.ctx, &null);
+        let proof = lib_q_stark::prove(&cfg, &NarrowMembershipBbAir { depth }, trace, &pubs)
+            .expect("prove");
+        let verifies = |depth: usize, pubs: &[BabyBear]| {
+            lib_q_stark::verify(&cfg, &NarrowMembershipBbAir { depth }, &proof, pubs).is_ok()
+        };
+        assert!(verifies(depth, &pubs));
+        assert!(!verifies(depth + 1, &pubs));
+        for i in 0..NARROW_NUM_PUBLIC {
+            let mut bad = pubs.clone();
+            bad[i] += BabyBear::ONE;
+            assert!(!verifies(depth, &bad), "public value {i} not bound");
+        }
     }
 
     /// `cargo test -p lib-q-zkp --release --lib narrow_membership_baby_bear::tests::measure_narrow -- --ignored --nocapture`
@@ -681,14 +636,16 @@ mod tests {
     fn measure_narrow() {
         use std::time::Instant;
 
-        use crate::stark_baby_bear::default_config_bb;
-        let cfg = default_config_bb();
+        use crate::stark_baby_bear::ZkProfileBb;
         println!("NARROW,depth,width,height,prove_ms,verify_ms,proof_bytes");
         for depth in [4usize, 20, 32] {
+            let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
             let f = fixture(depth, 31 + depth as u32);
             let t0 = Instant::now();
-            let (null, proof) =
-                prove_narrow_membership_bb(&cfg, &f.t, &f.ctx, &f.bits, &f.sibs).unwrap();
+            let (trace, null, root) = generate_narrow_trace_bb(&f.t, &f.ctx, &f.bits, &f.sibs);
+            let pubs = membership_public_values_bb(&root, &f.ctx, &null);
+            let proof = lib_q_stark::prove(&cfg, &NarrowMembershipBbAir { depth }, trace, &pubs)
+                .expect("prove");
             let pm = t0.elapsed().as_secs_f64() * 1e3;
             let bytes = postcard::to_allocvec(&proof).unwrap().len();
 
@@ -699,9 +656,8 @@ mod tests {
                 "NARROW_BREAKDOWN,{depth},commitments={c},opened_values={o},opening_proof={q}"
             );
             let t1 = Instant::now();
-            assert!(verify_narrow_membership_bb(
-                &cfg, depth, &proof, &f.root, &f.ctx, &null
-            ));
+            lib_q_stark::verify(&cfg, &NarrowMembershipBbAir { depth }, &proof, &pubs)
+                .expect("verify");
             let vm = t1.elapsed().as_secs_f64() * 1e3;
             println!(
                 "NARROW,{depth},{NARROW_ROW_WIDTH},{},{pm:.0},{vm:.1},{bytes}",

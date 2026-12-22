@@ -13,7 +13,7 @@ permutation, with a property test that the in-circuit trace output equals
 - `poseidon2/src/{external,internal}.rs` — the layer math we already transcribed + matrix-checked
   into `lib-q-poseidon/src/poseidon2_baby_bear.rs` (the value-level reference for trace generation).
 - lib-Q conventions: `lib-q-stark-air/src/air.rs` (`AirBuilder`/`BaseAir`/`WindowAccess`),
-  `lib-q-zkp/src/air/poseidon_gadget.rs` (flat-column `constrain` style), `lib-q-mve/src/air.rs`
+  `lib-q-zkp/src/air/poseidon_gadget.rs` (flat-column `constrain` style)
   (the `check_constraints(&air, &trace, &pubs)` test pattern + `#[should_panic]` corruption test).
 
 ## Column layout — one permutation per row (`WIDTH=16, HALF_FULL=4, PARTIAL=13`)
@@ -56,10 +56,10 @@ not `check_constraints` (concrete eval) and not soundness.
 ## Trace generation (`generate_poseidon2_row(input) -> [BabyBear; 285]`)
 Replay `poseidon2_baby_bear::permute` step-by-step, writing each `sbox`/`post`/`post_sbox` cell as it
 is produced (reuse the crate's `apply_mat4`/`external_linear_layer`/`internal` helpers — expose them
-`pub(crate)` or duplicate minimally). Pad to a power-of-two height (`MIN_ROWS`, repeat-last like
-`lib-q-mve`) for the FRI/ZK floor.
+`pub(crate)` or duplicate minimally). Pad to a power-of-two height (`MIN_ROWS`, repeat-last) for
+the FRI/ZK floor.
 
-## Tests (mirror `lib-q-mve/src/air.rs`)
+## Tests
 - `gadget_matches_value_level`: for N random inputs, build the trace, `check_constraints(&air,
   &trace, &[])` passes, and `trace.ending_full[3].post == permute(input)`.
 - `#[should_panic]` corruption: flip (a) a `sbox` cell, (b) a `post` cell, (c) a `post_sbox` cell, (d)

@@ -281,15 +281,15 @@ cargo test --features "test-vectors"
 
 ## License
 
-This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the Apache License, Version 2.0. See the [LICENSE](https://github.com/Enkom-Tech/libQ/blob/main/LICENSE) file for details.
 
 ## Security
 
-For security-related issues, please see our [Security Policy](SECURITY.md).
+For security-related issues, please see our [Security Policy](https://github.com/Enkom-Tech/libQ/blob/main/SECURITY.md).
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for a list of changes.
+See [CHANGELOG.md](https://github.com/Enkom-Tech/libQ/blob/main/CHANGELOG.md) for a list of changes.
 
 ## Related Projects
 

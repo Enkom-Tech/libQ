@@ -38,6 +38,10 @@ pub enum ProverError {
     TraceWidthExceeded { width: usize, max: usize },
     #[error("public values count {count} exceeds maximum {max}")]
     TooManyPublicValues { count: usize, max: usize },
+    #[error("trace height {height} is below the {min} rows this hiding proof needs")]
+    TraceTooShortToHide { height: usize, min: usize },
+    #[error("no OS entropy source to seed the hiding masks")]
+    NoEntropy,
 }
 
 /// Panics if `height` exceeds [`MAX_TRACE_HEIGHT`]. Used for DoS protection and testability.
@@ -80,7 +84,9 @@ const MAX_PUBLIC_VALUES: usize = 1 << 20; // ~1 million public values
 /// * `preprocessed` - Optional preprocessed trace data
 ///
 /// # Returns
-/// A STARK proof that can be verified without revealing the witness trace.
+/// A STARK proof. Only a hiding PCS keeps the witness trace out of it, and then only for traces of
+/// at least [`Pcs::min_hiding_trace_height`] rows; shorter ones are refused with
+/// [`ProverError::TraceTooShortToHide`]. With a transparent PCS the proof reveals the witness.
 #[cfg(debug_assertions)]
 #[instrument(skip_all)]
 pub fn prove_with_preprocessed<SC, A>(
@@ -139,6 +145,13 @@ where
         return Err(ProverError::TraceHeightExceeded {
             height: degree,
             max: MAX_TRACE_HEIGHT,
+        });
+    }
+    let min_hiding = config.pcs().min_hiding_trace_height();
+    if degree < min_hiding {
+        return Err(ProverError::TraceTooShortToHide {
+            height: degree,
+            min: min_hiding,
         });
     }
     if width == 0 {

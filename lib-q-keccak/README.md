@@ -79,7 +79,7 @@ Rust **1.96** or higher.
 
 ## License
 
-Licensed under Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+Licensed under Apache License, Version 2.0 ([LICENSE](https://github.com/Enkom-Tech/libQ/blob/main/LICENSE) or
 http://www.apache.org/licenses/LICENSE-2.0).
 
 ### Contribution

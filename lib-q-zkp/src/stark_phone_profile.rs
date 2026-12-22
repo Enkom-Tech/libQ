@@ -1,7 +1,8 @@
-//! Phone profile of the hiding BabyBear STARK config (S1/S2 credential and membership proofs).
+//! Phone profile of the hiding BabyBear STARK config (S1/S2 credential and membership proofs),
+//! selected with [`crate::stark_baby_bear::ZkProfileBb::PHONE`].
 //!
-//! Same field, hash, hiding PCS and challenge field as [`default_zk_config_bb`]; only the FRI
-//! parameters differ:
+//! Same field, hash, hiding PCS and challenge field as
+//! [`crate::stark_baby_bear::ZkProfileBb::DEFAULT`]; only the FRI parameters differ:
 //!
 //! | | default | phone profile |
 //! |---|---|---|
@@ -17,8 +18,9 @@
 //! still set by the SHAKE256 Merkle collision, so the headline is unchanged, but **the margin of
 //! the query term over 128 drops from 52.7 to 1.1 bits PQ**. Do not lower `PHONE_NUM_QUERIES`
 //! without repricing (see the unit test).
-
-use crate::stark_baby_bear::{ZkBbConfig, zk_config_bb_tuned};
+//!
+//! The final polynomial also raises the smallest trace this profile proves to 256 rows (FRI needs
+//! one folding round), above the 99 rows hiding alone would need.
 
 /// `log2` of the FRI blowup.
 pub const PHONE_LOG_BLOWUP: usize = 4;
@@ -28,19 +30,6 @@ pub const PHONE_LOG_FINAL_POLY_LEN: usize = 8;
 pub const PHONE_NUM_QUERIES: usize = 67;
 /// Proof-of-work bits.
 pub const PHONE_POW_BITS: usize = 20;
-
-/// Hiding BabyBear config with the phone-profile FRI parameters. `val_seed` and `pcs_seed`
-/// MUST be independent 32-byte CSPRNG seeds in production, as for `default_zk_config_bb`.
-pub fn phone_zk_config_bb(val_seed: [u8; 32], pcs_seed: [u8; 32]) -> ZkBbConfig {
-    zk_config_bb_tuned(
-        PHONE_LOG_BLOWUP,
-        PHONE_LOG_FINAL_POLY_LEN,
-        PHONE_NUM_QUERIES,
-        PHONE_POW_BITS,
-        val_seed,
-        pcs_seed,
-    )
-}
 
 #[cfg(test)]
 mod tests {

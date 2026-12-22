@@ -15,7 +15,6 @@ ignored = [
     "lib-q-stark-mds",
 ]
 [dependencies]
-lib-q-poseidon = { path = "../lib-q-poseidon", version = "0.1.0-rc.1", optional = true }
 lib-q-stark-commit = { path = "../lib-q-stark-commit", version = "0.1.0-rc.1" }
 lib-q-stark-field = { path = "../lib-q-stark-field", version = "0.1.0-rc.1" }
 lib-q-stark-matrix = { path = "../lib-q-stark-matrix", version = "0.1.0-rc.1" }
@@ -35,8 +34,6 @@ default = ["alloc"]
 std = ["alloc"]
 alloc = []
 no_std = []
-lib-q-poseidon = ["dep:lib-q-poseidon"]
-poseidon = ["lib-q-poseidon", "alloc"]
 
 [dev-dependencies]
 lib-q-stark-mds = { path = "../lib-q-stark-mds", version = "0.1.0-rc.1" }

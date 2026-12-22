@@ -269,7 +269,7 @@ jobs:
           - shard: signatures-and-kem
             crates: "lib-q-slh-dsa lib-q-mayo lib-q-hqc lib-q-hqc-traits lib-q-random"
           - shard: zk-and-misc
-            crates: "lib-q-mve lib-q-ring lib-q-transcript lib-q-blind-pcs lib-q-types lib-q-sca-test"
+            crates: "lib-q-ring lib-q-transcript lib-q-blind-pcs lib-q-types lib-q-sca-test"
           - shard: fn-dsa-nested
             crates: "lib-q-fn-dsa-comm lib-q-fn-dsa-kgen lib-q-fn-dsa-sign lib-q-fn-dsa-vrfy"
     steps:
@@ -331,7 +331,6 @@ jobs:
               # denominator between environments. Tighten to CI-measured minus 5 after the
               # first run reports a figure.
               lib-q-hqc-traits)   THRESH=90 ;;  # Windows 100.00% (11/11); awaiting a CI figure
-              lib-q-mve)          THRESH=83 ;;  # CI 88.52%
               lib-q-sca-test)     THRESH=63 ;;  # CI 68.22%
               lib-q-mayo)         THRESH=89 ;;  # CI 94.83%
               lib-q-fn-dsa-vrfy)  THRESH=63 ;;  # CI 68.15%

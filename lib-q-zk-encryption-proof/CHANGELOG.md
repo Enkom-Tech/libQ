@@ -4,6 +4,14 @@ All notable changes to this crate are documented here.
 
 ## Unreleased
 
+### Not published, and not zero-knowledge
+
+The crate is `publish = false`. **Its proofs disclose `mu`**, although earlier documentation called
+them zero-knowledge under a hiding config. This applies to the proofs of crates.io 0.0.11 and
+0.0.12: **treat every message and every shared secret behind such a proof as disclosed**, and treat
+proofs from the yanked 0.0.9 and 0.0.10 the same way. `lib-q-plonky-batch-stark` now refuses the assembled proof under a hiding PCS
+(`ProverError::TraceTooShortToHide`): the μ bridge table has 16 rows.
+
 ### BREAKING (transcript-coupling) — `lib-q-threshold-kem-lattice` ciphertext wire encoding gained a version byte
 
 `lib-q-threshold-kem-lattice`'s `Ciphertext::to_bytes()` now prepends a leading

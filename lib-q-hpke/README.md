@@ -8,7 +8,7 @@ lib-q-hpke implements HPKE for the lib-q stack: protocol logic and types in this
 
 ## Interoperability
 
-Profiles, a mode×suite matrix, and fixture provenance are documented under the workspace [interoperability.md](../../docs/interoperability.md) and [hpke-architecture.md](../../docs/hpke-architecture.md). For code, see [`lib_q_hpke::interop`](src/interop.rs). Run the integrator-oriented example (requires `std`):
+Profiles, a mode×suite matrix, and fixture provenance are documented under the workspace [interoperability.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/interoperability.md) and [hpke-architecture.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/hpke-architecture.md). For code, see [`lib_q_hpke::interop`](src/interop.rs). Run the integrator-oriented example (requires `std`):
 
 `cargo run -p lib-q-hpke --example hpke_interop_negotiation --features std`
 

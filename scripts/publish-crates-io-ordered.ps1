@@ -64,7 +64,7 @@ $packages = @(
     "lib-q-plonky-batch-stark",
     "lib-q-plonky",
     "lib-q-zkp",
-    "lib-q-mve", "lib-q-transcript", "lib-q-zk-encryption-proof",
+    "lib-q-transcript",
     "lib-q"
 )
 

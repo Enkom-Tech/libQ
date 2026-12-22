@@ -207,7 +207,6 @@ wasm_check() {
 wasm_check lib-q "wasm,all-algorithms,ml-kem"
 wasm_check lib-q-kem "wasm,ml-kem"
 wasm_check lib-q-core "wasm,ml-kem,rand"
-wasm_check lib-q-zkp "wasm,zkp"
 wasm_check lib-q-romulus ""
 wasm_check lib-q-prf ""
 wasm_check lib-q-sca-test ""

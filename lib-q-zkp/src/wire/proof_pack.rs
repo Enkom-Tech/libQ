@@ -41,7 +41,12 @@ fn get_varint(input: &[u8], pos: &mut usize) -> Result<usize, PackError> {
     for shift in (0..35).step_by(7) {
         let b = *input.get(*pos).ok_or(PackError::Malformed)?;
         *pos += 1;
-        v |= usize::from(b & 0x7F) << shift;
+        let group = usize::from(b & 0x7F);
+        // On 32-bit targets the fifth group has room for 4 bits; refuse to drop the rest.
+        if group > usize::MAX >> shift {
+            return Err(PackError::Malformed);
+        }
+        v |= group << shift;
         if b & 0x80 == 0 {
             // A minimal varint never ends in a zero group (except the single byte 0).
             if b == 0 && shift > 0 {
@@ -109,7 +114,7 @@ pub fn unpack(packed: &[u8]) -> Result<Vec<u8>, PackError> {
         let lits = get_varint(packed, &mut pos)?;
         let end = pos.checked_add(lits).ok_or(PackError::Malformed)?;
         let src = packed.get(pos..end).ok_or(PackError::Malformed)?;
-        if out.len() + lits > n {
+        if lits > n - out.len() {
             return Err(PackError::BadReference);
         }
         out.extend_from_slice(src);
@@ -117,9 +122,11 @@ pub fn unpack(packed: &[u8]) -> Result<Vec<u8>, PackError> {
         if out.len() == n {
             break;
         }
-        let l = get_varint(packed, &mut pos)? + MIN_MATCH;
+        let l = get_varint(packed, &mut pos)?
+            .checked_add(MIN_MATCH)
+            .ok_or(PackError::BadReference)?;
         let dist = get_varint(packed, &mut pos)?;
-        if dist == 0 || dist > out.len() || out.len() + l > n {
+        if dist == 0 || dist > out.len() || l > n - out.len() {
             return Err(PackError::BadReference);
         }
         let start = out.len() - dist;
@@ -180,6 +187,36 @@ mod tests {
         ] {
             assert_eq!(unpack(&pack(&raw)).unwrap(), raw);
         }
+    }
+
+    /// Lengths around the top of a 32-bit `usize` must be refused, not overflow or wrap.
+    #[test]
+    fn rejects_lengths_at_the_32_bit_boundary() {
+        // 40 bytes declared, one 8-byte literal run, then a back-reference of `extra + 32` bytes.
+        let prefix = |lits: usize| {
+            let mut v = Vec::new();
+            put_varint(&mut v, 40);
+            put_varint(&mut v, lits);
+            v.extend_from_slice(&[7u8; 8]);
+            v
+        };
+        let max = u32::MAX as usize;
+        for extra in [max - MIN_MATCH, max - MIN_MATCH + 1, max] {
+            let mut bad = prefix(8);
+            put_varint(&mut bad, extra);
+            put_varint(&mut bad, 8);
+            assert_eq!(unpack(&bad), Err(PackError::BadReference), "extra {extra}");
+        }
+        // A literal length of u32::MAX runs off the input.
+        assert_eq!(unpack(&prefix(max)), Err(PackError::Malformed));
+        // A match length of 2^32 + 0 does not fit a 32-bit usize; it must not wrap to 0.
+        let mut wide = prefix(8);
+        wide.extend_from_slice(&[0x80, 0x80, 0x80, 0x80, 0x10]);
+        wide.push(8);
+        assert!(matches!(
+            unpack(&wide),
+            Err(PackError::Malformed | PackError::BadReference)
+        ));
     }
 
     #[test]

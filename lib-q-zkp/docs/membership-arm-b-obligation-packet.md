@@ -125,9 +125,17 @@ preimage ordering is `domain ‖ t ‖ ctx` (constant ‖ secret ‖ public), in
 
 ### (vi) Zero-knowledge simulator — **RED (no formal simulator; mechanism in place)**
 ZK is provided by the hiding PCS: `HidingFriPcs` + `MerkleTreeHidingMmcs` (per-leaf `Kt128Rng` salts) +
-FRI blinding (independent `Kt128Rng` seed), with the trace padded to `MIN_ZK_DEPTH = 8`. The ZK
+FRI blinding (independent `Kt128Rng` seed). The prover refuses a trace shorter than
+`MIN_ZK_DEPTH = 128` rows (`queries + 2·[EF:F] + 16`, rounded up), below which the openings would
+determine `t`. The ZK
 prove→verify roundtrip **works** (`stark_baby_bear::tests::membership_zk_prove_verify_roundtrip`). The ZK
 property is a property of the hiding-PCS + AIR composition (standard in the Plonky3/ethSTARK lineage).
+The public Arm B provers draw both mask seeds from the OS CSPRNG; no public Arm B function takes a seed.
+- **Phone profile at 128 rows:** `ZkProfileBb::PHONE` sends a 256-coefficient final polynomial. At 128
+  rows the committed LDE is `2^12`, so FRI would have **no folding round** and the batched polynomial
+  would be sent in the clear. The FRI prover asserts against it and the public provers refuse heights
+  below 256. From 256 rows up the final polynomial, a fold of the batched polynomial, is still sent in
+  the clear: the masking of the batched polynomial is part of this obligation (for both profiles).
 - **Why RED:** a *formal* simulator argument (that the proof transcript is simulatable without the
   witness, including the AIR's row-0/ungated-row structure) has **not** been written for this AIR. The
   honest-but-curious leakage of the leaf/nullifier ungated rows (rows 1.. hash a zero preimage) should be

@@ -147,12 +147,6 @@ jobs:
             package-keywords: "cryptography,post-quantum,hpke,ml-kem,wasm"
             features: "wasm,alloc,ml-kem,saturnin,shake256"
             out-dir: "pkg"
-          - working-directory: "lib-q-zkp"
-            package-name: "@lib-q/zkp"
-            package-description: "Post-quantum zero-knowledge proofs (STARK) for Node.js"
-            package-keywords: "cryptography,post-quantum,zkp,stark,wasm"
-            features: "wasm,zkp"
-            out-dir: "pkg"
           - working-directory: "lib-q-random"
             package-name: "@lib-q/random"
             package-description: "Secure random bytes for post-quantum libQ on Node.js and WASM"
@@ -192,7 +186,7 @@ jobs:
             out-dir: "pkg"
           - working-directory: "lib-q-stark"
             package-name: "@lib-q/stark"
-            package-description: "STARK framework for Node.js (lib-q-stark); full prove/verify via @lib-q/zkp or Rust"
+            package-description: "STARK framework for Node.js (lib-q-stark); prove/verify is a Rust API"
             package-keywords: "cryptography,post-quantum,stark,zkp,wasm"
             features: "wasm"
             out-dir: "pkg"
@@ -252,7 +246,7 @@ jobs:
         working-directory: ${{ format('{0}/{1}', matrix.working-directory, matrix.out-dir || 'pkg') }}
         run: |
           npm pack --ignore-scripts
-          echo "::warning::${{ matrix.package-name }} is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand, then add its trusted publisher."
+          echo "::warning::${{ matrix.package-name }} is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand (npm publish <tarball> --access public${{ contains(needs.resolve-version.outputs.version, '-') && ' --tag next' || '' }}), then add its trusted publisher."
       - name: Upload the first-publish tarball
         if: ${{ steps.probe.outputs.absent == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -323,7 +317,7 @@ jobs:
         working-directory: npm/lib-q-jose
         run: |
           npm pack --ignore-scripts
-          echo "::warning::@lib-q/jose is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand, then add its trusted publisher."
+          echo "::warning::@lib-q/jose is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand (npm publish <tarball> --access public${{ contains(needs.resolve-version.outputs.version, '-') && ' --tag next' || '' }}), then add its trusted publisher."
       - name: Upload the first-publish tarball
         if: ${{ steps.probe.outputs.absent == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

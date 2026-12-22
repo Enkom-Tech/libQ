@@ -22,13 +22,12 @@ use lib_q_zkp::air::wide_merkle_path_baby_bear::WideDigestBb;
 use lib_q_zkp::air::{CTX_ELEMS, SECRET_T_ELEMS, WideDigest, membership_leaf};
 use lib_q_zkp::membership::{
     MembershipWitness, encode_membership_envelope, membership_signal,
-    prove_unlinkable_membership_zk_auto, public_statement_bytes, verify_membership_envelope,
+    prove_unlinkable_membership_zk, public_statement_bytes, verify_membership_envelope,
 };
 use lib_q_zkp::merkle::wide_node_hash;
 use lib_q_zkp::merkle_baby_bear::wide_node_hash_bb;
 use lib_q_zkp::stark_baby_bear::{
-    ZkBbConfig, default_zk_config_bb, prove_membership_bb_zk, verify_membership_bb_zk,
-    zk_config_bb_tuned,
+    MIN_ZK_DEPTH, ZkProfileBb, prove_membership_bb_zk, verify_membership_bb_zk,
 };
 use lib_q_zkp::wire::proof_pack::{pack, unpack};
 
@@ -70,7 +69,7 @@ pub const ALL: &[Workload] = &[
         track: Track::Stark,
         standin: true,
         desc: "Arm B (BabyBear/Poseidon2, 128-bit PQ) hiding membership proof, the arm whose size \
-               the research note quotes (0.95-1.21 MB). --depth is rounded up to a power of two, min 8. \
+               the research note quotes (0.95-1.21 MB). --depth is rounded up to a power of two, min 128. \
                Size = postcard(StarkProof). STAND-IN for the narrow-trace AIR (S1/S2).",
         run: stark_membership_bb_zk,
     },
@@ -155,7 +154,7 @@ fn stark_membership_zk(iters: usize, depth: usize) -> Result<Measure, String> {
         wire_bytes: 0,
     };
     for _ in 0..iters {
-        let (r, ns) = time(|| prove_unlinkable_membership_zk_auto(&witness));
+        let (r, ns) = time(|| prove_unlinkable_membership_zk(&witness));
         let (nullifier, proof) = r.map_err(|e| format!("prove: {e:?}"))?;
         m.prove_ns.push(ns);
         let envelope = encode_membership_envelope(&proof).map_err(|e| format!("encode: {e:?}"))?;
@@ -177,7 +176,7 @@ fn bb(x: u64) -> BabyBear {
 
 fn stark_membership_bb_zk(iters: usize, depth: usize) -> Result<Measure, String> {
     // The BabyBear trace height is the depth and must be a power of two >= MIN_ZK_DEPTH.
-    let depth = depth.next_power_of_two().max(8);
+    let depth = depth.next_power_of_two().max(MIN_ZK_DEPTH);
     let mut st = 0xBABE_BEA2u64;
     let t: [BabyBear; BB_SECRET_T_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
     let ctx: [BabyBear; BB_CTX_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
@@ -198,24 +197,16 @@ fn stark_membership_bb_zk(iters: usize, depth: usize) -> Result<Measure, String>
         verify_ns: vec![],
         wire_bytes: 0,
     };
-    for i in 0..iters {
-        // Fresh blinding seeds per proof, as a production prover would use. Seeds only vary the
-        // randomness; timings do not depend on their values.
-        let mut v = [0u8; 32];
-        let mut p = [0u8; 32];
-        let mut s2 = st ^ (i as u64).wrapping_mul(0x1234_5678_9ABC_DEF1);
-        for c in v.chunks_mut(8).chain(p.chunks_mut(8)) {
-            c.copy_from_slice(&stream(&mut s2).to_le_bytes());
-        }
-        let config = default_zk_config_bb(v, p);
+    let profile = ZkProfileBb::DEFAULT;
+    for _ in 0..iters {
         let (r, ns) =
-            time(|| prove_membership_bb_zk(&config, &t, &ctx, &path_bits, &siblings, &root));
+            time(|| prove_membership_bb_zk(profile, &t, &ctx, &path_bits, &siblings, &root));
         let (nullifier, proof) = r.map_err(|e| format!("prove: {e:?}"))?;
         m.prove_ns.push(ns);
         m.wire_bytes = postcard::to_allocvec(&proof)
             .map_err(|e| format!("encode: {e:?}"))?
             .len();
-        let (ok, ns) = time(|| verify_membership_bb_zk(&config, &proof, &root, &ctx, &nullifier));
+        let (ok, ns) = time(|| verify_membership_bb_zk(profile, &proof, &root, &ctx, &nullifier));
         if !ok {
             return Err("arm B membership proof failed to verify".into());
         }
@@ -224,17 +215,11 @@ fn stark_membership_bb_zk(iters: usize, depth: usize) -> Result<Measure, String>
     Ok(m)
 }
 
-/// Fresh blinding seeds for iteration `i`, as a production prover would use. Seeds only vary
-/// the randomness; timings do not depend on their values.
-fn zk_config_for(st: u64, i: usize) -> ZkBbConfig {
-    let mut v = [0u8; 32];
-    let mut p = [0u8; 32];
-    let mut s2 = st ^ (i as u64).wrapping_mul(0x1234_5678_9ABC_DEF1);
-    for c in v.chunks_mut(8).chain(p.chunks_mut(8)) {
-        c.copy_from_slice(&stream(&mut s2).to_le_bytes());
-    }
-    let [lb, fpl, q, pow] = fri_override().unwrap_or([4, 0, 96, 20]);
-    zk_config_bb_tuned(lb, fpl, q, pow, v, p)
+/// The S1/S2 profile: the default, or the `PHONE_BENCH_FRI` sweep tuple.
+fn bench_profile() -> ZkProfileBb {
+    fri_override().map_or(ZkProfileBb::DEFAULT, |[lb, fpl, q, pow]| {
+        ZkProfileBb::measurement_only(lb, fpl, q, pow)
+    })
 }
 
 /// `true` when `PHONE_BENCH_PACK` is set: S1/S2 are then measured in their packed wire form
@@ -300,13 +285,17 @@ fn stark_membership_s1_zk(iters: usize, depth: usize) -> Result<Measure, String>
     let ctx: [BabyBear; BB_CTX_ELEMS] = core::array::from_fn(|_| bb(stream(&mut st)));
     let (bits, sibs, root) = fold_path_bb(&mut st, membership_leaf_bb(&t), depth);
     let air = NarrowMembershipBbAir { depth };
+    let profile = bench_profile();
     let mut m = Measure {
         prove_ns: vec![],
         verify_ns: vec![],
         wire_bytes: 0,
     };
-    for i in 0..iters {
-        let config = zk_config_for(st, i);
+    for _ in 0..iters {
+        // One config per proof: it carries the proof's mask seeds.
+        let config = profile
+            .prover_config()
+            .map_err(|e| format!("seed: {e:?}"))?;
         let (r, ns) = time(|| {
             let (trace, null, r) = generate_narrow_trace_bb(&t, &ctx, &bits, &sibs);
             let pubs = membership_public_values_bb(&r, &ctx, &null);
@@ -360,14 +349,14 @@ fn stark_credential_s2_zk(iters: usize, depth: usize) -> Result<Measure, String>
         lo1: 20_000,
         hi1: CredentialBounds::OPEN.hi1,
     };
+    let profile = bench_profile();
     let mut m = Measure {
         prove_ns: vec![],
         verify_ns: vec![],
         wire_bytes: 0,
     };
-    for i in 0..iters {
-        let config = zk_config_for(st, i);
-        let (r, ns) = time(|| prove_credential_bb_zk(&config, &w, &ctx, &bounds, &signal));
+    for _ in 0..iters {
+        let (r, ns) = time(|| prove_credential_bb_zk(profile, &w, &ctx, &bounds, &signal));
         let (stmt, proof) = r.map_err(|e| format!("prove: {e:?}"))?;
         if stmt.root != root {
             return Err("S2 trace reached a different root".into());
@@ -377,7 +366,7 @@ fn stark_credential_s2_zk(iters: usize, depth: usize) -> Result<Measure, String>
         m.wire_bytes = wire.len();
         let (ok, ns) = time(|| {
             let proof = proof_from_wire(&wire).unwrap_or(proof);
-            verify_credential_bb_zk(&config, depth, &proof, &stmt)
+            verify_credential_bb_zk(profile, depth, &proof, &stmt)
         });
         if !ok {
             return Err("S2 credential proof failed to verify".into());

@@ -9,7 +9,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use lib_q_plonky_batch_stark::{ProverData, StarkInstance, prove_batch, verify_batch};
-use lib_q_plonky_uni_stark::{StarkConfig, prove_with_preprocessed, verify_with_preprocessed};
+use lib_q_plonky_uni_stark::{
+    ProverError, StarkConfig, prove_with_preprocessed, verify_with_preprocessed,
+};
+use lib_q_random::DeterministicRng;
 use lib_q_stark_air::{Air, BaseAir, WindowAccess};
 use lib_q_stark_challenger::{
     CanObserve, CanSample, CanSampleBits, FieldChallenger, GrindingChallenger, Shake256Challenger32,
@@ -18,9 +21,10 @@ use lib_q_stark_commit::ExtensionMmcs;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_field::integers::QuotientMap;
 use lib_q_stark_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, PrimeField32};
-use lib_q_stark_fri::{TwoAdicFriPcs, create_test_fri_params};
+use lib_q_stark_field_testing::assert_rejects_changed_public_inputs;
+use lib_q_stark_fri::{HidingFriPcs, TwoAdicFriPcs, create_test_fri_params};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
-use lib_q_stark_merkle::MerkleTreeMmcs;
+use lib_q_stark_merkle::{MerkleTreeHidingMmcs, MerkleTreeMmcs};
 use lib_q_stark_mersenne31::{Mersenne31, Mersenne31ComplexRadix2Dit};
 use lib_q_stark_shake256::Shake256Hash;
 use lib_q_stark_symmetric::{CompressionFunctionFromHasher, Hash, SerializingHasher};
@@ -243,7 +247,7 @@ fn batch_prover_round_trip() {
 }
 
 #[test]
-fn batch_prover_wrong_public_values_rejected() {
+fn batch_prover_rejects_changed_public_inputs() {
     let shake256 = Shake256Hash {};
     let hash = MyHash::new(shake256);
     let compress = MyCompress::new(shake256);
@@ -256,30 +260,97 @@ fn batch_prover_wrong_public_values_rejected() {
     let challenger = Challenger::new(base_challenger);
     let config = StarkConfig::new(pcs, challenger);
 
-    let n = 1 << 4;
-    let trace = generate_fib_trace(0, 1, n);
-    let correct_public_values = vec![Val::from_u64(0), Val::from_u64(1), Val::from_u64(987)];
-    let wrong_public_values = vec![Val::from_u64(0), Val::from_u64(1), Val::from_u64(988)];
+    // Two instances, so that every public value of every instance is changed in turn.
+    let traces = [
+        generate_fib_trace(0, 1, 1 << 4),
+        generate_fib_trace(0, 1, 1 << 5),
+    ];
+    let pis: Vec<Vec<Val>> = [987, 2_178_309]
+        .map(|x| vec![Val::from_u64(0), Val::from_u64(1), Val::from_u64(x)])
+        .to_vec();
+    let airs = vec![FibAir, FibAir];
+    let prover_data = ProverData::empty(2);
+    let instances: Vec<_> = airs
+        .iter()
+        .zip(&traces)
+        .zip(&pis)
+        .map(|((air, trace), pv)| StarkInstance {
+            air,
+            trace,
+            public_values: pv.clone(),
+            lookups: Vec::new(),
+        })
+        .collect();
 
-    let air = FibAir;
-    let airs: Vec<FibAir> = vec![FibAir];
-    let prover_data = ProverData::empty(1);
-    let instance = StarkInstance {
-        air: &air,
-        trace: &trace,
-        public_values: correct_public_values.clone(),
-        lookups: Vec::new(),
-    };
+    let proof = prove_batch(&config, &instances, &prover_data).expect("prove_batch");
+    let changed = (0..2).flat_map(|instance| {
+        let pis = &pis;
+        (0..3).map(move |i| {
+            let mut changed = pis.clone();
+            changed[instance][i] += Val::ONE;
+            ((instance, i), changed)
+        })
+    });
+    assert_rejects_changed_public_inputs(&pis, changed, |pis| {
+        verify_batch(&config, &airs, &proof, pis, &prover_data.common).is_ok()
+    });
+}
 
-    let proof = prove_batch(&config, &[instance], &prover_data).expect("prove_batch");
-    let res = verify_batch(
-        &config,
-        &airs,
-        &proof,
-        &[wrong_public_values],
-        &prover_data.common,
+/// One instance below the hiding floor refuses the whole batch, however long the others are.
+#[test]
+fn batch_hiding_prover_refuses_a_short_instance() {
+    type HidingValMmcs = MerkleTreeHidingMmcs<
+        <Val as Field>::Packing,
+        u8,
+        MyHash,
+        MyCompress,
+        DeterministicRng,
+        32,
+        32,
+    >;
+    type HidingPcs = HidingFriPcs<
+        Val,
+        Dft,
+        HidingValMmcs,
+        ExtensionMmcs<Val, Challenge, HidingValMmcs>,
+        DeterministicRng,
+    >;
+
+    let shake256 = Shake256Hash {};
+    let val_mmcs = HidingValMmcs::new(
+        MyHash::new(shake256),
+        MyCompress::new(shake256),
+        DeterministicRng::seed_from_u64(1),
     );
-    assert!(res.is_err(), "verifier must reject wrong public values");
+    let fri_params = create_test_fri_params(ExtensionMmcs::new(val_mmcs.clone()), 2);
+    let pcs = HidingPcs::new(
+        Dft::default(),
+        val_mmcs,
+        fri_params,
+        4,
+        DeterministicRng::seed_from_u64(2),
+    );
+    let challenger = Challenger::new(BaseChallenger::from_hasher(Vec::new(), Shake256Hash));
+    let config = StarkConfig::<HidingPcs, Challenge, Challenger>::new(pcs, challenger);
+
+    let long = generate_fib_trace(0, 1, 1 << 5);
+    let short = generate_fib_trace(0, 1, 1 << 4);
+    let air = FibAir;
+    let instances = [(&long, 2_178_309), (&short, 987)].map(|(trace, x)| StarkInstance {
+        air: &air,
+        trace,
+        public_values: vec![Val::from_u64(0), Val::from_u64(1), Val::from_u64(x)],
+        lookups: Vec::new(),
+    });
+
+    // Two queries over a degree-1 challenge field need 20 rows.
+    assert!(matches!(
+        prove_batch(&config, &instances, &ProverData::empty(2)),
+        Err(ProverError::TraceTooShortToHide {
+            height: 16,
+            min: 20
+        })
+    ));
 }
 
 /// A width-1 AIR with NO algebraic constraints of its own — its single column is constrained

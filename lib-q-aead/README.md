@@ -224,8 +224,7 @@ property is not part of the AEAD security goal most of these modes were designed
 **Do not use any libQ AEAD other than `SaturninQcb` for multi-recipient encryption, key wrapping /
 envelope encryption, or password-based decryption as an identification or authorization signal
 without binding the key externally** — e.g. put `H(key ‖ context)` in the associated data, or carry
-an explicit key commitment beside the ciphertext (`lib-q-mve` does the latter: see
-`MVE_COMMIT_LABEL`). Even for `SaturninQcb`, treat this as **claimed, not proven**: see the table row
+an explicit key commitment beside the ciphertext. Even for `SaturninQcb`, treat this as **claimed, not proven**: see the table row
 and the sign-off obligations in `lib-q-saturnin/src/commit.rs`.
 
 One mode, `SaturninShortAead`, has a **demonstrated** break: a test produces one ciphertext that

@@ -6,12 +6,13 @@ This policy applies to the lib-Q workspace (`lib-q` and related crates published
 
 ## Supported versions
 
-Security-sensitive fixes are applied on the main development branch and backported when practical to recent `0.0.x` releases. Use the latest tag or commit you can verify.
+Security-sensitive fixes are applied on the main development branch, released on the `0.1` line (currently the release candidate `0.1.0-rc.1`) and backported when practical to recent `0.0.x` releases. Cargo and npm do not pick a prerelease on their own, so name the version to get the release candidate. Use the latest tag or commit you can verify. Advisories for earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-| Channel / version | Support |
-| ----------------- | ------- |
-| `main`            | Yes     |
-| `0.0.x` releases  | Yes     |
+| Channel / version                  | Support |
+| ---------------------------------- | ------- |
+| `main`                             | Yes     |
+| `0.1.0-rc.1` (release candidate)   | Yes     |
+| `0.0.x` releases                   | Yes     |
 
 For contributor expectations (review checklist, dependency hygiene), see [CONTRIBUTING.md](CONTRIBUTING.md#security-review-process).
 
@@ -84,7 +85,7 @@ We aim to:
 
 Fixes are delivered through:
 
-- Patch releases on the `0.0.x` line when applicable.
+- Releases on the `0.1` line (release candidates until `0.1.0`), and patch releases on the `0.0.x` line when applicable.
 - GitHub Security Advisories and release notes.
 
 Subscribe to repository notifications or advisories if you depend on published crates.

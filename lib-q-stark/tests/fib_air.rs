@@ -4,12 +4,15 @@ use core::borrow::Borrow;
 extern crate alloc;
 
 use lib_q_random::DeterministicRng;
-use lib_q_stark::{StarkConfig, prove, verify};
+use lib_q_stark::{
+    ProverError, StarkConfig, prove, prove_with_preprocessed, verify, verify_with_preprocessed,
+};
 use lib_q_stark_air::{Air, AirBuilder, BaseAir, WindowAccess};
 use lib_q_stark_challenger::{ComplexFieldChallenger, Shake256Challenger32};
 use lib_q_stark_commit::ExtensionMmcs;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_field::{Field, PrimeCharacteristicRing};
+use lib_q_stark_field_testing::{assert_rejects_changed_public_inputs, each_incremented};
 use lib_q_stark_fri::{HidingFriPcs, TwoAdicFriPcs, create_test_fri_params};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
 use lib_q_stark_merkle::{MerkleTreeHidingMmcs, MerkleTreeMmcs};
@@ -172,8 +175,9 @@ fn test_zk() {
     type ChallengeHidingMmcs = ExtensionMmcs<Val, Challenge, ValHidingMmcs>;
     type Dft = Mersenne31ComplexRadix2Dit;
 
-    let n = 1 << 3;
-    let x = 21;
+    // Two queries over a degree-1 challenge field need 20 rows to hide.
+    let n = 1 << 5;
+    let x = 2_178_309;
 
     let challenge_mmcs = ChallengeHidingMmcs::new(val_mmcs.clone());
     let dft = Dft::default();
@@ -194,6 +198,40 @@ fn test_zk() {
     let pis = vec![Val::ZERO, Val::ONE, Val::from_u64(x)];
     let proof = prove(&config, &FibonacciAir {}, trace, &pis).expect("prove");
     verify(&config, &FibonacciAir {}, &proof, &pis).expect("verification failed");
+
+    // The same statement family on a trace too short to hide is refused, not proven.
+    let short = generate_trace_rows::<Val>(0, 1, 1 << 4);
+    let pis = vec![Val::ZERO, Val::ONE, Val::from_u64(987)];
+    assert!(matches!(
+        prove(&config, &FibonacciAir {}, short, &pis),
+        Err(ProverError::TraceTooShortToHide {
+            height: 16,
+            min: 20
+        })
+    ));
+}
+
+#[test]
+fn provers_reject_changed_public_inputs() {
+    let shake256 = Shake256Hash {};
+    let val_mmcs = ValMmcs::new(MyHash::new(shake256), MyCompress::new(shake256));
+    let fri_params = create_test_fri_params(ChallengeMmcs::new(val_mmcs.clone()), 2);
+    let pcs = Pcs::new(Dft::default(), val_mmcs, fri_params);
+    let challenger = Challenger::new(BaseChallenger::from_hasher(Vec::new(), Shake256Hash));
+    let config = MyConfig::new(pcs, challenger);
+    let air = FibonacciAir {};
+    let trace = || generate_trace_rows::<Val>(0, 1, 1 << 3);
+    let pis = vec![Val::ZERO, Val::ONE, Val::from_u64(21)];
+
+    let proof = prove(&config, &air, trace(), &pis).expect("prove");
+    assert_rejects_changed_public_inputs(&pis, each_incremented(&pis), |p| {
+        verify(&config, &air, &proof, p).is_ok()
+    });
+
+    let proof = prove_with_preprocessed(&config, &air, trace(), &pis, None).expect("prove");
+    assert_rejects_changed_public_inputs(&pis, each_incremented(&pis), |p| {
+        verify_with_preprocessed(&config, &air, &proof, p, None).is_ok()
+    });
 }
 
 #[test]

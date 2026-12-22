@@ -154,6 +154,9 @@ runs:
         unset NODE_AUTH_TOKEN NPM_TOKEN
 
         publish_args=(--access public --provenance)
+        # npm refuses a prerelease version without an explicit tag, and `latest` must not move to
+        # one by itself (docs/npm-publish.md).
+        case "${{ inputs.version }}" in *-*) publish_args+=(--tag next) ;; esac
 
         if [ "${{ inputs.dry-run }}" = "true" ]; then
           echo "Dry run mode - would publish ${{ inputs.package-name }}"

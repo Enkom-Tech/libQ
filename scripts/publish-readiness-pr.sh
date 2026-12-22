@@ -59,6 +59,10 @@ for section in sections:
     for line in block.splitlines():
         if "path" not in line or "../" not in line:
             continue
+        # Cargo strips a path-only dev-dependency from the published manifest, so it imposes no
+        # publish order. A versioned one must already be on crates.io when this crate is published.
+        if section == "dev-dependencies" and not re.search(r"\bversion\s*=", line):
+            continue
         if not re.search(rf'version\s*=\s*"{re.escape(ws_version)}"', line):
             raise SystemExit(
                 f"{pkg}: path dependency missing version = \"{ws_version}\":\n  {line.strip()}"

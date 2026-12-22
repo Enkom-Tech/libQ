@@ -246,17 +246,6 @@ if [[ "$CRATE" == "lib-q-stark-monty31" ]]; then
   CMD="$CMD --exclude-files 'lib-q-stark-monty31\\src\\aarch64_neon\\*'"
 fi
 
-# lib-q-zkp: recursive verifier internals are experimental and currently covered by dedicated
-# long-running integration suites. Exclude them from the default crate gate so coverage tracks
-# the stable high-level API and production paths.
-if [[ "$CRATE" == "lib-q-zkp" ]]; then
-  CMD="$CMD --exclude-files 'lib-q-zkp/src/aggregation.rs'"
-  CMD="$CMD --exclude-files 'lib-q-zkp/src/air/stark_verifier.rs'"
-  CMD="$CMD --exclude-files 'lib-q-zkp/src/air/fri_verifier.rs'"
-  CMD="$CMD --exclude-files 'lib-q-zkp/src/air/commitment_verifier.rs'"
-  CMD="$CMD --exclude-files 'lib-q-zkp/src/air/constraint_verifier.rs'"
-fi
-
 # lib-q-intrinsics: only one of avx2.rs / arm64.rs is compiled per target; drop the other from
 # the Cobertura denominator so the gate matches the instrumented binary (see lib-q-ml-dsa AVX2 excludes).
 if [[ "$CRATE" == "lib-q-intrinsics" ]]; then

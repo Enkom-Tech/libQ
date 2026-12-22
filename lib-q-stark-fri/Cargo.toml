@@ -46,6 +46,8 @@ lib-q-stark-merkle = { path = "../lib-q-stark-merkle", version = "0.1.0-rc.1" }
 lib-q-stark-mersenne31 = { path = "../lib-q-stark-mersenne31", version = "0.1.0-rc.1", features = ["test-utils"] }
 lib-q-stark-shake256 = { path = "../lib-q-stark-shake256", version = "0.1.0-rc.1" }
 lib-q-stark-symmetric = { path = "../lib-q-stark-symmetric", version = "0.1.0-rc.1" }
+# Path only, so it is stripped from the published manifest.
+lib-q-stark-field-testing = { path = "../lib-q-stark-field-testing" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 criterion = { workspace = true }

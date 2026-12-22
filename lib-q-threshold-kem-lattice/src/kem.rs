@@ -71,8 +71,8 @@ pub const RECOMMENDED_DECAP_BUDGET: u64 = 1 << 20;
 /// partial might be a malformed-ciphertext probe). Set below the `≈63`-query length of the
 /// malformed-ct insider probe (`THRESHOLD_SECURITY.md` §4–§5) so the probe can never complete on a
 /// single key; the DKG key MUST be rotated (reshared) before this cap. This is a bounded-leakage
-/// mitigation, **not** a cryptographic closure — the only assumption-free closure is a proof of
-/// correct encryption (knowledge of `μ`); see `THRESHOLD_SECURITY.md` §5.
+/// mitigation, **not** a cryptographic closure — the only assumption-free closure would be a proof
+/// of correct encryption (knowledge of `μ`), and none is available; see `THRESHOLD_SECURITY.md` §5.
 pub const MALFORMED_PROBE_SAFE_DECAPS: u64 = 32;
 
 /// Number of message bits carried per ciphertext (one per low-order ring coefficient).

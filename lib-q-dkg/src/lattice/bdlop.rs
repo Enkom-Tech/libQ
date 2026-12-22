@@ -595,6 +595,7 @@ pub fn verify_share(
 #[cfg(test)]
 mod tests {
     use lib_q_random::new_deterministic_rng;
+    use lib_q_stark_field_testing::assert_rejects_changed_public_inputs;
 
     use super::*;
     use crate::lattice::ring::const_poly;
@@ -715,6 +716,57 @@ mod tests {
                 prove_share(&mut rng, &key, 1, recipient, 3, &comms, &rhos, &s_j).expect("prove");
             assert!(verify_share(&key, 1, recipient, 3, &comms, &s_j, &proof));
         }
+    }
+
+    #[test]
+    fn share_proof_rejects_changed_public_inputs() {
+        #[derive(Clone)]
+        struct Statement {
+            dealer: u8,
+            recipient: u8,
+            commitments: Vec<Commitment>,
+            s_j: Rq,
+        }
+
+        let mut rng = new_deterministic_rng([0x06u8; 32]);
+        let key = commit_key();
+        let coeffs = [const_poly(7), const_poly(11), const_poly(13)];
+        let (rhos, commitments) = deal(&mut rng, &key, &coeffs);
+        let s_j = eval(&coeffs, 2);
+        let proof = prove_share(&mut rng, &key, 1, 2, 3, &commitments, &rhos, &s_j).expect("prove");
+        let honest = Statement {
+            dealer: 1,
+            recipient: 2,
+            commitments,
+            s_j,
+        };
+
+        let change = |label: &'static str, f: &dyn Fn(&mut Statement)| {
+            let mut changed = honest.clone();
+            f(&mut changed);
+            (label, changed)
+        };
+        let bump = |p: &mut Rq| *p = ring_add(p, &const_poly(1));
+        let mut changed = Vec::from([
+            change("dealer", &|s| s.dealer += 1),
+            change("recipient", &|s| s.recipient += 1),
+            change("share", &|s| bump(&mut s.s_j)),
+        ]);
+        for i in 0..honest.commitments.len() {
+            changed.push(change("t0", &|s| bump(&mut s.commitments[i].t0[0])));
+            changed.push(change("t1", &|s| bump(&mut s.commitments[i].t1)));
+        }
+        assert_rejects_changed_public_inputs(&honest, changed, |s| {
+            verify_share(
+                &key,
+                s.dealer,
+                s.recipient,
+                3,
+                &s.commitments,
+                &s.s_j,
+                &proof,
+            )
+        });
     }
 
     #[test]

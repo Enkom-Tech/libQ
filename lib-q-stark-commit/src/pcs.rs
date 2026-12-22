@@ -43,6 +43,13 @@ where
     /// Set to true to activate randomization and achieve zero-knowledge.
     const ZK: bool;
 
+    /// Fewest trace rows for which this PCS hides a committed column: a hiding PCS reveals one
+    /// evaluation of every column per query and more out of the domain, so a shorter trace can be
+    /// solved for. The STARK prover refuses shorter traces. A transparent PCS returns 0.
+    ///
+    /// Deliberately without a default: a hiding PCS that forgot it would leak its witness.
+    fn min_hiding_trace_height(&self) -> usize;
+
     /// Index of the trace commitment in the computed opened values.
     const TRACE_IDX: usize = Self::ZK as usize;
 
@@ -548,6 +555,10 @@ mod tests {
         type Proof = ();
         type Error = ();
         const ZK: bool = false;
+
+        fn min_hiding_trace_height(&self) -> usize {
+            0
+        }
 
         fn natural_domain_for_degree(&self, degree: usize) -> Self::Domain {
             Pcs::<Challenge, Challenger>::natural_domain_for_degree(&self.0, degree)

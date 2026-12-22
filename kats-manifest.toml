@@ -797,18 +797,6 @@ origin = "self-generated"
 generator = "Exported copy, byte-identical to lib-q-mac/tests/vectors/qcw-mac-v1.json; same generator"
 sha3_256 = "1c28945a235a9c9fdb8b5946d6f3bd09bae9eaa5bd00072a64ccc70282805544"
 
-[[kat]]
-path = "lib-q-zkp/tests/vectors/recovery-policy-v0/manifest.json"
-origin = "self-generated"
-generator = "lib-q-zkp tests kat_regenerate_recovery_policy_vectors (cargo test -p lib-q-zkp kat_regenerate_recovery_policy_vectors -- --ignored --release); schema recovery-zkp-kat-v0"
-sha3_256 = "7eff5c60f954893bc621fcb22f49e05111f99f9f4d949f9050e91ade7c83bcc8"
-
-[[kat]]
-path = "lib-q-zkp/tests/vectors/recovery-policy-v1/manifest.json"
-origin = "self-generated"
-generator = "lib-q-zkp tests kat_regenerate_recovery_policy_hybrid_vectors (cargo test -p lib-q-zkp kat_regenerate_recovery_policy_hybrid_vectors -- --ignored --release); schema recovery-zkp-kat-v1"
-sha3_256 = "d658d2861ba6e1143252ad9a87fb03a1a499030f0be374df83952bf4c706dbc9"
-
 # --- lib-q-zkp/tests/vectors/anon-v0 -- self-generated fixed-seed anonymous-credential wire vectors ---
 [[kat]]
 path = "lib-q-zkp/tests/vectors/anon-v0/presentation_kat.txt"

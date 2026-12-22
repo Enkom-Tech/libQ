@@ -1,6 +1,6 @@
 # @lib-q npm packages
 
-**26** scoped packages (`@lib-q/*`) are built in release with [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) from the matching workspace crate (see `.github/workflows/cd.yml`, job `publish-wasm-packages`). Each WASM package ships `*.js`, `*.d.ts`, and `*.wasm` under `pkg/web` and `pkg/nodejs` (or crate-specific `out-dir`).
+**26** scoped packages (`@lib-q/*`) are published: **24** built with [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) from the matching workspace crate (see `.github/workflows/cd.yml`, job `publish-wasm-packages`), plus the hand-written `@lib-q/types` and `@lib-q/jose`. Each WASM package ships `*.js`, `*.d.ts`, and `*.wasm` under `pkg/web` and `pkg/nodejs` (or crate-specific `out-dir`).
 
 `@lib-q/threshold-sig`, `@lib-q/fhe`, and `@lib-q/threshold-kem` are not among them: all three
 crates were withdrawn and have since been removed from the workspace —
@@ -22,30 +22,34 @@ Manual ordered publish: [npm-publish.md](npm-publish.md) — `scripts/publish-np
 | `@lib-q/kem` | `lib-q-kem` | KEM façade + ML-KEM |
 | `@lib-q/sig` | `lib-q-sig` | Signatures (ML-DSA path in CD) |
 | `@lib-q/fn-dsa` | `lib-q-fn-dsa` | FN-DSA (FIPS 206 not yet published) |
+| `@lib-q/ml-dsa` | `lib-q-ml-dsa` | ML-DSA-65 (FIPS 204) |
+| `@lib-q/jose` | `npm/lib-q-jose` | Node ML-DSA-65 compact JWS and OIDC ID token verifier |
 | `@lib-q/hash` | `lib-q-hash` | SHA-3 family façade |
 | `@lib-q/utils` | `lib-q-utils` | Shared utilities |
 | `@lib-q/aead` | `lib-q-aead` | AEAD (`wasm` + Saturnin / Romulus as configured in CD) |
 | `@lib-q/hpke` | `lib-q-hpke` | HPKE (`hpkeSeal` / `hpkeOpen`, multi-shot sender/receiver objects, opaque `u32` handles for secret-bearing contexts) |
-| `@lib-q/zkp` | `lib-q-zkp` | Preimage proofs (`provePreimage` / `verifyPreimage`) |
 | `@lib-q/types` | `npm/lib-q-types` | Shared TypeScript interfaces for WASM return shapes (`LibQWasmError`, `HpkeSealResult`, …) |
 | `@lib-q/random` | `lib-q-random` | `secureRandomBytes` |
 | `@lib-q/hqc` | `lib-q-hqc` | HQC KEM JSON/hex helpers |
 | `@lib-q/slh-dsa` | `lib-q-slh-dsa` | SLH-DSA keygen/sign/verify by parameter-set id |
 | `@lib-q/cb-kem` | `lib-q-cb-kem` | CB-KEM for the **single** parameter set compiled into that build |
 | `@lib-q/prf` | `lib-q-prf` | Legendre / Gold PRF evaluation (pilot moduli) |
-| `@lib-q/stark` | `lib-q-stark` | STARK framework; JS metadata + Rust/zkp for prove/verify |
+| `@lib-q/stark` | `lib-q-stark` | STARK framework metadata; prove/verify is a Rust API |
 | `@lib-q/plonky` | `lib-q-plonky` | Plonky3-derived STARK components |
 | `@lib-q/poseidon` | `lib-q-poseidon` | Poseidon-128 over `Complex<Mersenne31>` |
 | `@lib-q/ring` | `lib-q-ring` | ML-DSA ring \(R_q\) constants and shared arithmetic (Rust-heavy) |
 | `@lib-q/mac` | `lib-q-mac` | qCW-MAC sign/verify (`qcwMacGenerateKey`, `qcwMacSign`, `qcwMacVerify`) |
 | `@lib-q/blind-pcs` | `lib-q-blind-pcs` | Experimental blind commitment demo (**EXPERIMENTAL_NON_NIST**) |
+| `@lib-q/dkg` | `lib-q-dkg` | PROVISIONAL lattice dealerless DKG |
+| `@lib-q/threshold-raccoon` | `lib-q-threshold-raccoon` | PROVISIONAL PQ lattice threshold signature |
+| `@lib-q/threshold-kem-lattice` | `lib-q-threshold-kem-lattice` | PROVISIONAL PQ lattice threshold KEM |
 
 `lib-q-stark-*` and `lib-q-plonky-*` subcrates remain **crates.io-only**; npm uses the umbrella rows above.
 
 ## Installation
 
 ```bash
-npm install @lib-q/core
+npm install @lib-q/core@0.1.0-rc.1
 ```
 
 Pin by version in production (`@lib-q/core@<version>`).

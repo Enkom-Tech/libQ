@@ -154,8 +154,7 @@ and §3's LWE hardness is restored. It simultaneously enforces (i) `f`'s pseudor
 honest from spike ciphertexts; **larger flooding** — drowning a `δ` up to `q/2` needs `flood > 2^47`,
 but subset-summed flooding must stay `< q/4` for correctness (§3), so it is infeasible at these
 parameters; a **decapping-party-only interactive check** — the parties cannot verify `p = B0ᵀe + f`
-without `e`, the encryptor's secret. `lib-q-mve` proves ML-KEM single-`K` multi-recipient consistency
-— a **different statement** over a **different field** — and does not certify knowledge of `μ` here.)*
+without `e`, the encryptor's secret.)*
 
 *External validation:* eprint 2025/1665 (Brzuska–Klooß–Woo) documents the identical class of gap for
 TPKE in general (their footnote 11, with details in §4). See §9.
@@ -170,13 +169,13 @@ pins the specific `(e,f)`, closing exactly the gap §4.2 item 1 identifies. See 
 
 | # | Closure | Sound? | Deployment assumption | Cost / status |
 |---|---------|--------|-----------------------|---------------|
-| A | **PoK of `μ` in ZK** — STARK/FRI proof that `XOF(pk‖μ)=(e,f,g)` ∧ `p=B0ᵀe+f`, verified before any partial | **Yes, assumption-free** | none | **Built**: `lib-q-zk-encryption-proof`'s `encryption_proof::assemble_full_provenance_prover/_verifier` (Keccak-f/SHAKE-256 arithmetized in an AIR + integer rejection loops over `MU·N`/`KAPPA·N` coefficients) composed with the gate (`gate::gated_partial_decap_masked*`, `gated_partial_decap_authenticated_budgeted`); **RED** pending cryptographer sign-off |
+| A | **PoK of `μ` in ZK** — STARK/FRI proof that `XOF(pk‖μ)=(e,f,g)` ∧ `p=B0ᵀe+f`, verified before any partial | Would be, assumption-free | none | **Not available.** The unpublished, **RED** `lib-q-zk-encryption-proof` arithmetizes the statement, but its proofs disclose `μ` (not zero-knowledge), so its gate must not be deployed |
 | B | **Authenticated / accountable encryptor** — partials only for ciphertexts carrying a verifiable authorization bound to an identity-verified encapsulator | **Yes** | PKI / authenticated-session; corrupt coalition cannot mint an authorized identity | **Low–medium**: a signature over `ct` + a PKI layer (deployment-owned); the KEM exposes the enforcement hook |
 | C | **Hard per-epoch decap budget + DKG key rotation** — cap partials-per-key below the probe length, reshare before the cap | **Partial** (bounded-leakage, not a cryptographic closure) | rotation is executed before the cap each epoch | **Low**: an in-library counter (§6) + the existing `lib-q-dkg` change-of-committee resharing |
 | — | Norm-only WF proof (§4.2), public norm filter, flood re-tuning, party-only check | **No** | — | ruled out |
 
-**Only (A) is assumption-free**, and it is the only path that turns the boundary GREEN without a
-deployment premise — at the cost of a heavy, novel, still-RED SHAKE-in-STARK circuit. (B) and (C) are
+**Only (A) would be assumption-free**: it is the only path that could turn the boundary GREEN without
+a deployment premise, and it is not available. (B) and (C) are
 sound-but-conditional and are how deployed threshold decryption schemes handle this class of oracle;
 they are what the library can enforce *today* (§6). A production deployment SHOULD combine (B) and
 (C): authenticated origin as the primary control, the epoch budget + rotation as defense-in-depth.
@@ -206,10 +205,9 @@ The probe needs ≈63 malformed partials on one key. Two regimes:
 ## 6. What the library enforces (closure C, in code)
 
 The library cannot verify an arbitrary authorization scheme (closure B is a deployment contract), and
-closure A now has a built-but-RED gated entry point in `lib-q-zk-encryption-proof` (`gate::
-gated_partial_decap_masked_budgeted` / `gated_partial_decap_authenticated_budgeted` compose it with
-closures C/B respectively — see §5 row A), but this crate itself still makes closure C **enforceable
-by construction** rather than a doc-only recommendation:
+closure A is **not available**: the gated entry points in the unpublished `lib-q-zk-encryption-proof`
+crate rest on a proof that discloses `μ` (not zero-knowledge). This crate makes closure C
+**enforceable by construction** rather than a doc-only recommendation:
 
 - `DecapBudget` — a saturating per-key decapsulation counter the caller threads through
   `partial_decap*`. It refuses to produce a partial once the configured cap is reached
@@ -231,7 +229,8 @@ scheme so as not to dictate the deployment's PKI.
   to the §2/§3 LWE instances; (ii) robustness/no-forgery holds unconditionally via FO⊥ (§2.4); (iii)
   under closure A (PoK of `μ`) the partial-decapsulation oracle is reduced to the honest-ct case, so
   threshold IND-CCA holds in the ROM at the §2/§3 hardness; (iv) under closures B+C the residual
-  leakage is bounded and quantified (§5.1).
+  leakage is bounded and quantified (§5.1). Closure A is not available today, so only (iv) applies to
+  a deployment.
 - **Not claimed:** a formal threshold IND-CCA theorem in the bare model. The partial-decapsulation
   oracle is strictly stronger than the FO⊥ decryption oracle, and without closure A the malformed-ct
   probe (§4) is a real gap, not an artifact. "IND-CCA" for this construction is **conditional on the
@@ -290,7 +289,8 @@ derives concretely for dual-Regev in §4.2–§4.3.
   merely proving knowledge of some coins satisfying an encryption relation.
 
   Closure A — `lib-q-zk-encryption-proof`'s
-  `encryption_proof::assemble_full_provenance_prover/_verifier`, the SHAKE-in-STARK PoK of `μ` —
+  `encryption_proof::assemble_full_provenance_prover/_verifier`, a SHAKE-in-STARK PoK of `μ` that is
+  not zero-knowledge and therefore not usable as a closure —
   has the same structural aim: bind the dual-Regev ciphertext to the encryptor's pseudorandom
   computation rather than just bounded errors. This motivates a **candidate NIPoR interpretation**,
   not an established instantiation of Definition 8 or its security properties.

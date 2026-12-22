@@ -15,8 +15,6 @@ autobenches = false
 
 [package.metadata.cargo-machete]
 ignored = [
-    "criterion",
-    "js-sys",
     "lib-q-stark-rayon",
 ]
 [dependencies]
@@ -41,11 +39,6 @@ lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-featu
 postcard = { workspace = true, features = ["alloc"] }
 serde = { workspace = true, features = ["derive", "alloc"], default-features = false }
 lib-q-plonky = { path = "../lib-q-plonky", version = "0.1.0-rc.1", optional = true }
-wasm-bindgen = { workspace = true, optional = true, features = ["serde-serialize"] }
-js-sys = { workspace = true, optional = true }
-serde-wasm-bindgen = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
-hex = { workspace = true, optional = true }
 subtle = { workspace = true, default-features = false, optional = true }
 zeroize = { workspace = true, default-features = false, features = ["alloc"], optional = true }
 lib-q-ml-dsa = { path = "../lib-q-ml-dsa", version = "0.1.0-rc.1", optional = true }
@@ -55,20 +48,12 @@ default = ["std", "zkp"]
 std = ["alloc", "lib-q-core/std", "lib-q-stark/std"]
 alloc = []
 no_std = []
-wasm = [
-    "zkp",
-    "alloc",
-    "lib-q-core/wasm",
-    "lib-q-random/std",
-    "dep:wasm-bindgen",
-    "dep:js-sys",
-    "dep:serde-wasm-bindgen",
-    "dep:serde_json",
-    "dep:hex",
-]
 parallel = ["lib-q-stark-rayon", "lib-q-stark/parallel"]
+# `ZkProfileBb::measurement_only`: FRI parameters nobody has priced, for proof-size and timing
+# sweeps (the unpublished `lib-q-phone-bench`). Never enable it in a product.
+unpriced-fri-sweeps = []
 zkp = []
-# Anonymous credentials, proof of personhood, rate-limited tokens (`libq.anon.v0`); hiding proofs need OS entropy.
+# Anonymous credentials, proof of personhood, rate-limited tokens (`libq.anon.v1`); hiding proofs need OS entropy.
 anon = ["zkp", "std", "lib-q-random/std", "dep:subtle", "dep:zeroize", "dep:lib-q-ml-dsa"]
 stark = []
 plonky = ["dep:lib-q-plonky", "lib-q-plonky/full"]
@@ -76,49 +61,22 @@ plonky-keccak-air = ["dep:lib-q-plonky", "lib-q-plonky/keccak-air"]
 plonky-lookup = ["dep:lib-q-plonky", "lib-q-plonky/lookup"]
 plonky-uni-stark = ["dep:lib-q-plonky", "lib-q-plonky/uni-stark"]
 plonky-batch-stark = ["dep:lib-q-plonky", "lib-q-plonky/batch-stark"]
-recursive-proofs-experimental = ["lib-q-stark-merkle/poseidon"]
-# Enable verbose trace/constraint logging in recursive verifier (off by default).
-trace-debug = []
 
 [lib]
 bench = false
 name = "lib_q_zkp"
 path = "src/lib.rs"
-# wasm-pack requires `cdylib` for wasm32; `rlib` remains for Rust consumers. Native no_std CI enables `no_std_panic_handler` where applicable.
-crate-type = ["cdylib", "rlib"]
-
-[package.metadata.wasm-pack.profile.release]
-wasm-opt = ["-Oz", "--enable-bulk-memory"]
-
-[[bench]]
-name = "stark_arithmetic_bench"
-harness = false
-required-features = ["zkp"]
-
-[[bench]]
-name = "zkp_benchmarks"
-harness = false
-required-features = ["zkp"]
 
 [dev-dependencies]
-lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.1.0-rc.1" }
 lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["std"] }
-wasm-bindgen-test = { workspace = true }
 hex = { workspace = true }
-serde_json = { workspace = true, default-features = false, features = ["alloc"] }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-criterion = { workspace = true }
+# The shared public-input check. Path only, so it is stripped from the published manifest.
+lib-q-stark-field-testing = { path = "../lib-q-stark-field-testing" }
 
 [[test]]
 name = "anon_api_surface"
 path = "tests/anon_api_surface.rs"
 required-features = ["anon"]
-
-[[test]]
-name = "wasm_smoke"
-path = "tests/wasm_smoke.rs"
-required-features = ["wasm", "zkp"]
 
 [package.metadata.docs.rs]
 all-features = true

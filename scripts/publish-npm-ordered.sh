@@ -77,14 +77,13 @@ lib-q-utils|@lib-q/utils|Utility functions for post-quantum cryptography|cryptog
 lib-q-fn-dsa|@lib-q/fn-dsa|FN-DSA post-quantum digital signatures for Node.js (NIST-selected; FIPS 206 not yet published)|cryptography,post-quantum,fn-dsa,falcon,signature,wasm,nist|wasm,std,rand|pkg|
 lib-q-aead|@lib-q/aead|Post-quantum AEAD (Saturnin, Romulus) for Node.js|cryptography,post-quantum,aead,saturnin,romulus,wasm,nist|wasm,saturnin,romulus|pkg|
 lib-q-hpke|@lib-q/hpke|Post-quantum HPKE (RFC 9180) for Node.js|cryptography,post-quantum,hpke,ml-kem,wasm|wasm,alloc,ml-kem,saturnin,shake256|pkg|
-lib-q-zkp|@lib-q/zkp|Post-quantum zero-knowledge proofs (STARK) for Node.js|cryptography,post-quantum,zkp,stark,wasm|wasm,zkp|pkg|
 lib-q-random|@lib-q/random|Secure random bytes for post-quantum libQ on Node.js and WASM|cryptography,random,entropy,wasm,getrandom|wasm|pkg|
 lib-q-hqc|@lib-q/hqc|HQC KEM (NIST PQC) for Node.js|cryptography,post-quantum,hqc,kem,wasm|wasm,hqc,random,serialization|pkg|
 lib-q-slh-dsa|@lib-q/slh-dsa|SLH-DSA / SPHINCS+ (FIPS 205) signatures for Node.js|cryptography,post-quantum,slh-dsa,sphincs,wasm|wasm|pkg|
 lib-q-cb-kem|@lib-q/cb-kem|Classical McEliece CB-KEM for Node.js (single compile-time parameter set)|cryptography,post-quantum,mceliece,cb-kem,wasm|wasm,cbkem348864,wasm_getrandom,alloc,zeroize|pkg|
 lib-q-prf|@lib-q/prf|Legendre / Gold PRF pilots for Node.js|cryptography,post-quantum,prf,legendre,wasm|wasm|pkg|
 npm/lib-q-types|@lib-q/types|TypeScript typings for @lib-q WASM packages|typescript,lib-q,wasm,types|||1
-lib-q-stark|@lib-q/stark|STARK framework (lib-q-stark); prove/verify via @lib-q/zkp for high-level flows|cryptography,post-quantum,stark,zkp,wasm|wasm|pkg|
+lib-q-stark|@lib-q/stark|STARK framework (lib-q-stark); prove/verify is a Rust API|cryptography,post-quantum,stark,zkp,wasm|wasm|pkg|
 lib-q-plonky|@lib-q/plonky|Plonky3-derived STARK components (lib-q-plonky)|cryptography,post-quantum,zkp,plonky,wasm|wasm|pkg|
 lib-q-poseidon|@lib-q/poseidon|Poseidon hash for STARK fields (Complex<Mersenne31>)|cryptography,post-quantum,poseidon,zkp,wasm|wasm,alloc|pkg|
 lib-q-ring|@lib-q/ring|ML-DSA ring arithmetic R_q|cryptography,post-quantum,lattice,ml-dsa,wasm|wasm,alloc|pkg|
@@ -214,18 +213,22 @@ EOF
 
 publish_one() {
   local npm_name="$1" pkg_dir="$2"
-  local attempt out code otp_args=()
+  local attempt out code otp_args=() tag_args=()
   if [[ -n "${NPM_OTP:-}" ]]; then
     otp_args=(--otp="$NPM_OTP")
+  fi
+  # npm refuses a prerelease version without an explicit tag (docs/npm-publish.md).
+  if [[ "$VERSION" == *-* ]]; then
+    tag_args=(--tag next)
   fi
   for attempt in $(seq 1 6); do
     set +e
     if [[ "$DRY_RUN" == "1" ]]; then
-      out=$(cd "$pkg_dir" && npm publish --access public --dry-run "${otp_args[@]}" 2>&1)
+      out=$(cd "$pkg_dir" && npm publish --access public --dry-run "${tag_args[@]}" "${otp_args[@]}" 2>&1)
       code=$?
     else
       # Do not pass --provenance with NODE_AUTH_TOKEN; npm often returns misleading E404.
-      out=$(cd "$pkg_dir" && npm publish --access public "${otp_args[@]}" 2>&1)
+      out=$(cd "$pkg_dir" && npm publish --access public "${tag_args[@]}" "${otp_args[@]}" 2>&1)
       code=$?
     fi
     set -e

@@ -10,6 +10,7 @@ use lib_q_stark_field::coset::TwoAdicMultiplicativeCoset;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_field::integers::QuotientMap;
 use lib_q_stark_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, PrimeField32};
+use lib_q_stark_field_testing::assert_rejects_changed_public_inputs;
 use lib_q_stark_fri::{FriParameters, TwoAdicFriPcs};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
 use lib_q_stark_merkle::MerkleTreeMmcs;
@@ -282,6 +283,56 @@ fn do_test_fri_ldt<R: Rng>(rng: &mut R, log_final_poly_len: usize, polynomial_lo
         v_challenger.sample_bits(8),
         "prover and verifier transcript have same state after FRI"
     );
+}
+
+/// `prove_fri` (run by `TwoAdicFriPcs::open`) has no statement of its own: its proof must hold its
+/// caller to the claim it was made for, that is the commitment, the point and the opened values.
+#[test]
+fn fri_opening_rejects_changed_claims() {
+    let mut rng = DeterministicRng::seed_from_u64(7);
+    let pcs = get_ldt_for_testing(&mut rng, 0);
+    let domain = <MyPcs as Pcs<Challenge, Challenger>>::natural_domain_for_degree(&pcs, 1 << 5);
+    let mut commit = || {
+        <MyPcs as Pcs<Challenge, Challenger>>::commit(
+            &pcs,
+            [(
+                domain,
+                RowMajorMatrix::<Val>::rand_nonzero(&mut rng, 1 << 5, 4),
+            )],
+        )
+    };
+    let (commitment, prover_data) = commit();
+    let (other_commitment, _) = commit();
+    assert_ne!(commitment, other_commitment);
+    let new_challenger = || Challenger::new(BaseChallenger::from_hasher(Vec::new(), Shake256Hash));
+
+    let mut challenger = new_challenger();
+    challenger.observe(commitment);
+    let zeta: Challenge = challenger.sample_algebra_element();
+    let (opened, proof) = pcs.open(vec![(&prover_data, vec![vec![zeta]])], &mut challenger);
+    let honest = (commitment, zeta, opened[0][0][0].clone());
+
+    let (_, _, values) = &honest;
+    let mut changed: Vec<_> = (0..values.len())
+        .map(|i| {
+            let mut claim = honest.clone();
+            claim.2[i] += Val::ONE;
+            ("opened value", claim)
+        })
+        .collect();
+    changed.push((
+        "opening point",
+        (commitment, zeta + Val::ONE, values.clone()),
+    ));
+    changed.push(("commitment", (other_commitment, zeta, values.clone())));
+
+    assert_rejects_changed_public_inputs(&honest, changed, |(commitment, point, values)| {
+        let mut challenger = new_challenger();
+        challenger.observe(*commitment);
+        let _: Challenge = challenger.sample_algebra_element();
+        let claim = vec![(*commitment, vec![(domain, vec![(*point, values.clone())])])];
+        pcs.verify(claim, &proof, &mut challenger).is_ok()
+    });
 }
 
 /// Test that the FRI commit, open and verify process work correctly

@@ -71,6 +71,10 @@ where
     type Error = ();
     const ZK: bool = false;
 
+    fn min_hiding_trace_height(&self) -> usize {
+        0
+    }
+
     fn natural_domain_for_degree(&self, degree: usize) -> Self::Domain {
         // This panics if (and only if) `degree` is not a power of 2 or `degree`
         // > `1 << Val::TWO_ADICITY`.

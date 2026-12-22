@@ -133,9 +133,9 @@ fn umbrella_signature_fn_dsa512_roundtrip() {
 
 #[test]
 fn umbrella_zkp_reexports_constructible() {
-    use libq::zkp::{ProofType, ZkpProver};
-    assert_eq!(ProofType::Stark, ProofType::Stark);
-    let _prover = ZkpProver::new();
+    use libq::zkp::{StarkVerifier, default_config, membership};
+    let _verifier = StarkVerifier::new(default_config());
+    assert_eq!(membership::statement_domain(), "libq.zkfri.membership.v0");
 }
 
 #[test]

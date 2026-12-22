@@ -44,7 +44,6 @@ CRATES=(
   lib-q-threshold-raccoon
   lib-q-threshold-kem-lattice
   lib-q-blind-token
-  lib-q-mve
   lib-q-transcript
   lib-q-stark-baby-bear
   lib-q-zk-encryption-proof

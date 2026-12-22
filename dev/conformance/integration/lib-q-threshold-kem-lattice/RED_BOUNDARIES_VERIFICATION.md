@@ -1,5 +1,8 @@
 # Verification record for the three RED boundaries
 
+> **Withdrawn (2026-12-22) for closure A:** the proof behind `gate::gated_partial_decap_masked*`
+> discloses `μ`. Boundary (1) is **not** closed in code by it; only closures B and C apply.
+
 Independent re-run of the current tree, not carried from a commit message. This file is a **verification log**, not a
 closure: it states which boundaries are closed *in code*, which remain RED, and — for each RED — who
 owns the residual. It authors no cryptographic reduction and asserts no sign-off.

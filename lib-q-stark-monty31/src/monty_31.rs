@@ -163,7 +163,14 @@ impl<'de, FP: FieldParameters> Deserialize<'de> for MontyField31<FP> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         // It's faster to Serialize and Deserialize in monty form.
         let val = u32::deserialize(d)?;
-        Ok(Self::new_monty(val))
+        // Every element has exactly one encoding: the Monty form is below `P`. Accepting more
+        // would make proofs malleable and break `Eq`/hashing, which compare the raw value. Only
+        // the accept/reject outcome depends on `val`.
+        if val < FP::PRIME {
+            Ok(Self::new_monty(val))
+        } else {
+            Err(serde::de::Error::custom("Value is out of range"))
+        }
     }
 }
 
@@ -723,6 +730,26 @@ mod tests {
     use num_bigint::BigUint;
 
     use crate::test_utils::TestField;
+
+    #[test]
+    fn deserialize_accepts_only_values_below_the_prime() {
+        use serde::Deserialize;
+        use serde::de::IntoDeserializer;
+        use serde::de::value::{Error, U32Deserializer};
+
+        use crate::MontyParameters;
+
+        let decode = |v: u32| {
+            let d: U32Deserializer<Error> = v.into_deserializer();
+            TestField::deserialize(d)
+        };
+        let p = <crate::test_utils::TestFP as MontyParameters>::PRIME;
+        assert_eq!(decode(p - 1).map(|x| x.value), Ok(p - 1));
+        assert_eq!(decode(0), Ok(TestField::ZERO));
+        for bad in [p, p + 1, u32::MAX] {
+            assert!(decode(bad).is_err(), "{bad} accepted");
+        }
+    }
 
     // TestField (mirroring BabyBear) has a unique (canonical, < P) representation of zero/one.
     const ZEROS: [TestField; 1] = [TestField::ZERO];

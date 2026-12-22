@@ -1,7 +1,10 @@
-//! ZK-STARK proof of correct encryption (proof-of-knowledge of message `mu`)
+//! STARK proof of correct encryption (proof-of-knowledge of message `mu`)
 //! for `lib-q-threshold-kem-lattice` ciphertexts.
 //!
-//! **Status: RED/unsigned — research add-on, not reviewed, not production-ready.**
+//! **Status: RED/unsigned — research add-on, not reviewed, not production-ready, not published.**
+//!
+//! **NOT zero-knowledge.** A proof discloses `mu`, and with it the KEM shared secret; see
+//! [`encryption_proof`].
 //!
 //! Design document:
 //! `dev/conformance/integration/lib-q-threshold-kem-lattice/ENCRYPTION_PROOF_DESIGN.md`
@@ -19,7 +22,8 @@
 //! ## Side-Channel Resistance
 //! Avoid branching or table lookups on secret intermediate values.
 //! ## Threat Model
-//! Assumes quantum adversaries; this module proves knowledge of `mu` only, not full protocol security.
+//! Assumes quantum adversaries; this module proves knowledge of `mu` only, not full protocol security,
+//! and does not keep `mu` from whoever sees the proof.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(unsafe_code)]

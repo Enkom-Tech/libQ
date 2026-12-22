@@ -11,7 +11,7 @@ use lib_q_poseidon::PoseidonField;
 
 use super::{
     CTX_BYTES, MAX_DEPTH, PUBLIC_STATEMENT_BYTES, SIGNAL_BYTES, WIDE_DIGEST_BYTES,
-    verify_unlinkable_membership, verify_unlinkable_membership_zk,
+    verify_unlinkable_membership_zk,
 };
 use crate::air::poseidon_field_to_bytes;
 use crate::air::unlinkable_membership::CTX_ELEMS;
@@ -143,9 +143,8 @@ pub fn decode_public_statement(public_statement: &[u8]) -> Result<DecodedStateme
     Ok((root, ctx, nullifier, signal))
 }
 
-/// Verify from a byte-encoded public statement `root ‖ ctx ‖ N ‖ signal` (used by the generic
-/// [`crate::ZkpVerifier`] dispatch). Routes to the transparent or hiding verifier by the proof's
-/// `zk` metadata flag. Uses the production config.
+/// Verify from a byte-encoded public statement `root ‖ ctx ‖ N ‖ signal`, with the production
+/// hiding config.
 ///
 /// # Errors
 ///
@@ -158,16 +157,7 @@ pub fn verify_unlinkable_membership_bytes(
     public_statement: &[u8],
 ) -> Result<bool> {
     let (root, ctx, nullifier, signal) = decode_public_statement(public_statement)?;
-
-    let is_zk = matches!(
-        &proof.metadata,
-        ProofMetadata::UnlinkableMembership { zk: true, .. }
-    );
-    if is_zk {
-        verify_unlinkable_membership_zk(proof, &root, &ctx, &nullifier, &signal)
-    } else {
-        verify_unlinkable_membership(proof, &root, &ctx, &nullifier, &signal)
-    }
+    verify_unlinkable_membership_zk(proof, &root, &ctx, &nullifier, &signal)
 }
 
 // ---------------------------------------------------------------------------
@@ -179,14 +169,15 @@ pub fn verify_unlinkable_membership_bytes(
 // opaque FRI proof body is NOT frozen (its math/length is a parameter of the proof system,
 // per unlinkable-membership-v0 §7). The envelope exists because the raw
 // `postcard(StarkProof)` bytes carry neither the public statement nor the
-// `ProofMetadata{tree_depth, digest_width, zk}` the verifier needs to reconstruct the AIR —
+// `ProofMetadata{tree_depth, digest_width}` the verifier needs to reconstruct the AIR —
 // so a byte-only (FFI) consumer would otherwise be unable to verify.
 
 /// Version byte of the frozen membership proof envelope (`ZkMembershipV0`). `0x00` is reserved.
 pub const MEMBERSHIP_ENVELOPE_VERSION: u8 = 0x01;
 /// Fixed envelope header size: `version(1) ‖ tree_depth(1) ‖ digest_width(1) ‖ flags(1) ‖ proof_len(u32 LE)`.
 pub const MEMBERSHIP_ENVELOPE_HEADER_BYTES: usize = 8;
-/// `flags` bit 0: set iff the proof was produced with the hiding (zero-knowledge) PCS.
+/// `flags` bit 0: the proof uses the hiding (zero-knowledge) PCS. Every accepted envelope has
+/// it set; there is no transparent membership proof.
 pub const MEMBERSHIP_ENVELOPE_FLAG_ZK: u8 = 0x01;
 
 /// Encode a membership [`ZkpProof`] into the frozen wire envelope so a byte-only consumer (an
@@ -198,17 +189,16 @@ pub const MEMBERSHIP_ENVELOPE_FLAG_ZK: u8 = 0x01;
 /// off 0: u8   envelope_version   (= MEMBERSHIP_ENVELOPE_VERSION = 0x01)
 /// off 1: u8   tree_depth         (real Merkle depth, 1..=MAX_DEPTH)
 /// off 2: u8   digest_width       (= WIDE_DIGEST_ELEMS = 5)
-/// off 3: u8   flags              (bit0 = zk/hiding; bits 1..7 reserved = 0)
+/// off 3: u8   flags              (= 0x01: bit0 = zk/hiding, must be set; bits 1..7 = 0)
 /// off 4: u32  proof_len          (= proof_bytes.len(), little-endian)
 /// off 8: [u8; proof_len]         postcard(StarkProof) — opaque, length NOT frozen
 /// ```
 pub fn encode_membership_envelope(proof: &ZkpProof) -> Result<Vec<u8>> {
-    let (tree_depth, digest_width, zk) = match &proof.metadata {
+    let (tree_depth, digest_width) = match &proof.metadata {
         ProofMetadata::UnlinkableMembership {
             tree_depth,
             digest_width,
-            zk,
-        } => (*tree_depth, *digest_width, *zk),
+        } => (*tree_depth, *digest_width),
         _ => {
             return Err(Error::InvalidState {
                 operation: "encode_membership_envelope".into(),
@@ -234,14 +224,16 @@ pub fn encode_membership_envelope(proof: &ZkpProof) -> Result<Vec<u8>> {
     out.push(MEMBERSHIP_ENVELOPE_VERSION);
     out.push(tree_depth);
     out.push(digest_width);
-    out.push(if zk { MEMBERSHIP_ENVELOPE_FLAG_ZK } else { 0 });
+    out.push(MEMBERSHIP_ENVELOPE_FLAG_ZK);
     out.extend_from_slice(&proof_len.to_le_bytes());
     out.extend_from_slice(&proof.data);
     Ok(out)
 }
 
-/// Decode a frozen membership envelope back into a [`ZkpProof`]. Rejects an unknown version, a
-/// reserved flag bit, a zero / over-`MAX_DEPTH` depth, a wrong `digest_width`, or a body whose
+/// Decode a frozen membership envelope back into a [`ZkpProof`]. Rejects an unknown version,
+/// any `flags` value other than [`MEMBERSHIP_ENVELOPE_FLAG_ZK`] (so a transparent proof, which
+/// would reveal the witness, is never accepted), a zero / over-`MAX_DEPTH` depth, a wrong
+/// `digest_width`, or a body whose
 /// length does not match the declared `proof_len` (no trailing slack, no truncation).
 pub fn decode_membership_envelope(envelope: &[u8]) -> Result<ZkpProof> {
     if envelope.len() < MEMBERSHIP_ENVELOPE_HEADER_BYTES {
@@ -261,13 +253,12 @@ pub fn decode_membership_envelope(envelope: &[u8]) -> Result<ZkpProof> {
     let tree_depth = envelope[1];
     let digest_width = envelope[2];
     let flags = envelope[3];
-    if flags & !MEMBERSHIP_ENVELOPE_FLAG_ZK != 0 {
+    if flags != MEMBERSHIP_ENVELOPE_FLAG_ZK {
         return Err(Error::InvalidState {
             operation: "decode_membership_envelope".into(),
-            reason: "reserved envelope flag bit set".into(),
+            reason: alloc::format!("envelope flags {flags:#x}: only the hiding flag is accepted"),
         });
     }
-    let zk = flags & MEMBERSHIP_ENVELOPE_FLAG_ZK != 0;
     if tree_depth == 0 || tree_depth as usize > MAX_DEPTH {
         return Err(Error::InvalidState {
             operation: "decode_membership_envelope".into(),
@@ -305,7 +296,6 @@ pub fn decode_membership_envelope(envelope: &[u8]) -> Result<ZkpProof> {
         metadata: ProofMetadata::UnlinkableMembership {
             tree_depth,
             digest_width,
-            zk,
         },
     })
 }
@@ -321,9 +311,9 @@ pub fn decode_membership_envelope(envelope: &[u8]) -> Result<ZkpProof> {
 /// ([`super::membership_signal`]), never copy it from the submitter.
 ///
 /// This is the single entry point a consumer's `Verify(root, ctx, nullifier, signal, proof)` FFI seam needs: it
-/// takes only `&[u8]` and the envelope carries the `ProofMetadata{tree_depth, digest_width, zk}`
-/// (the raw `postcard(StarkProof)` body does not). Uses the production STARK config; a proof must
-/// have been produced with the production prover (`prove_unlinkable_membership[_zk_auto]`).
+/// takes only `&[u8]` and the envelope carries the `ProofMetadata{tree_depth, digest_width}`
+/// (the raw `postcard(StarkProof)` body does not). Uses the production hiding config; a proof must
+/// have been produced with [`super::prove_unlinkable_membership_zk`].
 ///
 /// RED / freeze-gate: the underlying soundness/ZK claims are PENDING HUMAN SIGN-OFF (O1–O4).
 pub fn verify_membership_envelope(
@@ -343,10 +333,7 @@ mod tests {
     use crate::air::unlinkable_membership::membership_leaf;
     use crate::membership::test_support::*;
     use crate::membership::{
-        prove_unlinkable_membership_with_config, prove_unlinkable_membership_zk_with_config,
-    };
-    use crate::stark::{
-        membership_config, membership_fast_config, membership_zk_config_with_seed_bytes,
+        prove_unlinkable_membership_zk, prove_unlinkable_membership_zk_with_config,
     };
 
     #[test]
@@ -371,14 +358,11 @@ mod tests {
     }
 
     #[test]
-    fn generic_bytes_dispatch_round_trip() {
+    fn public_statement_round_trip() {
         let (tree, secrets) = build(6);
         let w = witness_for(&tree, &secrets, 5, 3);
-        let cfg = membership_fast_config();
-        let (nullifier, proof) = prove_unlinkable_membership_with_config(&w, cfg).expect("prove");
+        let nullifier = crate::air::membership_nullifier(&w.t, &w.ctx);
 
-        // NOTE: the byte dispatch path uses the production config, so it can only be exercised
-        // for consistency of the statement encoding here (encode → decode).
         let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
         assert_eq!(stmt.len(), PUBLIC_STATEMENT_BYTES);
         let (root, ctx, n, signal) = decode_public_statement(&stmt).unwrap();
@@ -386,7 +370,6 @@ mod tests {
         assert_eq!(ctx, w.ctx);
         assert_eq!(n, nullifier);
         assert_eq!(signal, w.signal);
-        let _ = proof;
     }
 
     #[test]
@@ -394,7 +377,7 @@ mod tests {
         let (tree, secrets) = build(6);
         let w = witness_for(&tree, &secrets, 4, 2);
         let (_n, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_fast_config()).expect("prove");
+            prove_unlinkable_membership_zk_with_config(&w, fast_zk_config()).expect("prove");
         let env = encode_membership_envelope(&proof).expect("encode");
         assert_eq!(
             env.len(),
@@ -403,7 +386,7 @@ mod tests {
         assert_eq!(env[0], MEMBERSHIP_ENVELOPE_VERSION);
         assert_eq!(env[1], 3, "tree_depth");
         assert_eq!(env[2], WIDE_DIGEST_ELEMS as u8, "digest_width");
-        assert_eq!(env[3], 0, "transparent ⇒ zk flag clear");
+        assert_eq!(env[3], MEMBERSHIP_ENVELOPE_FLAG_ZK);
         let decoded = decode_membership_envelope(&env).expect("decode");
         assert_eq!(decoded.data, proof.data);
         assert_eq!(decoded.metadata, proof.metadata);
@@ -411,32 +394,11 @@ mod tests {
     }
 
     #[test]
-    fn envelope_zk_flag_set_for_hiding_proof() {
-        let (tree, secrets) = build(6);
-        let w = witness_for(&tree, &secrets, 1, 5);
-        let (_n, proof) = prove_unlinkable_membership_zk_with_config(
-            &w,
-            membership_zk_config_with_seed_bytes(3, 2, 1, [7u8; 32], [9u8; 32]),
-        )
-        .expect("zk prove");
-        let env = encode_membership_envelope(&proof).expect("encode");
-        assert_eq!(
-            env[3] & MEMBERSHIP_ENVELOPE_FLAG_ZK,
-            MEMBERSHIP_ENVELOPE_FLAG_ZK
-        );
-        let decoded = decode_membership_envelope(&env).expect("decode");
-        assert!(matches!(
-            decoded.metadata,
-            ProofMetadata::UnlinkableMembership { zk: true, .. }
-        ));
-    }
-
-    #[test]
     fn envelope_rejects_malformed() {
         let (tree, secrets) = build(6);
         let w = witness_for(&tree, &secrets, 2, 3);
         let (nullifier, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_fast_config()).expect("prove");
+            prove_unlinkable_membership_zk_with_config(&w, fast_zk_config()).expect("prove");
         let good = encode_membership_envelope(&proof).expect("encode");
         let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
 
@@ -448,10 +410,12 @@ mod tests {
         bad[0] = 0xFF;
         assert!(decode_membership_envelope(&bad).is_err());
         assert!(!verify_membership_envelope(&stmt, &bad));
-        // Reserved flag bit set.
-        let mut bad = good.clone();
-        bad[3] |= 0x02;
-        assert!(decode_membership_envelope(&bad).is_err());
+        // Reserved flag bit set, or the hiding flag clear (a transparent proof).
+        for flags in [MEMBERSHIP_ENVELOPE_FLAG_ZK | 0x02, 0] {
+            let mut bad = good.clone();
+            bad[3] = flags;
+            assert!(decode_membership_envelope(&bad).is_err());
+        }
         // Wrong digest_width.
         let mut bad = good.clone();
         bad[2] = WIDE_DIGEST_ELEMS as u8 + 1;
@@ -482,8 +446,7 @@ mod tests {
     fn statement_missing_signal_is_a_typed_error() {
         let (tree, secrets) = build(6);
         let w = witness_for(&tree, &secrets, 3, 4);
-        let (nullifier, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_config()).expect("prove");
+        let (nullifier, proof) = prove_unlinkable_membership_zk(&w).expect("prove");
         let env = encode_membership_envelope(&proof).expect("encode");
         let full = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
         let missing = &full[..PUBLIC_STATEMENT_BYTES - SIGNAL_BYTES];
@@ -496,11 +459,6 @@ mod tests {
             }
             other => panic!("expected a typed statement-length error, got {other:?}"),
         }
-        assert!(
-            crate::ZkpVerifier::new()
-                .verify(proof.clone(), missing)
-                .is_err()
-        );
         assert!(!verify_membership_envelope(missing, &env));
         // The same proof with its signal present verifies (the error above is the length,
         // not the proof).
@@ -514,8 +472,7 @@ mod tests {
     fn ffi_verify_membership_envelope_end_to_end() {
         let (tree, secrets) = build(6);
         let w = witness_for(&tree, &secrets, 4, 2);
-        let (nullifier, proof) =
-            prove_unlinkable_membership_with_config(&w, membership_config()).expect("prove");
+        let (nullifier, proof) = prove_unlinkable_membership_zk(&w).expect("prove");
         let env = encode_membership_envelope(&proof).expect("encode");
         let stmt = public_statement_bytes(&tree.root(), &w.ctx, &nullifier, &w.signal);
         assert_eq!(stmt.len(), PUBLIC_STATEMENT_BYTES);

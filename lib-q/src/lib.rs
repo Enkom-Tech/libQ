@@ -80,7 +80,6 @@
 //! - `zkp`: Expose zero-knowledge / STARK API under `libq::zkp` (STARK core is always linked)
 //! - `zkp-plonky` / `zkp-plonky-*`: Add the Plonky3-derived STARK stack under `libq::zkp::plonky`
 //! - `zkp-parallel`: Rayon-backed parallel proving (STARK)
-//! - `zkp-recursive-experimental`: Experimental recursive proof Merkle path (STARK)
 //! - `security-hardened`: Enable comprehensive security features
 //!
 //! # Security Considerations
@@ -216,16 +215,12 @@ pub mod zkp {
     //! Zero-knowledge proof types and functions.
     //!
     //! Re-exports from `lib-q-zkp` for convenient top-level access.
+    //!
+    //! [`StarkProver`] / [`StarkVerifier`] / [`default_config`] are the **transparent** STARK
+    //! core: they prove computational integrity and are not zero-knowledge. The hiding
+    //! statements are in [`membership`] and `lib_q_zkp::stark_baby_bear`.
 
-    pub use lib_q_zkp::api::{
-        MerklePath, prove_membership, prove_preimage, verify_membership,
-        verify_membership_with_depth, verify_preimage,
-    };
-    pub use lib_q_zkp::circuit::{ArithmeticCircuit, CircuitAir, CircuitBuilder};
-    pub use lib_q_zkp::ip::credential::{
-        IpCredential, compute_credential_commitment, prove_credential_attributes,
-        verify_credential_proof,
-    };
+    pub use lib_q_zkp::membership;
     /// Plonky3-derived STARK components (batch/uni STARK, Keccak AIR, lookup, multilinear util).
     ///
     /// Enable via `zkp-plonky` or a granular `zkp-plonky-*` feature on the `lib-q` crate.
@@ -238,7 +233,7 @@ pub mod zkp {
     ))]
     pub use lib_q_zkp::plonky;
     pub use lib_q_zkp::stark::{StarkProver, StarkVerifier, default_config};
-    pub use lib_q_zkp::{ProofMetadata, ProofType, ZkpField, ZkpProof, ZkpProver, ZkpVerifier};
+    pub use lib_q_zkp::{ProofMetadata, ProofType, ZkpField, ZkpProof};
 }
 
 // Note: hash, aead, and utils features are handled by individual crates

@@ -12,7 +12,8 @@
 #     listing 65 of cd.yml's 80 crates. The 14 it omitted (lib-q-mayo, lib-q-mac,
 #     lib-q-threshold-kem, lib-q-double-kem, lib-q-fhe, lib-q-blind-pcs, lib-q-dkg,
 #     lib-q-blind-token, lib-q-threshold-raccoon, lib-q-threshold-kem-lattice,
-#     lib-q-stark-baby-bear, lib-q-mve, lib-q-transcript, lib-q-zk-encryption-proof) would not
+#     lib-q-stark-baby-bear, lib-q-mve, lib-q-transcript, lib-q-zk-encryption-proof; the last and
+#     lib-q-mve are no longer published) would not
 #     error -- they would simply never publish, under a closing banner that says the run succeeded.
 #     crates.io versions are immutable, so an incomplete release is permanent.
 #   * scripts/publish-npm-ordered.sh -- same failure mode on the npm side, and it can also drift on

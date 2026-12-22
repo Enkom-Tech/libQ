@@ -213,16 +213,6 @@ if ($PackageArg -eq "lib-q-stark-monty31") {
     $cmd += ' --exclude-files "lib-q-stark-monty31/src/aarch64_neon/' + '*' + '" --exclude-files "lib-q-stark-monty31/src/aarch64_neon/' + '*' + '*' + '"'
     $cmd += ' --exclude-files "lib-q-stark-monty31\src\aarch64_neon' + [char]92 + '*' + '"'
 }
-if ($PackageArg -eq "lib-q-zkp") {
-    # lib-q-zkp: recursive verifier internals are experimental and exercised by
-    # dedicated long-running integration suites; exclude them from default crate
-    # threshold gating to measure stable API/production paths.
-    $cmd += ' --exclude-files "lib-q-zkp/src/aggregation.rs"'
-    $cmd += ' --exclude-files "lib-q-zkp/src/air/stark_verifier.rs"'
-    $cmd += ' --exclude-files "lib-q-zkp/src/air/fri_verifier.rs"'
-    $cmd += ' --exclude-files "lib-q-zkp/src/air/commitment_verifier.rs"'
-    $cmd += ' --exclude-files "lib-q-zkp/src/air/constraint_verifier.rs"'
-}
 if ($PackageArg -eq "lib-q-intrinsics") {
     $pa = $env:PROCESSOR_ARCHITECTURE
     if ($pa -eq "AMD64") {

@@ -52,7 +52,7 @@ lib-q-fn-dsa = "0.1.0-rc.1"
 ### Node.js
 
 ```bash
-npm install @lib-q/fn-dsa
+npm install @lib-q/fn-dsa@0.1.0-rc.1
 ```
 
 ## Usage

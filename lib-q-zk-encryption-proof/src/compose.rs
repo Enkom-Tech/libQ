@@ -49,9 +49,9 @@
 //! never prover claims — and wired into the tkem partial-decap gate (#33). The classic `f = δ·unitₖ`
 //! spike and a tampered `e` are both rejected (`encryption_proof::tests`). The `#[cfg(test)]`
 //! assemblies below remain as the mechanism's provenance/regression suite (join-1/2/3 isolation,
-//! fan-out, single-component slices). The composition also runs under the **hiding-FRI ZK** config
-//! (blinds μ; #32, demonstrated in `encryption_proof::tests`). **Remaining:** the KEM-side H1
-//! (constant-time samplers) and H3 (estimator vendoring), plus external cryptographer sign-off.
+//! fan-out, single-component slices). **Remaining:** zero-knowledge (the assembled proof discloses μ,
+//! see [`crate::encryption_proof`]), the KEM-side H1 (constant-time samplers) and H3 (estimator
+//! vendoring), plus external cryptographer sign-off.
 
 use lib_q_stark_air::{Air, AirBuilder, BaseAir};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
@@ -195,13 +195,10 @@ mod tests {
         StarkConfig::new(pcs, challenger)
     }
 
-    // ── Hiding-FRI (zero-knowledge) batch config (design §7) ──────────────────────────────────────
-    // A `HidingFriPcs` PCS (whose `ZK` const is `true`, so `config.is_zk() == 1`): the prover appends
-    // random codewords to every committed matrix and the quotient is randomized, so the opened values
-    // reveal nothing about the witness beyond the statement — the proof becomes zero-knowledge (μ is
-    // blinded). The AIRs, lookups and composition are unchanged; only the PCS/config differ. Uses a
-    // hiding Merkle MMCS (both the value and challenge MMCS must be hiding) + a deterministic RNG for
-    // reproducible blinding in tests.
+    // ── Hiding-FRI batch config (design §7) ───────────────────────────────────────────────────────
+    // A `HidingFriPcs` PCS (`config.is_zk() == 1`) over hiding Merkle MMCSs. It hides only traces of
+    // at least `min_hiding_trace_height` rows, which the full assembly's tables do not all have.
+    // Fixed seeds: test use only.
     type TestZkValMmcs = lib_q_stark_merkle::MerkleTreeHidingMmcs<
         <ConfigVal as lib_q_stark_field::Field>::Packing,
         u8,
@@ -222,9 +219,7 @@ mod tests {
     >;
     type TestZkConfig = StarkConfig<TestZkPcs, ConfigVal, TestChallenger>;
 
-    /// A **hiding-FRI (zero-knowledge)** batch config at test FRI params. `is_zk() == 1` (the PCS's
-    /// `ZK` const), so the batch prover blinds the trace + randomizes the quotient. Not production
-    /// params, but the ZK code path the production `prove` will use.
+    /// A hiding-FRI batch config at test FRI params.
     fn test_batch_config_zk() -> TestZkConfig {
         use lib_q_random::DeterministicRng;
         let shake = Shake256Hash {};
@@ -1368,12 +1363,10 @@ mod tests {
         .expect("the full SHAKE⇒sample⇒fold⇒relation slice must verify (all four buses balanced)");
     }
 
-    /// **Zero-knowledge (hiding-FRI) round trip.** The join-3 fold→relation binding proven
-    /// under the [`test_batch_config_zk`] **hiding** config (`is_zk() == 1`): the batch prover blinds
-    /// every committed matrix with random codewords and randomizes the quotient, so the proof reveals
-    /// nothing about the witness (the coefficients / `E` / μ) beyond the public statement, yet still
-    /// verifies. This confirms the composition + Global lookups + the batch driver all work on the ZK
-    /// code path — the config swap the production `prove`/`verify` will use to make μ zero-knowledge.
+    /// **Hiding-FRI round trip of join 3 alone.** The fold→relation binding, on two 32-row tables,
+    /// under the [`test_batch_config_zk`] hiding config: the composition, Global lookups and batch
+    /// driver work on that code path. It says nothing about the full assembly, which has a shorter
+    /// table and is refused under a hiding config.
     #[test]
     fn compose_join3_zk_prove_batch() {
         use crate::logup_join::FOLD_E_BUS;

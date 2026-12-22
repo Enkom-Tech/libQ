@@ -14,7 +14,7 @@
 //!   trailing pad bit); and the 8 capacity lanes = 0. The 102 message bytes (rate limbs 0..=50) are
 //!   partitioned: **label** (limbs 0..=18) pinned to the frozen [`DOM_FO_SEED`] constant, **pk_digest**
 //!   (limbs 19..=34) pinned to the 16 public values (binds the proof to a specific public key), and
-//!   **μ** (limbs 35..=50) left a free witness (the zero-knowledge secret).
+//!   **μ** (limbs 35..=50) left a free witness (the secret).
 //! - **(B) Squeeze chaining (full-state carry).** At each inter-block boundary (a final-step row in a
 //!   transition), the next permutation's input state equals this permutation's output state, for all
 //!   25 lanes: `next.preimage(y,x,·) = local.a_prime_prime_prime(y,x,·)`. Together with `KeccakAir`'s
@@ -102,7 +102,7 @@ pub const PK_DIGEST_LIMB_LO: usize = 19;
 pub const PK_DIGEST_LIMBS: usize = 16;
 
 /// First rate-limb index of `μ` (byte 70 = limb 35). `μ` spans limbs `35..=50` (16 limbs) and is left a
-/// **free witness** (the zero-knowledge secret) — see the input-partition constraint in [`ShakeSpongeAir`].
+/// **free witness** (the secret) — see the input-partition constraint in [`ShakeSpongeAir`].
 const MU_LIMB_LO: usize = 35;
 
 // Compile-time layout guards: the three fields must exactly tile the 102-byte (51-limb) rate prefix.
@@ -206,7 +206,7 @@ impl<AB: AirBuilder<F = ConfigVal>> Air<AB> for ShakeSpongeAir {
         // plus the input partition of the 102 message bytes (51 rate limbs):
         //   • label  (limbs 0..=18)  pinned to the frozen `DOM_FO_SEED` constant;
         //   • pk_digest (limbs 19..=34) pinned to the 16 public values — binds the proof to this pk;
-        //   • μ       (limbs 35..=50) left FREE — the zero-knowledge witness.
+        //   • μ       (limbs 35..=50) left FREE — the secret witness.
         {
             let mut fb = builder.when_first_row();
 

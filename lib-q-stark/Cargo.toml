@@ -20,7 +20,6 @@ ignored = [
 lib-q-stark-air = { path = "../lib-q-stark-air", version = "0.1.0-rc.1" }
 lib-q-stark-challenger = { path = "../lib-q-stark-challenger", version = "0.1.0-rc.1" }
 lib-q-stark-commit = { path = "../lib-q-stark-commit", version = "0.1.0-rc.1" }
-lib-q-stark-fri = { path = "../lib-q-stark-fri", version = "0.1.0-rc.1" }
 lib-q-stark-dft = { path = "../lib-q-stark-dft", version = "0.1.0-rc.1" }
 lib-q-stark-field = { path = "../lib-q-stark-field", version = "0.1.0-rc.1" }
 lib-q-stark-matrix = { path = "../lib-q-stark-matrix", version = "0.1.0-rc.1" }
@@ -56,9 +55,13 @@ postcard = { workspace = true, features = ["alloc"] }
 lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-features = false }
 rand = { workspace = true, default-features = false }
 wasm-bindgen-test = { workspace = true }
+# The shared public-input check. Path only, so it is stripped from the published manifest.
+lib-q-stark-field-testing = { path = "../lib-q-stark-field-testing" }
 
 [features]
-default = ["alloc"]
+# `std` by default: the `cdylib` target (for `@lib-q/stark`) needs a panic handler and an allocator
+# to link, also under `cargo publish`'s verify build. `no_std` users set `default-features = false`.
+default = ["std"]
 std = ["alloc"]
 alloc = []
 no_std = []

@@ -219,8 +219,8 @@ conjecture 4.12 (INHERITED from the survey, not measured here).
    only on the opened points, not on secret values. The issuance trace has 256 rows (6 permutations), above the floor.
 2. No ZK simulator proof for `HidingFriPcs` composed with these AIRs (O4); no external review of
    Poseidon2 round counts; no third-party KAT.
-3. The transparent provers of the v0 AIR modules (`prove_credential_bb` and friends) remain public in
-   `lib_q_zkp::air` (frozen v0 code, outside this change) and leak the witness. The
+3. The transparent provers of the earlier AIR modules (`prove_credential_bb` and friends), which
+   leaked the witness, have been removed. The
    v1 AIR modules are `pub(crate)` (nothing outside the crate can assemble a v1 proof with a
    caller config; `tests/anon_api_surface.rs` greps `air/mod.rs` to keep it so).
 4. `Holder`/witness scrubbing is partial (section 5). Trace generation branches on secret bits

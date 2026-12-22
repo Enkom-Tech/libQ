@@ -78,7 +78,7 @@ This crate is **PROVISIONAL** and awaits cryptographer sign-off.
   with *malformed* ciphertexts can defeat flooding by amplification (~63 queries; the FO check fires
   only at `combine`). **A ciphertext *well-formedness* proof does NOT close this** — the minimal
   sufficient statement is a proof of *correct encryption* (knowledge of `μ`), whose only
-  assumption-free realization is a heavy ZK-STARK of the SHAKE expansion. The deployable, sound
+  assumption-free realization is a heavy ZK-STARK of the SHAKE expansion (**none is available**). The deployable, sound
   closure is an **authenticated / identity-verified encapsulator** plus the enforceable budget +
   DKG key rotation (`DecapBudget::untrusted()` caps below the probe length for untrusted senders;
   `DecapBudget::authenticated()` uses the `2^20` honest-ciphertext budget). No formal threshold

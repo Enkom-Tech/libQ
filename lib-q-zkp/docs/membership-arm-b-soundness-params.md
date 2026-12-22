@@ -71,8 +71,8 @@ Note on the proven rows: every term is a cited theorem, with one `m = 3` through
   The two combine by a union bound over alpha: unless the opened quotients have correlated
   agreement of density `(1 + 1/2m)√ρ`, the batched word reaches that agreement with probability at
   most `eps_MCA` (BCGM Def 3.14), and below it Thm 8.3 applies.
-- **Domain.** `|D|` is the largest LDE domain the verifier accepts. `verify_membership_bb` does
-  **not** bind the trace height to a depth: a 128-row proof (2 × `MAX_DEPTH`) verifies (same test
+- **Domain.** `|D|` is the largest LDE domain the verifier accepts. `verify_membership_bb_zk` does
+  **not** bind the trace height to a depth: a 256-row proof (4 × `MAX_DEPTH`) verifies (same test
   file). So only the FRI verifier's two-adicity check bounds it, giving `|D| ≤ 2^27`.
 - **Not used: Manzur, ePrint 2026/2617** (MCA of the powers generator for any linear code). Its
   radius is the generalized Johnson radius `J_{d+2}(δ) = 1 − (1 − δ)^{1/(d+2)}`, which at

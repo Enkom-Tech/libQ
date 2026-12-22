@@ -102,12 +102,6 @@ export interface SlhDsaSignResult {
   signature_hex: string;
 }
 
-/** `@lib-q/zkp` — preimage API (object return from prove path) */
-export interface ZkpPreimageProof {
-  /** Proof payload; exact fields depend on build configuration. */
-  [key: string]: unknown;
-}
-
 /** `@lib-q/prf` — Gold PRF return shape (`goldPrfU256BeHex`). */
 export interface GoldPrfU256HexOut {
   output_hex: string;

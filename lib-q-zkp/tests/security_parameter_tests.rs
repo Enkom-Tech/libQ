@@ -14,17 +14,17 @@ use lib_q_zkp::stark::default_fri_params_for_tests;
 
 mod soundness_gate;
 use soundness_gate::{
-    ARM_B_LDE_TWO_ADICITY, M31_BITS, ProvenArm, arm_a_membership, arm_a_membership_zk,
-    arm_b_membership, arm_b_membership_zk, arm_b_superseded_gf_q5, bciks_commit_phase_bits,
-    bciks_field_term_bits, deep_term_bits, fri_phase_bits, lde_domain_log2, min_soundness_bits,
-    min_soundness_bits_provable, query_phase_bits,
+    ARM_B_LDE_TWO_ADICITY, M31_BITS, ProvenArm, arm_a_membership_zk, arm_b_membership_zk,
+    arm_b_superseded_gf_q5, bciks_commit_phase_bits, bciks_field_term_bits, deep_term_bits,
+    fri_phase_bits, lde_domain_log2, min_soundness_bits, min_soundness_bits_provable,
+    phone_profile_zk, query_phase_bits,
 };
 
-/// `default_config` (the SHARED Arm A config used by recursion / auth / credential) uses the value
-/// field `Complex<Mersenne31>` (~62 bits) as its FRI challenge field, which HARD-CAPS its
-/// Fiat–Shamir/DEEP soundness near 62 bits regardless of query count. This test documents that
-/// honestly — it is NOT a 128-bit config and must not be presented as one. (Membership uses the
-/// separate degree-3-challenge-field config; see below.)
+/// `default_config` (the transparent STARK core config) uses the value field `Complex<Mersenne31>`
+/// (~62 bits) as its FRI challenge field, which HARD-CAPS its Fiat–Shamir/DEEP soundness near 62
+/// bits regardless of query count. This test documents that honestly — it is NOT a 128-bit config
+/// and must not be presented as one. (Membership uses the separate degree-3-challenge-field
+/// config; see below.)
 #[test]
 fn test_default_config_is_challenge_field_bound_below_128() {
     let (log_blowup, num_queries, pow_bits) = default_fri_params_for_tests();
@@ -49,24 +49,20 @@ fn test_default_config_is_challenge_field_bound_below_128() {
 fn min_soundness_bits_provable_arm_a_membership_clears_128_classical_and_pq() {
     let challenge_field_bits = 6.0 * M31_BITS; // BinomialExtensionField<Complex<Mersenne31>, 3> = GF(p^6)
     let bits = min_soundness_bits(challenge_field_bits, 3, 96, 20);
-    assert!(
-        bits >= 128.0,
-        "membership_config must reach >= 128-bit, got {bits}"
-    );
     // PQ (mainstream model): IOP soundness preserved in QROM; SHAKE256/256 = NIST Cat-2 128-bit
     // collision; only the PoW grinding is Grover-halved. The binding term is the hash at 128, so the
     // PQ level equals the classical here.
     assert!(
         bits >= 128.0,
-        "membership_config must reach >= 128-bit post-quantum, got {bits}"
+        "Arm A must reach >= 128-bit classical and post-quantum, got {bits}"
     );
     // The load-bearing check the SoK (eprint 2026/1367) motivates: the config must clear 128-bit on
     // the PROVEN Johnson query bound too, not only the conjectured/capacity one. This is what keeps
     // the claimed level intact after the late-2025 disproof of the up-to-capacity conjectures.
-    let bits_provable = min_soundness_bits_provable(&arm_a_membership());
+    let bits_provable = min_soundness_bits_provable(&arm_a_membership_zk());
     assert!(
         bits_provable >= 128.0,
-        "membership_config must reach >= 128-bit on the PROVEN Johnson bound, got {bits_provable}"
+        "Arm A must reach >= 128-bit on the PROVEN Johnson bound, got {bits_provable}"
     );
 }
 
@@ -77,7 +73,7 @@ fn min_soundness_bits_provable_arm_a_membership_clears_128_classical_and_pq() {
 /// (see `tools/fri_soundness.py`), which is why Arm B moved to GF(q^8).
 #[test]
 fn min_soundness_bits_provable_arm_b_membership_clears_128() {
-    let arm = arm_b_membership(); // BinomialExtensionField<BabyBear, 8> = GF(q^8)
+    let arm = arm_b_membership_zk(); // BinomialExtensionField<BabyBear, 8> = GF(q^8)
     let conjectured = min_soundness_bits(arm.challenge_field_bits, 4, 96, 20);
     assert!(
         conjectured >= 128.0,
@@ -108,22 +104,6 @@ fn min_soundness_bits_provable_rejects_superseded_gf_q5_positive_control() {
     );
 }
 
-/// The hiding (ZK) configs commit the trace at twice its degree and open more columns, so they are
-/// priced separately; they must clear the same PROVEN floor as the transparent configs.
-#[test]
-fn min_soundness_bits_provable_zk_membership_arms_clear_128() {
-    for (name, arm) in [
-        ("Arm A zk", arm_a_membership_zk()),
-        ("Arm B zk", arm_b_membership_zk()),
-    ] {
-        let proven = min_soundness_bits_provable(&arm);
-        assert!(
-            proven >= 128.0,
-            "{name} must reach >= 128-bit on the PROVEN bound, got {proven}"
-        );
-    }
-}
-
 // ---- BCIKS20 deltas (the tightening follow-up to the BCIKS20 review). Papers: Ben-Sasson, Carmon,
 // Ishai, Kopparty, Saraf, "Proximity Gaps for Reed-Solomon Codes", ePrint 2020/654, version of
 // July 3, 2021 (BCIKS20); Bordage, Chiesa, Guan, Manzur, "All Polynomial Generators Preserve
@@ -149,6 +129,7 @@ fn synthetic(field: f64, log_blowup: usize, rows: usize, l: usize) -> ProvenArm 
         log_blowup,
         num_queries: 96,
         pow_bits: 20,
+        log_final_poly_len: 0,
         zk: false,
         max_trace_rows: Some(rows),
         lde_two_adicity: ARM_B_LDE_TWO_ADICITY,
@@ -204,7 +185,7 @@ fn delta3_powers_of_alpha_batching_is_priced_by_bcgm_lemma_9_3() {
 /// the field term used `m = 3`. At `m = 3` each query costs `-log2(sqrt(rho) * 7/6)` bits.
 #[test]
 fn delta4_query_phase_uses_the_same_m_as_the_field_term() {
-    for arm in [arm_a_membership(), arm_b_membership()] {
+    for arm in [arm_a_membership_zk(), arm_b_membership_zk()] {
         let rho = 0.5_f64.powi(arm.log_blowup as i32);
         let per_query = -(rho.sqrt() * (1.0 + 1.0 / (2.0 * M))).log2();
         let want = arm.num_queries as f64 * per_query + arm.pow_bits as f64;
@@ -213,17 +194,18 @@ fn delta4_query_phase_uses_the_same_m_as_the_field_term() {
 }
 
 /// Delta 5. `n = |D^(0)|` in every BCIKS term is the LDE domain size, and for soundness it must be
-/// the LARGEST one the verifier accepts. Arm A: both verifiers pin `degree_bits` to the padded
-/// declared depth, at most `MAX_DEPTH` (64) rows, doubled under the hiding PCS. Arm B:
-/// `verify_membership_bb` binds no depth, so only the FRI verifier's two-adicity check bounds it
+/// the LARGEST one the verifier accepts. Arm A: the verifier pins `degree_bits` to the padded
+/// declared depth, `MIN_ZK_DEPTH` (128) rows, doubled under the hiding PCS. Arm B:
+/// `verify_membership_bb_zk` binds no depth, so only the FRI verifier's two-adicity check bounds it
 /// (`2^27` for BabyBear). Old gate: 32 rows for both arms (`n = 256` / `512`).
 #[test]
 fn delta5_lde_domain_is_the_largest_the_verifier_accepts() {
-    let depth_log2 = lib_q_zkp::membership::MAX_DEPTH.ilog2() as usize;
     for (name, arm, want) in [
-        ("Arm A", arm_a_membership(), depth_log2 + 3),
-        ("Arm A zk", arm_a_membership_zk(), depth_log2 + 1 + 3),
-        ("Arm B", arm_b_membership(), ARM_B_LDE_TWO_ADICITY),
+        (
+            "Arm A zk",
+            arm_a_membership_zk(),
+            lib_q_zkp::membership::MIN_ZK_DEPTH.ilog2() as usize + 1 + 3,
+        ),
         ("Arm B zk", arm_b_membership_zk(), ARM_B_LDE_TWO_ADICITY),
     ] {
         let got = lde_domain_log2(&arm);
@@ -240,7 +222,7 @@ fn delta5_lde_domain_is_the_largest_the_verifier_accepts() {
 /// conservative once `n` is what the Arm B verifier accepts (`log2(7 * 2^27)` = 29.8 bits).
 #[test]
 fn delta5_deep_term_is_priced_at_the_same_domain() {
-    let arm = arm_b_membership();
+    let arm = arm_b_membership_zk();
     let want = arm.challenge_field_bits - (7.0 * 2.0_f64.powi(27)).log2();
     assert_close(deep_term_bits(&arm), want, "DEEP term at n = 2^27");
 }
@@ -263,16 +245,26 @@ fn delta6_lemma_8_2_second_term_is_included() {
     assert!(bciks_commit_phase_bits(&arm) < bciks_field_term_bits(&arm) - 5e-4);
 }
 
+/// The phone profile trades queries for proof size; its margin is in the query term, so it is
+/// gated post-quantum too (grinding Grover-halved).
+#[test]
+fn phone_profile_clears_128_proven_classical_and_pq() {
+    let arm = phone_profile_zk();
+    for pow_bits in [arm.pow_bits, arm.pow_bits / 2] {
+        let proven = min_soundness_bits_provable(&ProvenArm { pow_bits, ..arm });
+        assert!(proven >= 128.0, "pow {pow_bits}: {proven}");
+    }
+}
+
 /// The Rust gate and `tools/fri_soundness.py` must agree. These are the Thm 8.3 `eps_FRI` bits that
 /// `python fri_soundness.py` prints for each config (its `fri_proven`, to 4 decimals).
 #[test]
 fn proven_fri_bits_match_tools_fri_soundness_py() {
     for (name, arm, eps_fri_bits) in [
-        ("Arm A", arm_a_membership(), 137.3303),
-        ("Arm A zk", arm_a_membership_zk(), 135.3528),
-        ("Arm B", arm_b_membership(), 164.4630),
+        ("Arm A zk", arm_a_membership_zk(), 133.3593),
         ("Arm B zk", arm_b_membership_zk(), 164.4013),
-        ("GF(q^5) control", arm_b_superseded_gf_q5(), 71.7424),
+        ("phone profile zk", phone_profile_zk(), 139.0997),
+        ("GF(q^5) control", arm_b_superseded_gf_q5(), 71.6806),
     ] {
         let got = fri_phase_bits(&arm);
         assert!(

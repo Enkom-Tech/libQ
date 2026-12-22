@@ -85,6 +85,19 @@ consolidates:
 
 ---
 
+## Removed from `lib-q-zkp` — provers that did not prove their statement
+
+> Recorded so that nobody re-adds them from history as "working code".
+
+The recovery-policy (v0, hybrid), `ip` credential / identity / auth, Merkle-inclusion membership
+(`api`), preimage, transaction, state-transition, range-proof, arithmetic, Poseidon-hash and
+recursive-verifier provers were removed before 0.1.0: they accepted forged statements or revealed
+the witness (see `CHANGELOG.md`). Forgeries of the recovery, credential and membership proofs and
+recovery of a preimage secret were reproduced by test before removal. A replacement is new work and
+starts unreviewed.
+
+---
+
 ## Gate B — Membership AIR soundness + ZK (`lib-q-zkp`, Arms A & B)
 
 **Blocking claim.** Two STARK/FRI membership proofs for the frozen statement
@@ -159,7 +172,7 @@ group-membership tests (41 passed, incl. the byte-locked M0 conformance vectors)
 - **L1/L2 (the STARK zero-knowledge review's originally-cited ZK-hiding leaks): confirmed FIXED in code, not just
   claimed.** `DeterministicRng` (xorshift64) has zero production call sites left in `lib-q-zkp`;
   every hiding-PCS/MMCS path uses `Kt128Rng` (KT128 XOF, 256-bit seed). `prove_unlinkable_
-  membership_zk_auto` draws both seeds from `lib_q_random::fill_entropy` and fails closed
+  membership_zk` draws both seeds from `lib_q_random::fill_entropy` and fails closed
   (`Err`, no weak fallback) when no OS entropy source is compiled in — and, checked rather than
   assumed, `lib-q-zkp`'s own default features already force `lib-q-random/std`⇒`getrandom` on
   transitively via `lib-q-stark-fri`/`lib-q-stark-merkle` (`cargo tree -e features
@@ -191,8 +204,8 @@ group-membership tests (41 passed, incl. the byte-locked M0 conformance vectors)
 
 ## Gate C — Threshold-KEM CCA closure + ZK encryption proof
 
-Two crates, one gate: the KEM's remaining CCA boundary and the proof that would close it
-assumption-free.
+Two crates, one gate: the KEM's remaining CCA boundary and the proof meant to close it
+assumption-free. That proof is not zero-knowledge today (see C2), so it closes nothing.
 
 ### C1 — `lib-q-threshold-kem-lattice`
 
@@ -210,9 +223,9 @@ gated, no human sign-off, no CCA theorem.
 M-LWE, n=6144, uniform error, easiest swept point **≈2⁹⁷¹ rop**. Noise worst-case `≈2⁴⁴` vs `q/4≈2⁴⁶`
 ⇒ FO decryption-failure **δ=0**. Flooding `2⁴⁰` per partial; enc-error bound `2²⁰`.
 
-**Open item.** Sign off on the closure. Two offered: (i) *deployable* — authenticated encapsulator +
+**Open item.** Sign off on the closure. One is available, (i) *deployable* — authenticated encapsulator +
 enforceable `DecapBudget` (`untrusted()` capped below the ~63-query probe; `authenticated()` = 2²⁰
-budget) + DKG key rotation; (ii) *assumption-free* — the ZK proof in C2. Sign-off must confirm a
+budget) + DKG key rotation; (ii) *assumption-free*, a ZK proof as in C2, does not exist. Sign-off must confirm a
 norm-only well-formedness proof is genuinely insufficient (the `f=δ·unit_k`, `‖f‖=1`
 direction-not-magnitude argument) and that the deployed closure is sound.
 
@@ -240,6 +253,10 @@ direction-not-magnitude argument) and that the deployed closure is sound.
 `(e,f,g)=Expand(SHAKE256(seed‖pk_digest‖µ))`, `p=B0ᵀe+f`, `v=⟨t0,e⟩+g+encode(µ)`) is sound **and**
 zero-knowledge — forcing the ciphertext noise pseudorandom so the C1 probe cannot be aimed. Explicitly
 **RED/unsigned, not production-ready.**
+
+**Status — 2026-12-22: the zero-knowledge half is NOT met.** The assembly has tables too short for a
+hiding PCS (μ bridge: 16 rows), so its proofs disclose `µ`; `prove_batch` refuses it under a hiding
+config. The crate is `publish = false`. The hiding-FRI statements below are withdrawn.
 
 **Status — 2026-08-08, the R3-relation soundness fix: the R3 relation this gate reviewed was VACUOUS, and has
 been replaced.** Everything the previous version of this entry said about fold soundness (the

@@ -1,37 +1,44 @@
 # lib-q-zkp
 
-High-level **zero-knowledge proof** API for lib-Q, built on the in-tree **zk-STARK** stack (`lib-q-stark` and related crates). Optional integration with the **Plonky**-derived crates is available behind features (see `Cargo.toml`).
+Hash-based **STARK** proofs for lib-Q, built on the in-tree stack (`lib-q-stark` and related
+crates). Optional integration with the **Plonky**-derived crates is available behind features (see
+`Cargo.toml`). Rust only; there is no npm package.
 
-## Implemented AIRs (selection)
+**Unreviewed.** None of the statements below has had an external cryptographic review, and the
+Poseidon/Poseidon2 round counts they rely on are unverified for these fields.
 
-| AIR | Purpose |
-|-----|---------|
-| `RecoveryPolicyAir` | Recovery policy threshold / key-weight proofs (`air_id = 1`) |
-| `StateTransitionAir` | State machine transitions with hash commitments |
-| `HashPreimageNistAir` | NIST (SHAKE256) hash preimages |
-| `CredentialAir` | Credential issuance constraints |
-| `MerkleInclusionAir` | Merkle inclusion proofs |
+## Statements
 
-See `src/air/` for the full set.
+Zero knowledge comes from the hiding PCS. These provers use it, with seeds drawn from the OS:
 
-## Recovery policy proofs (v0)
+| Statement | Entry points |
+|-----------|--------------|
+| Unlinkable set membership with a nullifier (Arm A, Poseidon-256) | `membership::prove_unlinkable_membership_zk` / `verify_unlinkable_membership_zk` |
+| The same over BabyBear (Arm B, Poseidon2) | `stark_baby_bear::prove_membership_bb_zk` / `verify_membership_bb_zk` |
+| Credential with range-checked attributes | `air::narrow_credential_baby_bear::prove_credential_bb_zk` / `verify_credential_bb_zk` |
+| Credential, blind issuance, personhood, rate-limited tokens (`libq.anon.v1`, feature `anon`) | `anon` |
 
-Generic recovery-policy STARK proofs over weighted key sets:
+The zero-knowledge property is argued from the hiding PCS construction; there is no simulator
+proof.
 
-- **Public inputs:** policy commitment, threshold, key count, time-lock bounds, freshness epoch, crypto suite id (58 bytes on wire).
-- **Prove / verify:** `prove_recovery_policy`, `verify_recovery_policy_envelope`.
-- **Wire:** `encode_recovery_zk_proof_v0` / `decode_recovery_zk_proof_v0` (max 512 KiB envelope).
-- **Budgets:** [docs/recovery-policy-budgets.md](docs/recovery-policy-budgets.md).
-- **KATs:** `tests/vectors/recovery-policy-v0/` — regenerate with `cargo test -p lib-q-zkp kat_regenerate_recovery_policy_vectors -- --ignored --release`.
+## STARK core (not zero-knowledge)
+
+`stark::StarkProver` / `StarkVerifier` with `stark::default_config` prove that a trace satisfies an
+AIR. **They do not hide the trace:** proofs open trace values. The default config's FRI challenge
+field is about 62 bits, so it is not a 128-bit configuration.
+
+## Removed
+
+The recovery-policy, preimage, Merkle-inclusion, identity, credential (`ip`), transaction,
+state-transition, range-proof and recursive-aggregation provers were removed: they did not prove
+what their names said (several accepted forged statements or revealed the witness). See the
+workspace `CHANGELOG.md`.
 
 ## Where to read more
 
 - [**docs/zkp-implementation.md**](../docs/zkp-implementation.md) — layout of `lib-q-zkp`, `lib-q-stark*`, `lib-q-plonky`.
+- [**docs/membership-wire-v0-FROZEN.md**](docs/membership-wire-v0-FROZEN.md) — the membership wire format.
 - [**lib-q-plonky**](../lib-q-plonky) — batch STARK, Keccak AIR, lookups, etc.
-
-## WASM
-
-CI checks this crate for `wasm32-unknown-unknown` with the appropriate feature set; it is a normal Rust library (not the primary `wasm-pack` npm artifact).
 
 ## License
 

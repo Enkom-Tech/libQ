@@ -10,6 +10,7 @@ pub mod dft_testing;
 pub mod extension_testing;
 pub mod from_integer_tests;
 pub mod packedfield_testing;
+pub mod public_inputs;
 
 use alloc::vec::Vec;
 use core::array;
@@ -27,6 +28,7 @@ use lib_q_stark_field::{
 use lib_q_stark_util::iter_array_chunks_padded;
 use num_bigint::BigUint;
 pub use packedfield_testing::*;
+pub use public_inputs::*;
 use rand::distr::{Distribution, StandardUniform};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};

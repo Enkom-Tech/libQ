@@ -3,7 +3,7 @@
 #
 # Usage (repo root):
 #   ./scripts/run-criterion-benches.sh -p lib-q-sha3
-#   ./scripts/run-criterion-benches.sh -p lib-q-zkp -f zkp,std -b zkp_benchmarks
+#   ./scripts/run-criterion-benches.sh -p lib-q-ml-kem -f std
 #   PERF_NO_RUN=1 ./scripts/run-criterion-benches.sh -p lib-q-sha3   # compile only
 #
 # Environment:

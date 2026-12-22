@@ -2,7 +2,146 @@
 
 All notable changes to this workspace are documented here. Versions follow the shared `[workspace.package]` version in the root `Cargo.toml`.
 
-## Removed — `lib-q-lattice-zkp` and `lib-q-ring-sig` (unreleased)
+## 0.1.0-rc.1
+
+> **Upgrade priority: high.** Read the security advisories below: they cover `lib-q-mve`,
+> `lib-q-zk-encryption-proof`, the provers removed from `lib-q-zkp` and earlier hiding membership
+> proofs. 0.0.12 and earlier releases are affected. This release is breaking.
+
+### Release
+
+- **Lockstep version 0.1.0-rc.1** for every published crate and `@lib-q/*` npm package. This is the
+  release candidate for 0.1.0: it carries breaking API and wire format changes, and under Cargo's
+  pre-1.0 convention an incompatible change bumps the MINOR segment. 0.1.0 final follows the
+  critical-algorithm audits.
+- **First publication** of the crates `lib-q-pwhash` and `lib-q-aegis` and the npm package
+  `@lib-q/ml-dsa`.
+
+### Security advisory — `lib-q-mve` removed
+
+`lib-q-mve` is removed: its rekey proof did not bind the key commitment, epoch, recipients or KEM ciphertexts, and 0.0.10, 0.0.11 and 0.0.12 also let anyone holding an envelope for 64 or fewer recipients solve for the group key `K` (treat every such `K` as disclosed); those three versions will be yanked on crates.io.
+
+### Security advisory — `lib-q-zk-encryption-proof` 0.0.11 and 0.0.12 disclose the message
+
+Proofs made with crates.io `lib-q-zk-encryption-proof` 0.0.11 or 0.0.12 are **not zero-knowledge**,
+also under a hiding config: the secret message `μ` sits in a table too short to be hidden. **Treat
+every message and every shared secret behind such a proof as disclosed**, and treat proofs from the
+yanked 0.0.9 and 0.0.10 the same way. The `lib-q-threshold-kem-lattice` documentation up to 0.0.12
+told deployments that need closure A to call this crate's gate. There is no usable closure A: rely
+on an authenticated encapsulator and a decapsulation budget (closures B and C). Versions 0.0.11 and 0.0.12 will be
+yanked on crates.io. The crate is no longer published, and `lib-q-plonky-batch-stark` now refuses the assembled proof under a hiding PCS.
+
+### Fixed — hiding floor and seeded configs
+
+- `lib-q-stark` enables `std` by default (before, it linked `std` through a dependency it no longer
+  has). Set `default-features = false` for `no_std`.
+- **Breaking:** `lib_q_stark::prove`, the `lib-q-plonky-uni-stark` provers and
+  `lib-q-plonky-batch-stark`'s `prove_batch` (every instance) refuse, under a hiding PCS, traces too
+  short to hide (`ProverError::TraceTooShortToHide`, a new variant in both `ProverError` enums);
+  `Pcs` has a new required method `min_hiding_trace_height`.
+- **Breaking:** `lib_q_zkp::stark::fast_proof_config` (2 queries, not sound) is no longer public.
+- **Breaking:** the Mersenne31 hiding configs with caller seeds are gone (`zk_config`,
+  `zk_config_with_seeds`, `zk_config_with_params`, `zk_config_with_seed_bytes`, `ZkConfig`), and
+  `membership_zk_config_with_*` are crate-private. `membership_zk_config()` draws OS seeds.
+- **Breaking:** `ZkProfileBb::measurement_only` needs the `unpriced-fri-sweeps` feature.
+- Also from the earlier membership fix below: the phone profile's floor is 256 rows (not 128),
+  `stark_baby_bear::MIN_ZK_DEPTH` went from 8 to 128, and `ProverError` gained
+  `TraceTooShortToHide` and `NoEntropy`, which breaks exhaustive matches.
+
+### Security advisory — forgeable and witness-revealing proofs removed from `lib-q-zkp`
+
+An internal review of `lib-q-zkp` found provers that do not prove what their names say. None was
+fixed; all are removed. **Do not rely on any proof made or accepted by them.** crates.io
+`lib-q-zkp` 0.0.10, 0.0.11 and 0.0.12 contain them; the npm packages `@lib-q/zkp` and
+`@lib-q/core` 0.0.10–0.0.12 export the preimage prover.
+
+- **Forgeable: recovery-policy proofs (v0 and hybrid).** A proof that verifies can be built for any
+  policy commitment without its keys; `freshness_epoch` and `crypto_suite_id` can be rewritten
+  after proving, and the hybrid variant does not bind the commitment at all.
+- **Forgeable: `ip` credential and identity proofs, `verify_membership` / `ip::auth`.** The
+  credential AIR never reads its public values (any attribute can be claimed); a non-member built
+  from public tree data passes the membership checks; the identity proof has no relation to ML-DSA.
+- **Forgeable or vacuous: `TransactionAir`, `PoseidonHashAir`, `StateTransitionAir`,
+  `RangeProofAir`, `ArithmeticAir`, and the recursive verifier / aggregation AIRs** (public values
+  unbound, or the inner statement unchecked).
+- **Reveals the secret: preimage proofs** (`prove_preimage`, `zkpProvePreimageJson`,
+  `ZkpProver::prove_secret_value`). The proof opens the witness; treat every secret passed to it as
+  disclosed.
+- **Reveals the witness: the transparent membership and credential provers**
+  (`prove_unlinkable_membership`, `prove_membership_bb`, `prove_credential_bb`,
+  `prove_narrow_membership_bb`). Treat every `t` behind such a proof as disclosed.
+
+**Removed (breaking):**
+
+- `lib-q-zkp`: the `api`, `ip`, `circuit`, `aggregation` and `wasm` modules; the recovery-policy
+  wire codecs; `ZkpProver`, `ZkpVerifier`, `create_zkp`, `available_algorithms`,
+  `PoseidonMerkleTree`; all AIRs except those of the membership, credential and `anon` statements
+  and their hash gadgets; `StarkVerifier::derive_challenges` / `derive_query_positions`; the
+  transparent membership configs and `default_config_bb`; the `wasm`,
+  `recursive-proofs-experimental` and `trace-debug` features; `ProofMetadata` variants other than
+  `None` and `UnlinkableMembership`, and the latter's `zk` field.
+- The membership envelopes (Arm A and Arm B) accept only the hiding flag (`flags = 0x01`).
+- The npm package `@lib-q/zkp` is no longer built; `@lib-q/core` no longer exports proof functions.
+- `lib-q-zkp`, transparent statement provers and verifiers: `prove_unlinkable_membership`,
+  `prove_unlinkable_membership_with_config`, `verify_unlinkable_membership`,
+  `verify_unlinkable_membership_with_config`, `prove_membership_bb`, `verify_membership_bb`,
+  `verify_membership_bb_bytes`, `encode_membership_envelope_bb`, `prove_credential_bb`,
+  `verify_credential_bb`, `prove_narrow_membership_bb`, `verify_narrow_membership_bb`.
+- `lib-q-zkp`, configs and their types: `default_config_bb`, `BbConfig`, `BbPcs`, `BbValMmcs`,
+  `BbChallengeMmcs`, `membership_config`, `membership_fast_config`, `MembershipConfig`,
+  `MembershipPcs`, `MembershipChallengeMmcs`, `poseidon_config`, `poseidon_test_config`,
+  `PoseidonConfig`, `PoseidonPcs`, `PoseidonChallengeMmcs`, `ZkPcs`, `ZkChallengeMmcs` and
+  `FriQueryParams`.
+- `lib-q-zkp`: the functions `prove_preimage_nist`, `verify_preimage_nist`,
+  `prove_membership_with_config`, `verify_membership_with_config`,
+  `verify_membership_with_depth_and_config` and `build_merkle_tree`, and the input types and
+  constants of the removed AIRs (for example `CredentialSchema` and `KdfParams`).
+- `lib-q-zkp::air`: `TraceGenerator`, `validate_trace_dimensions`, `poseidon_slice_to_field`,
+  `merkle_root_to_bytes`, `merkle_root_from_bytes`, `shake256_commit`, `MAX_OPERATIONS`,
+  `MAX_TRACE_WIDTH`, `MAX_TRACE_HEIGHT`, `PoseidonCommitmentRoot`, `PoseidonGadget::constrain` /
+  `constrain_full_state` / `COLUMNS_PER_HASH`, `WideMerklePathBbAir` with `generate_path_trace_bb`,
+  `path_public_values_bb`, `PATH_ROW_WIDTH` and `PATH_NUM_PUBLIC`; and the `AirError` variants
+  `ExceedsMaxSize`, `InvalidInput`, `TraceMismatch`, `InvalidWitness`, `InternalError`,
+  `NotSupported`, `MissingFriCommitPhaseOpenings` and `FriRoundCountMismatch`.
+- `lib-q`: `libq::zkp` re-exports `StarkProver`, `StarkVerifier`, `default_config`, the proof types
+  and `membership`; `ZkpProver`, `ZkpVerifier`, `MerklePath`, `prove_preimage`, `verify_preimage`,
+  `prove_membership`, `verify_membership`, `verify_membership_with_depth`, `ArithmeticCircuit`,
+  `CircuitAir`, `CircuitBuilder`, `IpCredential`, `compute_credential_commitment`,
+  `prove_credential_attributes`, `verify_credential_proof` and the `zkp-recursive-experimental`
+  feature are gone.
+- `@lib-q/types`: the `ZkpPreimageProof` interface.
+- Recursion-only hooks: `lib-q-stark`'s `initial_fri_eval_for_query` and
+  `all_fri_reduced_openings_for_query`; `lib-q-stark-fri`'s `FriDataExtractor`,
+  `SiblingValueRef`, `FriInitialEval`, `FriReducedOpenings` and the functions
+  `verifier::initial_fri_eval_for_query` and `verifier::reduced_openings_for_query`;
+  `lib-q-stark-merkle`'s `poseidon` feature (`PoseidonMmcs`, `PoseidonHasher`).
+
+`StarkProver` / `StarkVerifier` with `default_config` remain. They are **not zero-knowledge**, and
+their challenge field is about 62 bits.
+
+### Fixed — membership proofs and field decoding
+
+- **Privacy:** the hiding (ZK) membership proofs of `lib-q-zkp` leaked the holder secret `t` for
+  short trees: the trace had fewer masking rows than the proof reveals evaluations. Arm A now pads
+  to 128 rows, and `prove_membership_bb_zk` refuses a path shorter than that
+  (`ProverError::TraceTooShortToHide`). Treat every `t` used in an earlier hiding proof as
+  disclosed; earlier hiding proofs no longer verify.
+- **Breaking:** `prove_unlinkable_membership_zk` takes only the witness and draws its own seeds
+  (`prove_unlinkable_membership_zk_auto` is gone); the `*_zk_with_config` prover and verifier are
+  no longer public.
+- **Breaking:** no public function of the hiding BabyBear provers takes a mask seed.
+  `prove_membership_bb_zk`, `verify_membership_bb_zk`, `prove_credential_bb_zk` and
+  `verify_credential_bb_zk` take a `ZkProfileBb` (`DEFAULT` or `PHONE`) instead of a config, the
+  provers draw fresh seeds from the OS, and the verifiers refuse proofs below the profile's hiding
+  floor. `zk_config_bb`, `zk_config_bb_tuned`, `default_zk_config_bb` and `phone_zk_config_bb` are
+  gone; `ZkProfileBb::prover_config` replaces them for other AIRs.
+- **Breaking (proof bytes):** field elements now have exactly one serialized form.
+  `MontyField31` (BabyBear, KoalaBear) refuses values `>= p`; `Mersenne31` refuses `>= p` and
+  writes zero as 0 (it could previously write `p`). Proofs over Mersenne31 produced by earlier
+  builds may no longer decode; regenerate them.
+- `wire::proof_pack::unpack` no longer overflows on oversized lengths on 32-bit targets.
+
+### Removed — `lib-q-lattice-zkp` and `lib-q-ring-sig`
 
 `lib-q-lattice-zkp` and `lib-q-ring-sig` have been removed from the workspace. An independent audit
 found **unsound parameters and missing zero-knowledge** in the lattice proof system (forgeable
@@ -10,7 +149,7 @@ Ajtai openings and private-membership proofs, an unsound batch verifier, and no 
 the presentation statements); `lib-q-ring-sig` was built entirely on those proofs. **Do not publish
 either crate**. A sound redesign would be new,
 separately reviewed work. crates.io 0.0.10–0.0.12 of both are yanked; the npm packages
-`@lib-q/lattice-zkp` and `@lib-q/ring-sig` 0.0.10–0.0.12 are to be deprecated with the same notice.
+`@lib-q/lattice-zkp` and `@lib-q/ring-sig` 0.0.10–0.0.12 are deprecated with the same notice.
 
 - Removed both crates (including the LaZer-compat code, KAT vectors and fuzz harnesses), the
   `lib-q` `ring-sig` and `pilot-insecure-prf-transcript` features and their dev-dependencies and
@@ -28,7 +167,7 @@ separately reviewed work. crates.io 0.0.10–0.0.12 of both are yanked; the npm 
 - Both crates are listed in `scripts/withdrawn-crates.txt`, so the withdrawn-crates guard keeps
   them out of the tree.
 
-## Security advisory — `lib-q-duplex-aead` withdrawn (unreleased)
+### Security advisory — `lib-q-duplex-aead` withdrawn
 
 `lib-q-duplex-aead` (TurboSHAKE duplex AEAD, `aead_id = 17`) has been removed from the workspace
 and from `lib-q-aead`'s optional integrations. **The construction is forgeable:** associated data
@@ -39,11 +178,9 @@ separately reviewed AEAD.
 - Removed the `lib-q-duplex-aead` crate, `lib-q-aead`'s `DuplexSpongeAead` wrapper and
   `duplex-sponge-aead` feature, `Algorithm::DuplexSpongeAead`, and `HpkeAead::DuplexSpongeAead`
   (plus HPKE feature wiring, benchmarks, KAT manifest entries, and CI/coverage lists).
-- Published crates.io versions `0.0.10`, `0.0.11`, and `0.0.12` are to be yanked on crates.io
-  (unyanked at the time of this change). Earlier published versions (`0.0.2`, `0.0.4`–`0.0.9`) were
-  already yanked. Registry listing checked at crates.io on 2026-12-19.
+- Every published crates.io version is yanked (`0.0.2`, `0.0.4`–`0.0.12`).
 
-## Security advisory — `lib-q-hiae` and `lib-q-rocca-s` withdrawn (unreleased)
+### Security advisory — `lib-q-hiae` and `lib-q-rocca-s` withdrawn
 
 `lib-q-hiae` and `lib-q-rocca-s` have been removed from the workspace and from `lib-q-aead`
 (the `rocca-s` feature, `RoccaSAead`, and `Algorithm::RoccaS`). **HiAE has a published key-recovery
@@ -51,43 +188,7 @@ attack** (ePrint 2025/1180). **Rocca-S is an unadopted IETF draft** (`draft-naka
 stable specification to conform to. No fix will be published.
 
 - `lib-q-hiae` was never published to crates.io.
-- `lib-q-rocca-s` `0.0.10`, `0.0.11`, and `0.0.12` are published on crates.io and are to be yanked.
-
-## 0.1.0-rc.1
-
-> **Upgrade priority: high for `lib-q-ml-dsa` verifiers.** Verification in 0.0.11 did not enforce
-> the FIPS 204 signer-response bound (see Security below). This release is also a hard cutover:
-> lib-Q no longer ships SHA-2 in any form, with no compatibility feature (see "Changed — BREAKING").
-
-### Release
-
-- **Lockstep version 0.1.0-rc.1** for every crate and every `@lib-q/*` npm package. This is the
-  release candidate for 0.1.0, not a patch release: the section below carries breaking API and wire
-  format changes (SHA-2 removal, ML-DSA key generation), and under Cargo's pre-1.0 convention an
-  incompatible change bumps the MINOR segment. The workspace was prepared as 0.0.12 (patch), the
-  same wrong-segment bump as 0.0.11; no v0.0.12 tag was ever cut. 0.1.0 final follows
-  the critical-algorithm audits.
-- **First publication** of the crates `lib-q-aegis` and `lib-q-hiae` and the npm packages
-  `@lib-q/ml-dsa` and `@lib-q/jose`.
-- **Trusted publishing only.** crates.io and npm releases authenticate with short-lived OIDC
-  credentials (crates.io trusted publishing, npm trusted publishing with provenance). The
-  repository holds no registry token, and the token code paths are removed from the publish
-  workflows. One approval in the `release` environment gates a release; the publish jobs run in
-  the `release-publish` environment, are the only jobs granted `id-token: write`, and still run
-  only from a `v*` tag or `main`.
-
-### Dependencies
-
-- Every dependency is at its latest compatible release (`cargo update`; no semver-major upgrade
-  is available). `crypto-bigint` 0.7.10 and `ctutils` 0.4.8 fix RUSTSEC-2026-0387 and
-  RUSTSEC-2026-0385.
-- `sha2`, `hmac` and the `fips204` dev-dependency are gone, and with them the last copies of
-  `digest` 0.10, `generic-array` 0.14 and `sha3` 0.10 in `Cargo.lock`. Dropping `fips204`
-  removes the benchmark comparison against it and the AVX2 diagnostic that verified one
-  ML-DSA-44 signature with it; the AVX2 path stays covered byte for byte by the NIST ACVP
-  sigGen vectors.
-- One dependency is held below its latest release: `minicov` stays at 0.3.8 because
-  `wasm-bindgen-test` 0.3.80 requires exactly `=0.3.8`.
+- `lib-q-rocca-s` `0.0.10`, `0.0.11`, and `0.0.12` are yanked on crates.io.
 
 ### Security
 
@@ -125,15 +226,161 @@ stable specification to conform to. No fix will be published.
   and prover cost for Arm B increase** (larger challenge-field elements). Relabelling deployed
   OVERALL security from conjectured to Johnson still needs separate cryptographer sign-off.
 
+- **`lib-q-ml-dsa` / `lib-q-ml-kem`: SHAKE sponge states and squeeze buffers keyed by secrets are
+  now cleared when they go out of scope.** Key generation already zeroized `rho'`, `K`,
+  `s1`, `s2` and `t0`, but the sponges that produced them were dropped as-is and still held the
+  absorbed seed block, or a state from which `rho'` and `K` can be squeezed again. Reading that
+  memory recovers the key-generation seed and therefore the signing key; this matters most when the
+  seed is re-derived from a long-lived master secret. It is independent of `lib-q-sha3`'s
+  `zeroize` feature, which never covered the internal states used by ML-DSA.
+
+  - **ML-DSA (portable, AVX2, NEON):** the SHAKE sponge used by ML-DSA is now an in-crate
+    `Sponge` (one `[u64; 25]`, no block buffer, not `Clone`) that clears its lanes in `Drop`; the
+    AVX2 4-way state does the same, and the one-shot batched SHAKE256 no longer goes through
+    `lib_q_sha3::parallel::shake256_x4`, whose four states and padded final blocks stayed on the
+    stack. The `rho'` seed copies, squeezed blocks and sampled `s1`/`s2` coefficients in
+    `sample_four_error_ring_elements`, and the `rho''` seed copies and mask bytes in
+    `sample_mask_vector`/`sample_mask_ring_element`, are cleared, as is the `K`-keyed stream buffer
+    of the `hardened` signing-key split. The 4-way squeeze API now fills a caller buffer instead of
+    returning blocks by value, so no unreachable copies are made. Like every other wipe in this
+    crate it is active with the `zeroize` feature (implied by `hardened`).
+  - **ML-KEM:** `lib-q-ml-kem` now builds `lib-q-sha3` with `zeroize`. Measured before the change:
+    dropping a `Shake256` hasher, a `Shake256Reader` or a `Sha3_512` left the absorbed 32-byte
+    seed and the Keccak state in memory; after it, nothing survives. That covers `G(d || k)`, `H`,
+    `J(z || c)`, the K-PKE key-generation and decapsulation `PRF` streams and the matrix `XOF`.
+    `G` also clears its 64-byte output after splitting it, `PRF` returns a `Zeroizing` buffer,
+    and `sigma` is held in a `SecretB32`.
+  - No key, signature, ciphertext or KAT changes: NIST KAT, ACVP and Wycheproof suites pass
+    unchanged, and the sponge is checked byte-for-byte against `lib-q-sha3` for every input/output
+    alignment.
+  - Tests: a test-only audit hook (`lib-q-ml-dsa/src/wipe.rs`) records every wipe and whether the
+    memory was still populated before / after it. Key generation and signing are checked for
+    ML-DSA-44/65/87 on the portable and AVX2 back-ends (the NEON tests are in the tree and run in
+    the aarch64 QEMU job), with exact per-buffer counts for the two samplers.
+    `lib-q-ml-kem/tests/hash_state_wipe.rs` drops each hasher in place and scans the freed slot.
+    Each was confirmed to fail with the corresponding wipe removed.
+
 ### Added
 
-- **`lib-q-aegis` (new crate): AEGIS-256 (RFC 10032).** An AES-round AEAD for protocols that
-  negotiate it only when both peers have AES hardware. `lib-q-aegis` has `Aegis256` (256-bit tag)
-  and `Aegis256Tag128`. Each type implements `Aead` / `AeadDecryptSemantic` and has an
-  allocation-free in-place API with a detached tag; `hardware_aes_available()` reports the backend.
-  Checked against every RFC test vector.
+- **`lib-q-pwhash` (new crate): TSMH-1**, a memory-hard password KDF with Argon2id's memory layout
+  over TurboSHAKE256. It is not Argon2id and does not produce Argon2id outputs.
+- **`lib-q-zkp`: `anon` module** (`libq.anon.v0`): hash-only anonymous credentials, proof of
+  personhood, blind issuance and rate-limited tokens. **RED** until independently reviewed; see
+  [`lib-q-zkp/docs/anon-cred-v1.md`](lib-q-zkp/docs/anon-cred-v1.md).
+- **`lib-q-kem`: `combiner` module** (feature `combiner`): an ML-KEM-1024 + HQC-256 combined KEM.
+- **`lib-q-saturnin`: `SaturninAead::encrypt_in_place_detached` and
+  `decrypt_in_place_detached`**, with the same output as `encrypt` and `decrypt`.
+
+### Removed
+
+- **HiAE and Rocca-S** (`lib-q-hiae`, `lib-q-rocca-s`, `lib-q-aead`'s `rocca-s` feature and
+  `RoccaSAead`, `lib-q-types::Algorithm::RoccaS`) are removed; see the security advisory above. Later `Algorithm` discriminants shift; use the named variants, not numeric values.
+  Launch AEADs are Saturnin and AEGIS-256.
+
+### Changed — BREAKING (API)
+
+- **`lib-q-sig`: `MlDsa::generate_keypair_with_randomness([u8; 32])` is removed; use
+  `MlDsa::generate_keypair_with_seed(&Zeroizing<[u8; 32]>)` instead.** The 0.0.12 entry below
+  claimed `generate_keypair_with_randomness` "moves the seed into a `Zeroizing` buffer" — that
+  overstated it: the parameter was still `[u8; 32]` (`Copy`), so `Zeroizing::new(randomness)`
+  only protected its own internal copy and never cleared the caller's argument, which stayed live
+  and unprotected on the stack for the rest of the call. `generate_keypair_with_seed` takes the
+  seed by reference from a caller-owned `Zeroizing` buffer instead, so lib-q-sig never holds an
+  ML-DSA key-generation seed by value. `MlDsa::generate_keypair` (std) and `generate_keypair_wasm`
+  are also fixed: the RNG output and the derived seed array are now held in `Zeroizing` buffers
+  end to end, instead of a plain `Vec<u8>` / `[u8; 32]` that was never cleared.
+
+- **`lib-q-ml-dsa`: the `avx2`/`neon` submodules of `ml_dsa_{44,65,87}` now run the platform
+  backend their name promises.** Previously `ml_dsa_{44,65,87}::{avx2,neon}::*` were generated by
+  the exact same macro as `::portable::*`, with no type substitution: calling
+  `ml_dsa_44::avx2::sign(...)` silently ran the portable implementation. The KAT, wycheproof and
+  determinism tests and manual benches that exercise `::avx2`/`::neon` were therefore comparing
+  portable against portable, not against real AVX2/NEON code. They now delegate to the real,
+  already-implemented `crate::ml_dsa_generic::instantiations::{avx2,neon}` backends — the same
+  ones `crate::ml_dsa_generic::multiplexing`'s runtime dispatch already used — keeping the same
+  public API, with one exception: `ml_dsa_87::{avx2,neon}::sign_mut` now take the signing key as
+  `&[u8; 4896]`, not `&MLDSA87SigningKey`. The `neon` submodule's `#[cfg]` is corrected from
+  `feature = "simd128"` to `all(feature = "simd128", target_arch = "aarch64")`, matching where the
+  NEON backend actually exists; it previously compiled (as a portable stub) on any
+  `simd128`-enabled target, and code that named it on another target no longer compiles.
+
+- **`lib-q-ml-kem` is a plain `rlib` and builds and tests `no_std` + `alloc`.** The crate no
+  longer declares `crate-type = ["cdylib", ...]`, so `cargo test -p lib-q-ml-kem
+  --no-default-features` links on the host and the crate builds for `thumbv7em-none-eabihf` and
+  `wasm32-unknown-unknown` without `std`. A build that relied on `lib-q-ml-kem` itself producing
+  a `cdylib` must wrap it in its own crate. The `wasm-pack` `cdylib` is the new unpublished
+  `lib-q-ml-kem-wasm` crate. The npm package is still `@lib-q/ml-kem` with the same exports, but
+  its generated files are now named `lib_q_ml_kem_wasm.*` (was `lib_q_ml_kem.*`): imports of the
+  package name are unaffected, deep imports of a file path and integrity pins must be updated.
+
+- **`lib-q-kem`: ML-KEM keys are now validated (FIPS 203 §7.2 and §7.3).** An encapsulation key
+  with a non-canonical coefficient, or a decapsulation key that fails the §7.3 check, is refused
+  with `Error::InvalidKey`; 0.0.12 accepted it.
+
+- **`lib-q-threshold-raccoon`: stricter signer sets.** A zero share index, a signer subset that
+  omits the share's own index, is smaller than the share's threshold, larger than the profile's
+  maximum, or holds a zero or repeated index, and shares with different thresholds are refused with
+  `RaccoonError::InvalidSignerSet`. `RaccoonError` gained `InvalidSeedEntry` (breaks exhaustive
+  matches), `ZeroShareSeeds` now zeroizes on drop and has a `from_pairwise` constructor.
+
+- **`lib-q-fn-dsa-comm`: the `PRNG` trait has a new required method, `wipe`.** FN-DSA key
+  generation and signing now clear their seeds and scratch memory.
+
+- **`lib-q-hpke`: `security::test_rng` needs the `test-utils` feature**; `std` no longer enables
+  it. It is a fixed-seed generator for tests only.
+
+### Changed — BREAKING (wire format)
+
+- **`lib-q-saturnin`: `SaturninStream` now uses its own domain (14, was 1).** In 0.0.12 its keystream overlapped `SaturninAead`'s under the same key and nonce. Its output changes, and so does that of `lib-q-aead`'s `SaturninSiv` and `lib-q-random`'s `saturnin_det`. Data encrypted with 0.0.12 `SaturninStream` or `SaturninSiv` cannot be decrypted with this release: decrypt it with 0.0.12 and re-encrypt. `SaturninAead`, `SaturninShortAead`, `SaturninHash` and `SaturninQcb` are unchanged.
+
+- **`lib-q-zkp`: Arm A membership proofs now bind a `signal`,** a digest of the payload the proof
+  accompanies (`membership_signal`). The public statement is `root ‖ ctx ‖ N ‖ signal`, 136 bytes
+  (was 96); `MembershipWitness` has a new field `signal`; `public_statement_bytes`, the verifier
+  and the membership AIR helpers take it. 0.0.12 proofs and statements are not accepted.
+
+## 0.0.12 — 2026-11-06
+
+> **Upgrade priority: high for `lib-q-ml-dsa` verifiers.** Verification in 0.0.11 did not enforce
+> the FIPS 204 signer-response bound (see Security below). This release is also a hard cutover:
+> lib-Q no longer ships SHA-2 in any form, with no compatibility feature (see "Changed — BREAKING").
+
+### Release
+
+- **Lockstep version 0.0.12** for every crate and every `@lib-q/*` npm package, except that
+  `lib-q-aegis`, `lib-q-hiae` and `@lib-q/ml-dsa` were not published.
+- **First publication** of the npm package `@lib-q/jose`.
+- **Trusted publishing only.** crates.io and npm releases authenticate with short-lived OIDC
+  credentials (crates.io trusted publishing, npm trusted publishing with provenance). The
+  repository holds no registry token, and the token code paths are removed from the publish
+  workflows. One approval in the `release` environment gates a release; the publish jobs run in
+  the `release-publish` environment, are the only jobs granted `id-token: write`, and still run
+  only from a `v*` tag or `main`. (`@lib-q/jose` 0.0.12, a first publication, was published by
+  hand and has no provenance.)
+
+### Dependencies
+
+- Every dependency is at its latest compatible release (`cargo update`; no semver-major upgrade
+  is available). `crypto-bigint` 0.7.10 and `ctutils` 0.4.8 fix RUSTSEC-2026-0387 and
+  RUSTSEC-2026-0385.
+- `sha2`, `hmac` and the `fips204` dev-dependency are gone, and with them the last copies of
+  `digest` 0.10, `generic-array` 0.14 and `sha3` 0.10 in `Cargo.lock`. Dropping `fips204`
+  removes the benchmark comparison against it and the AVX2 diagnostic that verified one
+  ML-DSA-44 signature with it; the AVX2 path stays covered byte for byte by the NIST ACVP
+  sigGen vectors.
+- One dependency is held below its latest release: `minicov` stays at 0.3.8 because
+  `wasm-bindgen-test` 0.3.80 requires exactly `=0.3.8`.
+
+### Added
+
+- **`lib-q-aegis` and `lib-q-hiae` (new in the source tree; neither was published with this
+  release): AEGIS-256 (RFC 10032) and HiAE (draft-pham-cfrg-hiae-06).** AES-round AEADs for protocols that negotiate them only when both
+  peers have AES hardware. `lib-q-aegis` has `Aegis256` (256-bit tag) and `Aegis256Tag128`;
+  `lib-q-hiae` has `Hiae`, provisional (its security model excludes repeated forgery attempts; see
+  its `SECURITY.md`). Each type implements `Aead` / `AeadDecryptSemantic` and has an allocation-free
+  in-place API with a detached tag; `hardware_aes_available()` reports the backend. Both are checked
+  against every RFC / draft test vector.
 - **`lib-q-intrinsics`: `aes_round` module (features `aes-round`, `aes-round-hw`).** The shared AES
-  round for AES-round AEADs: runtime-selected AES-NI / ARMv8 AES backends and a constant-time
+  round for those crates: runtime-selected AES-NI / ARMv8 AES backends and a constant-time
   bitsliced portable round (Boyar-Peralta S-box circuit, no tables).
 - **`@lib-q/jose` Node adapter:** RFC 9964 ML-DSA-65 compact JWS
   verification with empty context, AKP import and RFC 7638 thumbprints, OIDC ID
@@ -141,13 +388,6 @@ stable specification to conform to. No fix will be published.
   `@lib-q/sig` now exports the `MlDsa.ml_dsa_65()` WASM factory, which
   `@lib-q/sig@0.0.11` lacked. `@lib-q/jose` depends on `@lib-q/sig` at exactly the
   same version and is published after it.
-
-### Removed
-
-- **HiAE and Rocca-S** (`lib-q-hiae`, `lib-q-rocca-s`, `lib-q-aead`'s `rocca-s` feature and
-  `RoccaSAead`, `lib-q-types::Algorithm::RoccaS`) are removed; see the security advisory at the top
-  of this file. Later `Algorithm` discriminants shift; use the named variants, not numeric values.
-  Launch AEADs are Saturnin and AEGIS-256.
 
 ### Changed — BREAKING (API)
 
@@ -222,39 +462,9 @@ stable specification to conform to. No fix will be published.
   `generate_key_pair_from_seed(&Zeroizing::new(seed))`, or better, fill the seed directly into a
   `Zeroizing<[u8; 32]>` so no unprotected copy exists. Key pairs are byte-identical for the same
   seed (NIST KATs, ACVP and the interop vectors are unchanged). In-repo callers (`lib-q-sig`,
-  `lib-q-sca-test`, examples, benches and tests) are migrated.
-
-- **`lib-q-sig`: `MlDsa::generate_keypair_with_randomness([u8; 32])` is removed; use
-  `MlDsa::generate_keypair_with_seed(&Zeroizing<[u8; 32]>)` instead.** The previous entry here
-  claimed `generate_keypair_with_randomness` "moves the seed into a `Zeroizing` buffer" — that
-  overstated it: the parameter was still `[u8; 32]` (`Copy`), so `Zeroizing::new(randomness)`
-  only protected its own internal copy and never cleared the caller's argument, which stayed live
-  and unprotected on the stack for the rest of the call. `generate_keypair_with_seed` takes the
-  seed by reference from a caller-owned `Zeroizing` buffer instead, so lib-q-sig never holds an
-  ML-DSA key-generation seed by value. `MlDsa::generate_keypair` (std) and `generate_keypair_wasm`
-  are also fixed: the RNG output and the derived seed array are now held in `Zeroizing` buffers
-  end to end, instead of a plain `Vec<u8>` / `[u8; 32]` that was never cleared.
-
-- **`lib-q-ml-dsa`: the `avx2`/`neon` submodules of `ml_dsa_{44,65,87}` now run the platform
-  backend their name promises.** Previously `ml_dsa_{44,65,87}::{avx2,neon}::*` were generated by
-  the exact same macro as `::portable::*`, with no type substitution: calling
-  `ml_dsa_44::avx2::sign(...)` silently ran the portable implementation. The KAT, wycheproof and
-  determinism tests and manual benches that exercise `::avx2`/`::neon` were therefore comparing
-  portable against portable, not against real AVX2/NEON code. They now delegate to the real,
-  already-implemented `crate::ml_dsa_generic::instantiations::{avx2,neon}` backends — the same
-  ones `crate::ml_dsa_generic::multiplexing`'s runtime dispatch already used — keeping the same
-  public API. The `neon` submodule's `#[cfg]` is corrected from `feature = "simd128"` to
-  `all(feature = "simd128", target_arch = "aarch64")`, matching where the NEON backend actually
-  exists; it previously compiled (as a portable stub) on any `simd128`-enabled target.
-
-- **`lib-q-ml-kem` is a plain `rlib` and builds and tests `no_std` + `alloc`.** The crate no
-  longer declares `crate-type = ["cdylib", ...]`, so `cargo test -p lib-q-ml-kem
-  --no-default-features` links on the host and the crate builds for `thumbv7em-none-eabihf` and
-  `wasm32-unknown-unknown` without `std`. A build that relied on `lib-q-ml-kem` itself producing
-  a `cdylib` must wrap it in its own crate. The `wasm-pack` `cdylib` is the new unpublished
-  `lib-q-ml-kem-wasm` crate. The npm package is still `@lib-q/ml-kem` with the same exports, but
-  its generated files are now named `lib_q_ml_kem_wasm.*` (was `lib_q_ml_kem.*`): imports of the
-  package name are unaffected, deep imports of a file path and integrity pins must be updated.
+  `lib-q-sca-test`, examples, benches and tests) are migrated. `lib-q-sig`'s
+  `MlDsa::generate_keypair_with_randomness` keeps its signature and now moves the seed into a
+  `Zeroizing` buffer before key generation.
 
 ### CI
 
@@ -411,40 +621,6 @@ stable specification to conform to. No fix will be published.
   counting `#[global_allocator]` in a dedicated test binary now bounds allocation *size* so a
   reintroduced `vec![0u8; total_bytes]` fails. No exploit is claimed. Fixed in `6e750e7`.
 
-- **`lib-q-ml-dsa` / `lib-q-ml-kem`: SHAKE sponge states and squeeze buffers keyed by secrets are
-  now cleared when they go out of scope.** Key generation already zeroized `rho'`, `K`,
-  `s1`, `s2` and `t0`, but the sponges that produced them were dropped as-is and still held the
-  absorbed seed block, or a state from which `rho'` and `K` can be squeezed again. Reading that
-  memory recovers the key-generation seed and therefore the signing key; this matters most when the
-  seed is re-derived from a long-lived master secret. It is independent of `lib-q-sha3`'s
-  `zeroize` feature, which never covered the internal states used by ML-DSA.
-
-  - **ML-DSA (portable, AVX2, NEON):** the SHAKE sponge used by ML-DSA is now an in-crate
-    `Sponge` (one `[u64; 25]`, no block buffer, not `Clone`) that clears its lanes in `Drop`; the
-    AVX2 4-way state does the same, and the one-shot batched SHAKE256 no longer goes through
-    `lib_q_sha3::parallel::shake256_x4`, whose four states and padded final blocks stayed on the
-    stack. The `rho'` seed copies, squeezed blocks and sampled `s1`/`s2` coefficients in
-    `sample_four_error_ring_elements`, and the `rho''` seed copies and mask bytes in
-    `sample_mask_vector`/`sample_mask_ring_element`, are cleared, as is the `K`-keyed stream buffer
-    of the `hardened` signing-key split. The 4-way squeeze API now fills a caller buffer instead of
-    returning blocks by value, so no unreachable copies are made. Like every other wipe in this
-    crate it is active with the `zeroize` feature (implied by `hardened`).
-  - **ML-KEM:** `lib-q-ml-kem` now builds `lib-q-sha3` with `zeroize`. Measured before the change:
-    dropping a `Shake256` hasher, a `Shake256Reader` or a `Sha3_512` left the absorbed 32-byte
-    seed and the Keccak state in memory; after it, nothing survives. That covers `G(d || k)`, `H`,
-    `J(z || c)`, the K-PKE key-generation and decapsulation `PRF` streams and the matrix `XOF`.
-    `G` also clears its 64-byte output after splitting it, `PRF` returns a `Zeroizing` buffer,
-    and `sigma` is held in a `SecretB32`.
-  - No key, signature, ciphertext or KAT changes: NIST KAT, ACVP and Wycheproof suites pass
-    unchanged, and the sponge is checked byte-for-byte against `lib-q-sha3` for every input/output
-    alignment.
-  - Tests: a test-only audit hook (`lib-q-ml-dsa/src/wipe.rs`) records every wipe and whether the
-    memory was still populated before / after it. Key generation and signing are checked for
-    ML-DSA-44/65/87 on the portable and AVX2 back-ends (the NEON tests are in the tree and run in
-    the aarch64 QEMU job), with exact per-buffer counts for the two samplers.
-    `lib-q-ml-kem/tests/hash_state_wipe.rs` drops each hasher in place and scans the freed slot.
-    Each was confirmed to fail with the corresponding wipe removed.
-
 ### Changed — BREAKING (wire format)
 
 - **`lib-q-blind-pcs`: commitment hash moved from SHA-256 (`sha2`) to SHA3-256 (`lib-q-sha3`).**
@@ -594,7 +770,8 @@ stable specification to conform to. No fix will be published.
 ### Added
 
 - **`lib-q-zk-encryption-proof`: gated partial-decap entry points that compose all three
-  threshold-KEM closures.** `gated_partial_decap_masked_budgeted` and
+  threshold-KEM closures.** (Closure A is withdrawn: that proof discloses `μ`, see the advisory at
+  the top.) `gated_partial_decap_masked_budgeted` and
   `gated_partial_decap_authenticated_budgeted` combine closure A (the ZK proof-of-knowledge of
   `μ`), closure B (the encapsulator authenticator) and closure C (`DecapBudget`) in one call.
   The authenticated variant checks the MAC **before** verifying the STARK, deliberately, so an

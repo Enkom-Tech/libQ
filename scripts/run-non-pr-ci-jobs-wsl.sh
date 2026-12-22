@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Mirror the GitHub CI jobs gated with `if: github.event_name != 'pull_request'`
-# (.github/workflows/ci.yml): ZKP Recursive Aggregation, Cross-Platform Builds (Linux
-# matrix only in WSL), Performance & Benchmarks, SIMD Debug Verification, Constant-Time
-# Verification.
+# (.github/workflows/ci.yml): Cross-Platform Builds (Linux matrix only in WSL), Performance &
+# Benchmarks, SIMD Debug Verification, Constant-Time Verification.
 #
 # From WSL, at repo root:
 #   chmod +x scripts/run-non-pr-ci-jobs-wsl.sh
@@ -24,7 +23,7 @@
 #                      patterns do not hit drvfs I/O errors.
 #   PERF_NO_RUN=1      Compile all manifest shards only (`cargo bench --no-run` per shard).
 #   PERF_PARALLEL=1    Run all manifest shards concurrently (high RAM use).
-#   SHARD_ID=lib-q-zkp Run a single shard from .github/benchmark-shards.toml
+#   SHARD_ID=lib-q-ml-dsa  Run a single shard from .github/benchmark-shards.toml
 #   BENCH_CRITERION_FLAGS  Extra args after `--` for named Criterion bench steps only (ci.yml).
 
 set -euo pipefail
@@ -53,13 +52,7 @@ fi
 # Artifacts land under CARGO_TARGET_DIR when set, otherwise under repo target/.
 TGT_DIR="${CARGO_TARGET_DIR:-${ROOT}/target}"
 
-echo "== 1/5 ZKP Recursive Aggregation (release-ci, matches CI) =="
-rm -rf "${TGT_DIR}/release-ci"
-cargo test -p lib-q-zkp --profile release-ci --features "zkp,recursive-proofs-experimental,std" \
-  --test aggregation_tests test_recursive_verifier_trace_satisfies_constraints_then_prove_verify \
-  -- --test-threads=1
-
-echo "== 2/5 Cross-Platform Builds: Linux x86_64 + aarch64 + armv7 (CI Ubuntu rows) =="
+echo "== 1/4 Cross-Platform Builds: Linux x86_64 + aarch64 + armv7 (CI Ubuntu rows) =="
 rustup target add aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf 2>/dev/null || true
 if ! command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || ! command -v arm-linux-gnueabihf-gcc >/dev/null 2>&1; then
   echo "ERROR: cross GCC not found. Install the packages listed in the header of this script." >&2
@@ -81,17 +74,17 @@ cargo test -p lib-q-keccak --target aarch64-unknown-linux-gnu --features std --p
 rm -rf "${TGT_DIR}/release-ci"
 cargo test -p lib-q-keccak --target armv7-unknown-linux-gnueabihf --features std --profile release-ci --no-run
 
-echo "== 3/5 Performance & Benchmarks (manifest: .github/benchmark-shards.toml) =="
+echo "== 2/4 Performance & Benchmarks (manifest: .github/benchmark-shards.toml) =="
 ./scripts/run-bench-shards.sh
 
-echo "== 4/5 SIMD Debug Verification (HQC) =="
+echo "== 3/4 SIMD Debug Verification (HQC) =="
 (
   cd lib-q-hqc
   RUST_SIMD_DEBUG=1 cargo test --features "simd-avx2,alloc,hqc128" simd_unit_tests --verbose
   cargo test --features "simd-avx2,alloc,hqc128" cross_implementation --verbose
 )
 
-echo "== 5/5 Constant-Time Verification (same cargo tests as CI constant-time job) =="
+echo "== 4/4 Constant-Time Verification (same cargo tests as CI constant-time job) =="
 cargo test --test constant_time -p lib-q-sha3
 cargo test --test constant_time -p lib-q-k12
 

@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
-description = "RED/unsigned: ZK-STARK proof of correct encryption (proof-of-knowledge of message mu) for lib-q-threshold-kem-lattice ciphertexts."
+# Its tables are too short for a hiding PCS, so its proofs disclose mu.
+publish = false
+description = "RED/unsigned, NOT zero-knowledge: STARK proof of correct encryption for lib-q-threshold-kem-lattice ciphertexts. The proof discloses the message mu."
 license.workspace = true
 repository.workspace = true
 keywords = ["zk", "stark", "lattice", "kem", "post-quantum"]

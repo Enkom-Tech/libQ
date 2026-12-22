@@ -1,5 +1,8 @@
 # Proof of Correct Encryption for `lib-q-threshold-kem-lattice`
 
+> **The implementation is NOT zero-knowledge (2026-12-22).** It has tables too short for a hiding
+> PCS, so its proofs disclose `μ`. The zero-knowledge statements below describe the intent only.
+
 **Status:** RED / unsigned design. No cryptographer has reviewed this. It specifies the
 assumption-free closure of the malformed-ciphertext insider probe (the last open boundary in
 `THRESHOLD_SECURITY.md`). Nothing here changes the frozen v1 wire; the proof system is an

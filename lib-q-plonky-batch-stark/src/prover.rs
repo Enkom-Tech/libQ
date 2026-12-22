@@ -202,6 +202,10 @@ where
 
 /// Proves multiple AIR instances in a single batch proof.
 ///
+/// Only a hiding PCS keeps the witnesses out of the proof, and then only if **every** instance's
+/// trace has at least [`Pcs::min_hiding_trace_height`] rows; otherwise the batch is refused with
+/// [`ProverError::TraceTooShortToHide`].
+///
 /// For zeroization of sensitive trace data, wrap each instance's trace in a type that zeroizes
 /// on drop before calling. When using `lib-q-stark`, use `lib_q_stark::secret::SecretWitness`:
 ///
@@ -229,6 +233,13 @@ where
     let mut challenger = config.initialise_challenger();
 
     let degrees: Vec<usize> = instances.iter().map(|i| i.trace.height()).collect();
+    let min_hiding = pcs.min_hiding_trace_height();
+    if let Some(&height) = degrees.iter().find(|&&height| height < min_hiding) {
+        return Err(ProverError::TraceTooShortToHide {
+            height,
+            min: min_hiding,
+        });
+    }
     let log_degrees: Vec<usize> = degrees.iter().copied().map(log2_strict_usize).collect();
     let log_ext_degrees: Vec<usize> = log_degrees.iter().map(|&d| d + config.is_zk()).collect();
 

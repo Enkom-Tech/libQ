@@ -29,8 +29,8 @@
 //!
 //! # Trace geometry
 //!
-//! One row per Merkle level (`depth` rows; reuses the single-row-per-level node sponge of
-//! [`super::wide_merkle_path`]). Row 0 *additionally* carries two row-0-gated blocks:
+//! One row per Merkle level (`depth` rows, one wide-sponge node compression per row). Row 0
+//! *additionally* carries two row-0-gated blocks:
 //!
 //! ```text
 //! [ running(5) | sibling(5) | dir(1) | node_interm(6·1428)      ]   (every row)
@@ -644,60 +644,6 @@ mod tests {
         let v = cell(&trace, 1, M_RUNNING_START);
         set_cell(&mut trace, 1, M_RUNNING_START, v + TestField::ONE);
         check_constraints(&UnlinkableMembershipAir, &trace, &pubs);
-    }
-
-    /// De-risk O4 (zero-knowledge): the membership AIR must prove/verify under the HIDING
-    /// (zk) PCS — `is_zk()` doubles the trace domain and blinds openings, so this confirms the
-    /// AIR is mechanically ZK-compatible before a production ZK config is wired.
-    #[test]
-    fn membership_zk_config_round_trip() {
-        use crate::stark::{StarkProver, StarkVerifier, zk_config_with_params};
-
-        // The Poseidon x⁵ S-box (constraint degree 5) needs the hiding LDE at log_blowup >= 3
-        // under ZK (the trace is randomized to ~2·height degree). Height 4 is also below the ZK
-        // FRI minimum, so use depth 8 (256 leaves) → height 8.
-        let secrets: Vec<[PoseidonField; SECRET_T_ELEMS]> = (0..256u32).map(secret).collect();
-        let leaves: Vec<WideDigest> = secrets.iter().map(membership_leaf).collect();
-        let tree = WidePoseidonMerkleTree::from_leaf_digests(&leaves).expect("tree");
-        assert_eq!(tree.depth(), 8);
-        let index = 100;
-        let (t, ctx) = (secrets[index], ctx_of(index as u32));
-        let (path_bits, siblings) = tree.path(index).expect("path");
-        let trace =
-            generate_membership_trace::<TestField>(&t, &ctx, &signal_of(1), &path_bits, &siblings);
-        let n = membership_nullifier(&t, &ctx);
-        let pubs = membership_public_values::<TestField>(&tree.root(), &ctx, &n, &signal_of(1));
-
-        // log_blowup=3, fast test query params. The prover seeds the blinding RNG with its
-        // (secret) entropy (7, 8); the VERIFIER must succeed with DIFFERENT seeds (0, 1) —
-        // verification must not depend on the prover's hiding randomness (that is the ZK
-        // secret), only on the FRI parameters.
-        let proof = StarkProver::new(zk_config_with_params(3, 2, 1, 7, 8))
-            .prove(&UnlinkableMembershipAir, trace, &pubs)
-            .expect("zk prove");
-        StarkVerifier::new(zk_config_with_params(3, 2, 1, 0, 1))
-            .verify(&UnlinkableMembershipAir, &proof, &pubs)
-            .expect("zk verify must not need the prover's blinding seeds");
-
-        // Wrong nullifier must still be rejected under the hiding PCS.
-        let mut bad = pubs.clone();
-        bad[PUB_NULL_START] += TestField::ONE;
-        assert!(
-            StarkVerifier::new(zk_config_with_params(3, 2, 1, 0, 1))
-                .verify(&UnlinkableMembershipAir, &proof, &bad)
-                .is_err(),
-            "zk verifier must reject a tampered nullifier"
-        );
-
-        // A substituted payload digest must be rejected under the hiding PCS too.
-        let mut bad = pubs.clone();
-        bad[PUB_SIGNAL_START + 4] += TestField::ONE;
-        assert!(
-            StarkVerifier::new(zk_config_with_params(3, 2, 1, 0, 1))
-                .verify(&UnlinkableMembershipAir, &proof, &bad)
-                .is_err(),
-            "zk verifier must reject a tampered signal"
-        );
     }
 
     /// Full STARK prove → verify round-trip at depth 4 (power-of-two height), plus negatives

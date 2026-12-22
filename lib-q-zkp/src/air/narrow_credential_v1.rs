@@ -1,6 +1,6 @@
 //! `libq.anon.v1` credential presentation AIR (v1 of the S2 statement).
 //!
-//! Public: `root(9) ‖ ctx(4) ‖ issuer(4) ‖ N(9) ‖ lo0 hi0 lo1 hi1 ‖ signal(8)` (38 cells).
+//! Public: `root(9) ‖ ctx(4) ‖ issuer(6) ‖ N(9) ‖ lo0 hi0 lo1 hi1 ‖ signal(8)` (40 cells).
 //! The prover knows `t` (9 cells), `attrs` (4) and a Merkle path with
 //!
 //! * `C = H_commit(dom ‖ issuer ‖ t)`, `L = H_leaf(dom ‖ C ‖ attrs)` a leaf under `root`;
@@ -143,7 +143,7 @@ mod tests {
     use crate::air::anon_v1_trace::testutil::*;
     use crate::air::narrow_credential_baby_bear::{RANGE_BITS, RANGE_LIMIT};
     use crate::check_constraints;
-    use crate::stark_baby_bear::default_zk_config_bb;
+    use crate::stark_baby_bear::ZkProfileBb;
     use lib_q_stark_field::{PrimeCharacteristicRing, PrimeField32};
 
     const BOUNDS: CredentialBounds = CredentialBounds {
@@ -205,13 +205,10 @@ mod tests {
         let (trace, st, _) = good(2, 5);
         let air = credential_air_v1(2);
         let pubs = credential_public_values_v1(&st);
-        // root, ctx, issuer, N, the four bounds (signal is transcript-bound only).
-        assert_public_bound(
-            &air,
-            &trace,
-            &pubs,
-            &[0, 8, 9, 12, 13, 16, 17, 25, 26, 27, 28, 29],
-        );
+        // Every cell of root, ctx, issuer, N and the four bounds (the signal, after them, is
+        // transcript-bound only).
+        let signal_start = pubs.len() - CRED_V1_SIGNAL_ELEMS;
+        assert_public_bound(&air, &trace, &pubs, &(0..signal_start).collect::<Vec<_>>());
         assert!(rejects(&credential_air_v1(3), &trace, &pubs), "depth bound");
     }
 
@@ -332,7 +329,7 @@ mod tests {
 
     #[test]
     fn zk_roundtrip_binding_and_tamper() {
-        let cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
+        let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let depth = 3;
         let (w, iss, root) = witness(depth, 21);
         let (st, proof) =

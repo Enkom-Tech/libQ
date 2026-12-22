@@ -1,4 +1,4 @@
-//! WASM bindings: STARK framework metadata (full prove/verify via `@lib-q/zkp`).
+//! WASM bindings: STARK framework metadata (prove/verify is a Rust API).
 
 #![allow(missing_docs)]
 

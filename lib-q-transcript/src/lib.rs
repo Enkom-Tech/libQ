@@ -12,8 +12,8 @@
 //! - [`k12::K12Transcript`] (`Unit = u8`) — **outside the circuit**, over the KangarooTwelve XOF
 //!   (`lib-q-k12`). This is the layer prover/verifier code uses to derive challenges on the wire.
 //! - [`poseidon::PoseidonTranscript`] (`Unit = PoseidonField`) — the **in-circuit** instantiation
-//!   over the Poseidon-256 sponge (`hash_suite_id = 5`, the same permutation the membership / mVE
-//!   AIRs constrain). Field-native, so it is the value-level reference an AIR can re-derive.
+//!   over the Poseidon-256 sponge (`hash_suite_id = 5`, the same permutation the membership
+//!   AIR constrains). Field-native, so it is the value-level reference an AIR can re-derive.
 //!
 //! ## Construction (chaining-value duplex)
 //!
@@ -35,7 +35,7 @@
 //! ## K12 label discipline
 //!
 //! The K12 instantiation follows the lib-Q KangarooTwelve domain-separation discipline used by the
-//! frozen commitments (`lib-q-mve`, membership): the protocol label is a **leading message prefix**
+//! frozen membership commitments: the protocol label is a **leading message prefix**
 //! under an **empty** customization string (`Kt128::default()` then `update(label)`), *not* the
 //! cSHAKE customization argument. See [`labels`].
 //!
@@ -47,7 +47,7 @@
 //! suitable for new proof code that wants the shared discipline, **not** a certified Fiat-Shamir
 //! transform.
 //!
-//! It is deliberately **not** retrofitted into the already-frozen `lib-q-mve` / membership wire
+//! It is deliberately **not** retrofitted into the already-frozen membership wire
 //! formats (those predate this crate and ship their own challenger/commitment transcripts). Adopting
 //! this layer there would change proof bytes and require a wire-version bump plus a fresh freeze /
 //! sign-off, which is out of scope here.

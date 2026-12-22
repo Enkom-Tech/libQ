@@ -52,7 +52,7 @@ consumer source rather than substituting upstream test results.
 ### CI Pipeline (`.github/workflows/ci.yml`)
 
 - **Triggers**: `push` / `pull_request` on `main` and `develop`, `workflow_dispatch`, and a weekly schedule (`cron: 0 5 * * 0`).
-- **PR vs full runs**: Pull requests run a slimmer set of jobs to save minutes. Pushes to `main`/`develop`, the weekly schedule, and manual dispatch also run heavier jobs (e.g. cross-platform builds, valgrind, HQC SIMD debug, full ML-DSA audit script, ZKP recursive aggregation, extended benchmarks where enabled).
+- **PR vs full runs**: Pull requests run a slimmer set of jobs to save minutes. Pushes to `main`/`develop`, the weekly schedule, and manual dispatch also run heavier jobs (e.g. cross-platform builds, valgrind, HQC SIMD debug, full ML-DSA audit script, extended benchmarks where enabled).
 - **Core validation**: Fast gate (15 min timeout)—format, security audit, workspace Clippy with all features (`rust-build`).
 - **Test matrix**: Feature and package combinations via `rust-test` (e.g. `std`, `all-algorithms`, ML-KEM, ML-DSA modes, `no_std`, WASM, ZKP, `lib-q-random`, `lib-q-ring`, STARK crates). Non-PR runs also `cargo check` both ring crates for `thumbv7em-none-eabi` and execute `lib-q-sca-test` (see `ci.yml`).
 - **WASM validation**: `wasm-build` across several crates; additional Romulus `no_std` / `wasm32` smoke checks.
@@ -327,7 +327,7 @@ crate-type = ["cdylib", "rlib"]
 
 Per `cd.yml` `publish-wasm-packages` matrix (names and `out-dir` vary by crate). Manual publish: [docs/npm-publish.md](docs/npm-publish.md) (`scripts/publish-npm-ordered.sh` / `.ps1`).
 
-- **`@lib-q/core`**, **`@lib-q/ml-kem`**, **`@lib-q/kem`**, **`@lib-q/sig`**, **`@lib-q/hash`**, **`@lib-q/utils`**, **`@lib-q/fn-dsa`**, **`@lib-q/aead`**, **`@lib-q/hpke`**, **`@lib-q/zkp`**, **`@lib-q/random`**, **`@lib-q/hqc`**, **`@lib-q/slh-dsa`**, **`@lib-q/cb-kem`**, **`@lib-q/prf`**, **`@lib-q/stark`**, **`@lib-q/plonky`**, **`@lib-q/poseidon`**, **`@lib-q/ring`**, **`@lib-q/types`** (20 total; see [docs/npm-coverage.md](docs/npm-coverage.md))
+- **`@lib-q/core`**, **`@lib-q/ml-kem`**, **`@lib-q/kem`**, **`@lib-q/sig`**, **`@lib-q/hash`**, **`@lib-q/utils`**, **`@lib-q/fn-dsa`**, **`@lib-q/aead`**, **`@lib-q/hpke`**, **`@lib-q/random`**, **`@lib-q/hqc`**, **`@lib-q/slh-dsa`**, **`@lib-q/cb-kem`**, **`@lib-q/prf`**, **`@lib-q/stark`**, **`@lib-q/plonky`**, **`@lib-q/poseidon`**, **`@lib-q/ring`**, **`@lib-q/types`** (19 total; see [docs/npm-coverage.md](docs/npm-coverage.md))
 
 ### Additional publishing
 

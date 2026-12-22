@@ -1,4 +1,4 @@
-# Bounded fuzzing for lib-q-zkp (postcard STARK proof decode + small prove).
+# Bounded fuzzing for lib-q-zkp (the byte-only membership verifiers).
 # Runs weekly and on demand; does not block PR CI.
 
 name: ZKP fuzz (scheduled)
@@ -46,8 +46,3 @@ jobs:
         run: |
           cd lib-q-zkp/fuzz
           cargo fuzz run zkp_verify_bytes -- -max_total_time=120 -timeout=10
-
-      - name: Fuzz zkp_prove_arithmetic
-        run: |
-          cd lib-q-zkp/fuzz
-          cargo fuzz run zkp_prove_arithmetic -- -max_total_time=180 -timeout=60

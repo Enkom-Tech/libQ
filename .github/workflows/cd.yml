@@ -409,7 +409,9 @@ jobs:
         include:
           - package: "lib-q-k12"
           - package: "lib-q-intrinsics"
-          - package: "lib-q-pwhash"  # deps: lib-q-sha3 (tier 1) only
+          # deps: lib-q-sha3 (tier 1) only. first-publish: see the crate-publish action.
+          - package: "lib-q-pwhash"
+            first-publish: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Authenticate with crates.io
@@ -420,6 +422,7 @@ jobs:
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.crates-io-auth.outputs.token }}
+          first-publish: ${{ matrix.first-publish == true }}
 
   # lib-q-hash and lib-q-random must publish before crates that depend on lib-q-random (incl. dev-deps).
   # lib-q-random requires lib-q-k12 and resolves lib-q-hash from crates.io on publish.
@@ -584,7 +587,7 @@ jobs:
           - package: "lib-q-hqc"
           - package: "lib-q-slh-dsa"
           - package: "lib-q-mayo"  # deps: lib-q-sha3 + external aes only
-          # deps: lib-q-core + lib-q-intrinsics (aes_round). first-publish: see the probe step.
+          # deps: lib-q-core + lib-q-intrinsics (aes_round). first-publish: see the crate-publish action.
           - package: "lib-q-aegis"
             first-publish: true
     steps:
@@ -592,28 +595,12 @@ jobs:
       - name: Authenticate with crates.io
         id: crates-io-auth
         uses: ./.github/actions/crates-io-auth
-      # first-publish: a registry cannot attach a trusted publisher to a package that does not exist
-      # yet. The probe treats only an HTTP 404 as absent. Absent: the publish action runs as a dry
-      # run (all its checks still fail the job), and a maintainer publishes once by hand, then adds
-      # the trusted publisher. Present: the normal OIDC publish runs, so the flag can stay.
-      - name: Is the crate on crates.io yet? (first-publish only)
-        id: probe
-        if: ${{ matrix.first-publish == true }}
-        env:
-          PKG: ${{ matrix.package }}
-        run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -A 'lib-q-ci (+https://github.com/Enkom-Tech/libQ)' "https://crates.io/api/v1/crates/$PKG")
-          echo "crates.io answered $code for $PKG"
-          if [ "$code" = 404 ]; then echo "absent=true" >> "$GITHUB_OUTPUT"; else echo "absent=false" >> "$GITHUB_OUTPUT"; fi
       - name: Publish crate
         uses: ./.github/actions/crate-publish
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.crates-io-auth.outputs.token }}
-          dry-run: ${{ steps.probe.outputs.absent == 'true' }}
-      - name: First publish pending
-        if: ${{ steps.probe.outputs.absent == 'true' }}
-        run: echo "::warning::${{ matrix.package }} is not on crates.io yet. Verified by a dry run; publish it once by hand from this tag, then add its trusted publisher."
+          first-publish: ${{ matrix.first-publish == true }}
 
   # lib-q-kem lists optional cb-kem/ml-dsa in Cargo.toml; publish them before lib-q-kem.
   publish-rust-lib-q-cb-kem:
@@ -1266,12 +1253,12 @@ jobs:
           package: ${{ matrix.package }}
           token: ${{ steps.crates-io-auth.outputs.token }}
 
-  # mve depends on lib-q-zkp (tier 16); transcript depends on lib-q-poseidon (tier 11) + lib-q-k12.
-  # Both have NO workspace dependents, so they publish after zkp. Threaded before tier 17 (umbrella)
-  # so a failure here blocks the release (post-release/cd-summary gate on tier 17).
+  # transcript depends on lib-q-poseidon (tier 11) + lib-q-k12 and has no workspace dependents.
+  # Threaded before tier 17 (umbrella) so a failure here blocks the release (post-release/cd-summary
+  # gate on tier 17).
   publish-rust-tier-16b:
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' }}
-    name: Publish Rust (tier 16b — mve, transcript, zk-encryption-proof)
+    name: Publish Rust (tier 16b — transcript)
     needs: [approve-release, publish-rust-tier-16]
     runs-on: ubuntu-latest
     environment: release-publish  # Trusted Publishing (OIDC); see the note at the top of this file
@@ -1282,9 +1269,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - package: "lib-q-mve"
           - package: "lib-q-transcript"
-          - package: "lib-q-zk-encryption-proof"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Authenticate with crates.io
@@ -1382,12 +1367,6 @@ jobs:
             package-keywords: "cryptography,post-quantum,hpke,ml-kem,wasm"
             features: "wasm,alloc,ml-kem,saturnin,shake256"
             out-dir: "pkg"
-          - working-directory: "lib-q-zkp"
-            package-name: "@lib-q/zkp"
-            package-description: "Post-quantum zero-knowledge proofs (STARK) for Node.js"
-            package-keywords: "cryptography,post-quantum,zkp,stark,wasm"
-            features: "wasm,zkp"
-            out-dir: "pkg"
           - working-directory: "lib-q-random"
             package-name: "@lib-q/random"
             package-description: "Secure random bytes for post-quantum libQ on Node.js and WASM"
@@ -1427,7 +1406,7 @@ jobs:
             out-dir: "pkg"
           - working-directory: "lib-q-stark"
             package-name: "@lib-q/stark"
-            package-description: "STARK framework for Node.js (lib-q-stark); full prove/verify via @lib-q/zkp or Rust"
+            package-description: "STARK framework for Node.js (lib-q-stark); prove/verify is a Rust API"
             package-keywords: "cryptography,post-quantum,stark,zkp,wasm"
             features: "wasm"
             out-dir: "pkg"
@@ -1523,7 +1502,7 @@ jobs:
         working-directory: ${{ format('{0}/{1}', matrix.working-directory, matrix.out-dir || 'pkg') }}
         run: |
           npm pack --ignore-scripts
-          echo "::warning::${{ matrix.package-name }} is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand, then add its trusted publisher."
+          echo "::warning::${{ matrix.package-name }} is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand (npm publish <tarball> --access public${{ contains(needs.pre-release-validation.outputs.version, '-') && ' --tag next' || '' }}), then add its trusted publisher."
       - name: Upload the first-publish tarball
         if: ${{ steps.probe.outputs.absent == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -1595,7 +1574,7 @@ jobs:
         working-directory: npm/lib-q-jose
         run: |
           npm pack --ignore-scripts
-          echo "::warning::@lib-q/jose is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand, then add its trusted publisher."
+          echo "::warning::@lib-q/jose is not on npm yet. Verified by a dry run; publish the uploaded tarball once by hand (npm publish <tarball> --access public${{ contains(needs.pre-release-validation.outputs.version, '-') && ' --tag next' || '' }}), then add its trusted publisher."
       - name: Upload the first-publish tarball
         if: ${{ steps.probe.outputs.absent == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -1658,23 +1637,25 @@ jobs:
             
             ### Rust
             ```bash
-            cargo add lib-q
+            cargo add lib-q@${{ needs.pre-release-validation.outputs.version }}
             ```
             
             ### Node.js
             ```bash
-            npm install @lib-q/core
+            npm install @lib-q/core@${{ needs.pre-release-validation.outputs.version }}
             ```
             
             ## Security
+            
+            Security advisories and removed APIs are listed in
+            [CHANGELOG.md](https://github.com/Enkom-Tech/libQ/blob/v${{ needs.pre-release-validation.outputs.version }}/CHANGELOG.md).
             
             This release contains post-quantum cryptographic algorithms tracked by the NIST PQC
             process (ML-KEM/FIPS 203, ML-DSA/FIPS 204, and SLH-DSA/FIPS 205 are finalized
             standards; FN-DSA and HQC are NIST-selected with no FIPS draft published yet;
             CB-KEM/Classic McEliece is a round-4 submission NIST did not select — see
             [docs/security.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/security.md)
-            for the per-algorithm status). All operations are constant-time and side-channel
-            resistant.
+            for the per-algorithm status).
             
             ## Documentation
             
@@ -1682,7 +1663,7 @@ jobs:
             - [Security Model](https://github.com/Enkom-Tech/libQ/blob/main/docs/security.md)
             - [Development Guide](https://github.com/Enkom-Tech/libQ/blob/main/CONTRIBUTING.md)
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(needs.pre-release-validation.outputs.version, '-') }}
           generate_release_notes: false
 
   # Security verification - runs after release
@@ -1760,15 +1741,11 @@ jobs:
           echo "- Security verification: ${{ needs.security-verification.result }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # Check for critical failures
-          if [[ "${{ needs.pre-release-validation.result }}" == "failure" ]] || \
-             [[ "${{ needs.aarch64-qemu-execution.result }}" == "failure" ]] || \
-             [[ "${{ needs.publish-wasm-packages.result }}" == "failure" ]] || \
-             [[ "${{ needs.publish-npm-types.result }}" == "failure" ]] || \
-             [[ "${{ needs.post-release.result }}" == "failure" ]] || \
-             [[ "${{ needs.security-verification.result }}" == "failure" ]]; then
-            echo "❌ **Critical pipeline failures detected!**" >> $GITHUB_STEP_SUMMARY
-            echo "Please review the failed jobs above." >> $GITHUB_STEP_SUMMARY
+          # A failed Rust tier shows here only as `skipped` on tier 17 and everything after it, so
+          # anything but success everywhere is a release that is not out.
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" == "true" ]]; then
+            echo "❌ **The release is incomplete.**" >> $GITHUB_STEP_SUMMARY
+            echo "Fix the failed job and use 'Re-run failed jobs'; do not move the tag." >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
           

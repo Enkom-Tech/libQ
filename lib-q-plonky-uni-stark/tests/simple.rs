@@ -9,9 +9,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use lib_q_plonky_uni_stark::{
-    StarkConfig, prove, prove_with_preprocessed, setup_preprocessed, verify,
+    ProverError, StarkConfig, prove, prove_with_preprocessed, setup_preprocessed, verify,
     verify_with_preprocessed,
 };
+use lib_q_random::DeterministicRng;
 use lib_q_stark_air::{Air, BaseAir, WindowAccess};
 use lib_q_stark_challenger::{
     CanObserve, CanSample, CanSampleBits, FieldChallenger, GrindingChallenger, Shake256Challenger32,
@@ -20,9 +21,10 @@ use lib_q_stark_commit::ExtensionMmcs;
 use lib_q_stark_field::extension::Complex;
 use lib_q_stark_field::integers::QuotientMap;
 use lib_q_stark_field::{BasedVectorSpace, Field, PrimeField32};
-use lib_q_stark_fri::{TwoAdicFriPcs, create_test_fri_params};
+use lib_q_stark_field_testing::{assert_rejects_changed_public_inputs, each_incremented};
+use lib_q_stark_fri::{HidingFriPcs, TwoAdicFriPcs, create_test_fri_params};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
-use lib_q_stark_merkle::MerkleTreeMmcs;
+use lib_q_stark_merkle::{MerkleTreeHidingMmcs, MerkleTreeMmcs};
 use lib_q_stark_mersenne31::{Mersenne31, Mersenne31ComplexRadix2Dit};
 use lib_q_stark_shake256::Shake256Hash;
 use lib_q_stark_symmetric::{CompressionFunctionFromHasher, Hash, SerializingHasher};
@@ -233,25 +235,89 @@ fn test_uni_stark_round_trip() {
 }
 
 #[test]
-fn test_wrong_public_values_rejected() {
+fn provers_reject_changed_public_inputs() {
     let config = make_config();
-    let n = 1 << 4;
-    let trace = generate_fib_trace(0, 1, n);
-    let correct_public_values = vec![
-        Val::from(Mersenne31::from_int(0)),
-        Val::from(Mersenne31::from_int(1)),
-        Val::from(Mersenne31::from_int(987)),
-    ];
-    let wrong_public_values = vec![
-        Val::from(Mersenne31::from_int(0)),
-        Val::from(Mersenne31::from_int(1)),
-        Val::from(Mersenne31::from_int(988)),
-    ];
-
     let air = FibAir;
-    let proof = prove(&config, &air, trace, &correct_public_values).expect("prove");
-    let res = verify(&config, &air, &proof, &wrong_public_values);
-    assert!(res.is_err(), "verifier must reject wrong public values");
+    let trace = || generate_fib_trace(0, 1, 1 << 4);
+    let pis: Vec<Val> = [0u32, 1, 987]
+        .map(|x| Val::from(Mersenne31::from_int(x)))
+        .to_vec();
+
+    let proof = prove(&config, &air, trace(), &pis).expect("prove");
+    assert_rejects_changed_public_inputs(&pis, each_incremented(&pis), |p| {
+        verify(&config, &air, &proof, p).is_ok()
+    });
+
+    let proof = prove_with_preprocessed(&config, &air, trace(), &pis, None).expect("prove");
+    assert_rejects_changed_public_inputs(&pis, each_incremented(&pis), |p| {
+        verify_with_preprocessed(&config, &air, &proof, p, None).is_ok()
+    });
+}
+
+/// A hiding PCS hides only traces of at least its floor; the prover refuses shorter ones.
+#[test]
+fn hiding_prover_refuses_short_traces() {
+    type HidingValMmcs = MerkleTreeHidingMmcs<
+        <Val as Field>::Packing,
+        u8,
+        MyHash,
+        MyCompress,
+        DeterministicRng,
+        32,
+        32,
+    >;
+    type HidingPcs = HidingFriPcs<
+        Val,
+        Dft,
+        HidingValMmcs,
+        ExtensionMmcs<Val, Val, HidingValMmcs>,
+        DeterministicRng,
+    >;
+
+    let shake256 = Shake256Hash {};
+    let val_mmcs = HidingValMmcs::new(
+        MyHash::new(shake256),
+        MyCompress::new(shake256),
+        DeterministicRng::seed_from_u64(1),
+    );
+    let fri_params = create_test_fri_params(ExtensionMmcs::new(val_mmcs.clone()), 2);
+    let pcs = HidingPcs::new(
+        Dft::default(),
+        val_mmcs,
+        fri_params,
+        4,
+        DeterministicRng::seed_from_u64(2),
+    );
+    let challenger = Challenger::new(BaseChallenger::from_hasher(Vec::new(), Shake256Hash));
+    let config = StarkConfig::<HidingPcs, Val, Challenger>::new(pcs, challenger);
+    let pis = |last: u32| {
+        [0u32, 1, last]
+            .map(|x| Val::from(Mersenne31::from_int(x)))
+            .to_vec()
+    };
+
+    // Two queries over a degree-1 challenge field need 20 rows.
+    assert!(matches!(
+        prove(
+            &config,
+            &FibAir,
+            generate_fib_trace(0, 1, 1 << 4),
+            &pis(987)
+        ),
+        Err(ProverError::TraceTooShortToHide {
+            height: 16,
+            min: 20
+        })
+    ));
+    let public_values = pis(2_178_309);
+    let proof = prove(
+        &config,
+        &FibAir,
+        generate_fib_trace(0, 1, 1 << 5),
+        &public_values,
+    )
+    .expect("prove");
+    verify(&config, &FibAir, &proof, &public_values).expect("verify");
 }
 
 /// An AIR whose (hinted) constraint degree forces `log_num_quotient_chunks = 9`, so that a

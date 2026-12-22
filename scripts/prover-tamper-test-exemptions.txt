@@ -1,0 +1,3 @@
+# Public provers not called directly by a public-input test, with the test that covers them.
+# Enforced by scripts/ci_guard_prover_tamper_tests.py. Format: <crate>::<fn> | <test fn> | <reason>
+lib-q-stark-fri::prove_fri | fri_opening_rejects_changed_claims | no statement of its own: its public inputs are what TwoAdicFriPcs::open claims, and the test changes those through that caller

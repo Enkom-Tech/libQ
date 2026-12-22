@@ -126,7 +126,7 @@ prevent this. Consequences for deployment (also in `LIBQ_API.md` §7):
 > norm constrains `f`'s magnitude, not its **direction**. The minimal statement that *does* close it
 > is **knowledge of `μ`** (proof of correct encryption: `(e,f,g) = XOF(pk‖μ)`), which forces `f`
 > pseudorandom. The only assumption-free realization is a ZK-STARK of the SHAKE expansion (heavy,
-> RED); `lib-q-mve` proves a *different* statement (ML-KEM single-`K` consistency) and does not apply.
+> RED). `lib-q-mve`, since removed, did not address it.
 > The full treatment, the exact algebra, and the closure landscape are in **`THRESHOLD_SECURITY.md`**.
 
 This is the sharpest open boundary of the construction and the primary item for cryptographer

@@ -153,12 +153,10 @@ mod tests {
     use crate::air::anon_v1_trace::testutil::*;
     use crate::air::narrow_credential_baby_bear::{RANGE_BITS, RANGE_LIMIT};
     use crate::check_constraints;
-    use crate::stark_baby_bear::default_zk_config_bb;
+    use crate::stark_baby_bear::ZkProfileBb;
     use lib_q_stark_field::{PrimeCharacteristicRing, PrimeField32};
 
     const K: u32 = 5;
-    const PUB_NULL: usize = 17;
-    const PUB_K: usize = 26;
 
     fn witness(depth: usize, seed: u32, ctr: u32) -> (V1Witness, [BabyBear; 6], WideDigestBb) {
         let t = cells::<9>(seed);
@@ -306,11 +304,14 @@ mod tests {
         let (w, iss, _) = witness(3, 5, 3);
         let (trace, st) = trace_for(&w, &iss, K, 5);
         let pubs = token_public_values(&st);
+        // Every cell of root, scope, issuer, N and k (the signal, after them, is transcript-bound
+        // only).
+        let signal_start = V1Kind::Token.layout().signal;
         assert_public_bound(
             &token_air(3),
             &trace,
             &pubs,
-            &[0, 8, 9, 12, 13, 16, PUB_NULL, PUB_NULL + 8, PUB_K],
+            &(0..signal_start).collect::<Vec<_>>(),
         );
         assert!(rejects(&token_air(4), &trace, &pubs));
     }
@@ -330,7 +331,7 @@ mod tests {
 
     #[test]
     fn zk_roundtrip_binding_and_tamper() {
-        let cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
+        let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let depth = 3;
         let (w, iss, _) = witness(depth, 21, 2);
         let (st, proof) =

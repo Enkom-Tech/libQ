@@ -42,6 +42,8 @@ lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-featu
 hex = { workspace = true }
 serde_json = { workspace = true, features = ["std"] }
 wasm-bindgen-test = { workspace = true }
+# The shared public-input check. Path only, so it is stripped from the published manifest.
+lib-q-stark-field-testing = { path = "../lib-q-stark-field-testing" }
 
 # `dudect-bencher` pulls `ctrlc`, which does not compile for `wasm32-unknown-unknown`. The
 # constant-time bench (`ct_dudect`) that uses it is host-only, so keep this dev-dependency off the

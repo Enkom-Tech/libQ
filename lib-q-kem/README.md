@@ -146,7 +146,7 @@ cargo test test_mlkem512_encapsulation_decapsulation
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](../../CONTRIBUTING.md) for details.
+We welcome contributions! Please see our [Contributing Guide](https://github.com/Enkom-Tech/libQ/blob/main/CONTRIBUTING.md) for details.
 
 ### Development Setup
 
@@ -167,7 +167,7 @@ cargo clippy --features ml-kem
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](../../LICENSE) for details.
+Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/Enkom-Tech/libQ/blob/main/LICENSE) for details.
 
 ## References
 

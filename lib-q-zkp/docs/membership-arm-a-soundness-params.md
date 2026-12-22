@@ -4,7 +4,7 @@
 arms). Tier RED — a *parameter characterization* of the PCS/commitment layer, NOT a soundness proof of
 the AIR, and NOT a discharge of Arm A's Poseidon-over-GF(p²) obligation (O1). See caveats.
 
-> **Headline:** the Arm A membership config (`stark::membership_config` / `membership_zk_config_*`)
+> **Headline:** the Arm A membership config (hiding; `stark::membership_zk_config_*`)
 > delivers **≈128-bit post-quantum** soundness (and ≈128-bit classical, conjectured AND
 > proven per BCIKS20 Thm 8.3), binding on the SHAKE256 Merkle commitment (256-bit → 128-bit collision, NIST
 > Category 2). Every other term sits at or above 128.
@@ -31,22 +31,20 @@ it at ≥200/≥100 via a query-only formula that omitted the field term. Fixed 
 | membership AIR degree | 5 (Poseidon256 x⁵ S-box) | unchanged |
 
 The degree-3 challenge extension `GF(p⁶) = F_p[x]/(x²+1)[y]/(y³−5i)` is built in
-`lib-q-stark-mersenne31` (`HasComplexBinomialExtension<3>`, `y³ − 5i`, Sage-verified, tested). Only
-the **membership** config uses it (`MembershipConfig` / `MembershipZkConfig`); the shared
-`default_config` (used by recursion / auth / credential) keeps the ≈62-bit value-field challenge,
-because the in-circuit recursive-aggregation verifier (`air/recursive_types.rs`) hardcodes that
-width. **The other Arm A proof types are therefore NOT 128-bit and are out of scope for this paper.**
+`lib-q-stark-mersenne31` (`HasComplexBinomialExtension<3>`, `y³ − 5i`, Sage-verified, tested). The
+**membership** config uses it (`MembershipZkConfig`). The transparent `default_config` keeps the
+≈62-bit value-field challenge: it is **not** a 128-bit configuration (and not zero-knowledge).
 
 ## Computed bits (`tools/fri_soundness.py`)
 
 | term | classical | post-quantum |
 |------|----------:|-------------:|
 | challenge field `GF(p⁶)` | 186.0 | — |
-| constraint/DEEP Schwartz–Zippel (at the verifier's max domain; zk) | 174.7 (173.7) | 174.7 (173.7) |
-| BCGM Lemma 9.3 `eps_MCA`, alpha batching `d = l − 1` (proven; zk) | 137.4 (135.4) | — |
-| BCIKS20 Lemma 8.2 `eps_C` (proven; zk) | 151.8 (149.8) | — |
+| constraint/DEEP Schwartz–Zippel (at the verifier's max domain; zk) | 174.7 (172.7) | 174.7 (172.7) |
+| BCGM Lemma 9.3 `eps_MCA`, alpha batching `d = l − 1` (proven; zk) | 137.4 (133.4) | — |
+| BCIKS20 Lemma 8.2 `eps_C` (proven; zk) | 151.8 (147.8) | — |
 | BCIKS20 Thm 8.3 query term, `m = 3` (proven) | 142.7 | 132.7 (grinding Grover-halved) |
-| `eps_FRI = eps_MCA + eps_C +` query term (proven; zk) | 137.3 (135.4) | — |
+| `eps_FRI = eps_MCA + eps_C +` query term (proven; zk) | 137.3 (133.4) | — |
 | FRI query+PoW — unique-decoding (provable) | 100 | — |
 | FRI query+PoW — Johnson, `m → ∞` limit (not a strict bound) | 164 | — |
 | FRI query+PoW — capacity (conjectured) | 308 | 298 (grinding Grover-halved) |
@@ -55,7 +53,8 @@ width. **The other Arm A proof types are therefore NOT 128-bit and are out of sc
 
 The proven rows are cited theorems at `m = 3`, priced at the largest LDE domain the verifier
 accepts. Both Arm A verifiers pin the trace height to the padded declared depth, at most
-`MAX_DEPTH` = 64 rows, doubled under the hiding PCS, so `n = 2^9` (zk `2^10`). The PCS folds all
+`MAX_DEPTH` = 64 rows transparent and 128 rows hiding (the masking floor, `MIN_ZK_DEPTH`), doubled
+under the hiding PCS, so `n = 2^9` (zk `2^11`). The PCS folds all
 `l` opened (column, point) quotients into one word with powers of one alpha (the powers generator
 of degree `d = l − 1`; `l = 34326`, zk `34441`, measured from real proofs by
 `tests/soundness_gate_shape_tests.rs`, which also checks that every committed matrix has the same

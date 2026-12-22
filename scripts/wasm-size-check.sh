@@ -48,7 +48,6 @@ check_one() {
 check_one "lib-q-ml-kem-wasm" "wasm" 4000
 check_one "lib-q-core" "wasm,ml-kem,rand" 3500
 check_one "lib-q" "wasm,ml-kem" 10400
-check_one "lib-q-zkp" "wasm,zkp" 13900
 check_one "lib-q-hpke" "wasm,alloc,ml-kem,saturnin,shake256" 10400
 check_one "lib-q-aead" "wasm,saturnin,alloc" 10400
 check_one "lib-q-hqc" "wasm,hqc,random,serialization" 10400

@@ -5,8 +5,8 @@
 #   ./scripts/simulate-ci-wsl.sh           # default: pr (fast PR-style gate)
 #   ./scripts/simulate-ci-wsl.sh pr        # same: audit, fmt, clippy, lib-q tests + wasm check
 #   ./scripts/simulate-ci-wsl.sh full      # full matrix + builds (~matches push CI test matrix)
-#   ./scripts/simulate-ci-wsl.sh mirror    # deep checks: SLH-12-param, ZKP recursive, docs, integration
-#   ./scripts/simulate-ci-wsl.sh non-pr    # jobs skipped on PRs: ZKP recursive, cross Linux/ARM, benches, SIMD debug, constant-time
+#   ./scripts/simulate-ci-wsl.sh mirror    # deep checks: SLH-12-param, docs, integration
+#   ./scripts/simulate-ci-wsl.sh non-pr    # jobs skipped on PRs: cross Linux/ARM, benches, SIMD debug, constant-time
 #
 # Prefer a clone on the WSL native filesystem (e.g. ~/libQ) for speed; /mnt/c/... is much slower.
 set -euo pipefail

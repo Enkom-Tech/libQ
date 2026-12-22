@@ -25,11 +25,9 @@
 //!    None of `partial_decap_masked`, `partial_decap_masked_budgeted`, or
 //!    `partial_decap_authenticated_budgeted` in this module apply that proof (closure A);
 //!    they only enforce closures B (an authenticated ciphertext, see [`partial_decap_authenticated_budgeted`])
-//!    and C (a hard per-key budget, see [`DecapBudget`]). A deployment that needs the
-//!    assumption-free closure MUST call `lib_q_zk_encryption_proof::gate::gated_partial_decap_masked*`
-//!    instead, which composes the proof gate with B/C from the separate `lib-q-zk-encryption-proof`
-//!    crate (`tkem` cannot depend on it without a cycle — see that crate's `gate` module docs).
-//!    See `THRESHOLD_SECURITY.md` §5/§6.
+//!    and C (a hard per-key budget, see [`DecapBudget`]). **No usable closure A exists:** the
+//!    proof in the unpublished `lib-q-zk-encryption-proof` crate is not zero-knowledge (it discloses
+//!    `μ`). Deployments rely on B and C. See `THRESHOLD_SECURITY.md` §5/§6.
 
 extern crate alloc;
 
@@ -193,8 +191,7 @@ impl ZeroShareSeeds {
 /// stop the §4 malformed-ciphertext probe (e.g. a spike `p = δ·unit_k`, which is well-formed by this
 /// check). This function alone provides no defense against that probe; callers need closure B
 /// (an authenticated ciphertext — see [`partial_decap_authenticated_budgeted`]), closure C (a hard
-/// budget — see [`partial_decap_masked_budgeted`]), or, for the assumption-free closure,
-/// `lib_q_zk_encryption_proof::gate::gated_partial_decap_masked`.
+/// budget — see [`partial_decap_masked_budgeted`]). No usable closure A exists.
 pub fn partial_decap_masked<R: CryptoRng + Rng>(
     share: &SecretShare,
     subset: &[u8],

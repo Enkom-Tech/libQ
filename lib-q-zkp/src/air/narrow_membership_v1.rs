@@ -155,7 +155,7 @@ mod tests {
     use crate::air::anon_hash_v1::{commitment_v1, membership_null_v1, nullifier_v1};
     use crate::air::anon_v1_trace::testutil::*;
     use crate::check_constraints;
-    use crate::stark_baby_bear::default_zk_config_bb;
+    use crate::stark_baby_bear::ZkProfileBb;
     use lib_q_stark_field::PrimeCharacteristicRing;
 
     fn witness(depth: usize, seed: u32) -> (MembershipWitnessV1, [BabyBear; 6], WideDigestBb) {
@@ -202,8 +202,10 @@ mod tests {
         let (trace, st) = membership_trace_v1(&w, &iss, &ctx, &cells::<8>(7)).unwrap();
         let air = membership_air_v1(2);
         let pubs = membership_public_values_v1(&st);
-        // root, ctx, N, issuer.
-        assert_public_bound(&air, &trace, &pubs, &[0, 8, 9, 12, 13, 21, 22, 25]);
+        // Every cell of root, ctx, N and issuer (the signal, after them, is transcript-bound
+        // only).
+        let signal_start = V1Kind::Membership.layout().signal;
+        assert_public_bound(&air, &trace, &pubs, &(0..signal_start).collect::<Vec<_>>());
         let s = MembershipStatementV1 {
             nullifier: nullifier_v1(&iss, &w.t, &ctx),
             ..st
@@ -241,7 +243,7 @@ mod tests {
 
     #[test]
     fn zk_roundtrip_binding_and_tamper() {
-        let cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
+        let cfg = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let depth = 3;
         let (w, iss, _) = witness(depth, 21);
         let (st, proof) = prove_membership_v1_zk(&cfg, &w, &iss, &cells::<4>(22), &cells::<8>(23))

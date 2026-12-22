@@ -151,10 +151,7 @@ pub use sub_builder::*;
 pub use symbolic_builder::*;
 pub use symbolic_expression::*;
 pub use symbolic_variable::*;
-pub use verifier::{
-    VerificationError, all_fri_reduced_openings_for_query, initial_fri_eval_for_query, verify,
-    verify_from_bytes, verify_with_preprocessed,
-};
+pub use verifier::{VerificationError, verify, verify_from_bytes, verify_with_preprocessed};
 
 #[cfg(feature = "wasm")]
 mod wasm;

@@ -187,6 +187,12 @@ jobs:
         if: success() || failure()
         run: bash ./scripts/ci-guard-no-disabled-test-modules.sh
 
+      - name: Guard public provers without a changed-public-input test
+        if: success() || failure()
+        run: |
+          bash ./scripts/ci-guard-prover-tamper-tests.sh --self-test
+          bash ./scripts/ci-guard-prover-tamper-tests.sh .
+
       - name: Guard against always-false (undefined-feature) cfg gates
         if: success() || failure()
         run: bash ./scripts/ci-guard-nonexistent-feature-gates.sh

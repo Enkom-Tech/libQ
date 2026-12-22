@@ -42,6 +42,9 @@ pub enum ProverError {
     TraceTooWide { width: usize, max: usize },
     /// Public values count exceeds DoS limit.
     TooManyPublicValues { count: usize, max: usize },
+    /// A trace has fewer rows than the hiding PCS needs to mask its columns
+    /// ([`Pcs::min_hiding_trace_height`]); proving it would reveal the witness.
+    TraceTooShortToHide { height: usize, min: usize },
 }
 
 #[cfg(debug_assertions)]
@@ -78,6 +81,10 @@ where
 
 /// Prove a STARK with optional preprocessed columns.
 ///
+/// Only a hiding PCS keeps the witness out of the proof, and then only for traces of at least
+/// [`Pcs::min_hiding_trace_height`] rows; shorter ones are refused with
+/// [`ProverError::TraceTooShortToHide`].
+///
 /// For zeroization of sensitive trace data, wrap the trace in a type that zeroizes on drop
 /// before calling this function. When using `lib-q-stark`, use `lib_q_stark::secret::SecretWitness`:
 ///
@@ -106,6 +113,10 @@ where
 }
 
 /// Prove a STARK with optional preprocessed columns.
+///
+/// Only a hiding PCS keeps the witness out of the proof, and then only for traces of at least
+/// [`Pcs::min_hiding_trace_height`] rows; shorter ones are refused with
+/// [`ProverError::TraceTooShortToHide`].
 ///
 /// For zeroization of sensitive trace data, wrap the trace in a type that zeroizes on drop
 /// before calling. When using `lib-q-stark`, use [`lib_q_stark::secret::SecretWitness`].
@@ -154,8 +165,15 @@ where
             max: MAX_PUBLIC_VALUES,
         });
     }
-
     let degree = trace.height();
+    let min_hiding = config.pcs().min_hiding_trace_height();
+    if degree < min_hiding {
+        return Err(ProverError::TraceTooShortToHide {
+            height: degree,
+            min: min_hiding,
+        });
+    }
+
     let log_degree = log2_strict_usize(degree);
     let log_ext_degree = log_degree + config.is_zk();
 

@@ -35,12 +35,6 @@ id = "lib-q-stark-util"
 package = "lib-q-stark-util"
 
 [[shard]]
-id = "lib-q-zkp"
-package = "lib-q-zkp"
-features = "zkp,std"
-timeout_minutes = 30
-
-[[shard]]
 id = "lib-q-ml-dsa"
 package = "lib-q-ml-dsa"
 timeout_minutes = 45

@@ -15,7 +15,7 @@ name = "phone-bench"
 path = "src/main.rs"
 
 [dependencies]
-lib-q-zkp = { path = "../lib-q-zkp", version = "0.1.0-rc.1", features = ["zkp", "std"] }
+lib-q-zkp = { path = "../lib-q-zkp", version = "0.1.0-rc.1", features = ["zkp", "std", "unpriced-fri-sweeps"] }
 lib-q-stark = { path = "../lib-q-stark", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
 lib-q-stark-baby-bear = { path = "../lib-q-stark-baby-bear", version = "0.1.0-rc.1" }
 lib-q-stark-field = { path = "../lib-q-stark-field", version = "0.1.0-rc.1" }

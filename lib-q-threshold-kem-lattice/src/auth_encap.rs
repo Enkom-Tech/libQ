@@ -55,8 +55,8 @@
 //!
 //! See `SECURITY-STATUS.md` (updated alongside this module). In short: this is closure B, one half of
 //! the argued-not-proven §7 conditional statement, and it does not by itself turn the crate's overall
-//! RED status GREEN. Closure A (assumption-free ZK PoK of `μ`) remains the only closure that needs no
-//! deployment trust assumption.
+//! RED status GREEN. Closure A (an assumption-free ZK PoK of `μ`) would be the only closure that needs
+//! no deployment trust assumption; none is available (see `SECURITY-STATUS.md`).
 //!
 //! # Wire compatibility
 //!

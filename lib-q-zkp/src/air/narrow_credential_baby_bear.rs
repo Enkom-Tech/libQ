@@ -75,7 +75,7 @@ use crate::air::unlinkable_membership_baby_bear::{
 };
 use crate::air::wide_merkle_path_baby_bear::WideDigestBb;
 use crate::air::wide_sponge_baby_bear::{WIDE_DIGEST_ELEMS, poseidon2_wide_hash_bb};
-use crate::stark_baby_bear::{BbConfig, ZkBbConfig};
+use crate::stark_baby_bear::{ZkBbConfig, ZkProfileBb};
 
 /// Attribute cells per credential.
 pub const CRED_ATTRS: usize = 4;
@@ -743,71 +743,47 @@ fn statement_for(
     ))
 }
 
-/// Prove a credential presentation (transparent config; NOT hiding, measurement only).
-/// Returns the statement (its `root` is the one the path reaches) and the proof.
-pub fn prove_credential_bb(
-    config: &BbConfig,
-    w: &CredentialWitness,
-    ctx: &[BabyBear; CTX_ELEMS],
-    bounds: &CredentialBounds,
-    signal: &[BabyBear; CRED_SIGNAL_ELEMS],
-) -> Result<(CredentialStatement, lib_q_stark::Proof<BbConfig>), CredentialError> {
-    let (trace, st) = statement_for(w, ctx, bounds, signal)?;
-    let air = NarrowCredentialBbAir {
-        depth: w.path_bits.len(),
-    };
-    let proof = lib_q_stark::prove(config, &air, trace, &credential_public_values_bb(&st))
-        .map_err(CredentialError::Prover)?;
-    Ok((st, proof))
-}
-
-/// Prove a credential presentation with the hiding (zero-knowledge) config.
+/// Prove a credential presentation in zero knowledge under `profile`, with masks seeded from the
+/// OS CSPRNG. Returns the statement (its `root` is the one the path reaches) and the proof.
 pub fn prove_credential_bb_zk(
-    config: &ZkBbConfig,
+    profile: ZkProfileBb,
     w: &CredentialWitness,
     ctx: &[BabyBear; CTX_ELEMS],
     bounds: &CredentialBounds,
     signal: &[BabyBear; CRED_SIGNAL_ELEMS],
 ) -> Result<(CredentialStatement, lib_q_stark::Proof<ZkBbConfig>), CredentialError> {
     let (trace, st) = statement_for(w, ctx, bounds, signal)?;
-    let air = NarrowCredentialBbAir {
-        depth: w.path_bits.len(),
-    };
-    let proof = lib_q_stark::prove(config, &air, trace, &credential_public_values_bb(&st))
+    let depth = w.path_bits.len();
+    let height = credential_trace_height(depth);
+    if height < profile.min_rows() {
+        return Err(CredentialError::Prover(
+            lib_q_stark::ProverError::TraceTooShortToHide {
+                height,
+                min: profile.min_rows(),
+            },
+        ));
+    }
+    let config = profile.prover_config().map_err(CredentialError::Prover)?;
+    let air = NarrowCredentialBbAir { depth };
+    let proof = lib_q_stark::prove(&config, &air, trace, &credential_public_values_bb(&st))
         .map_err(CredentialError::Prover)?;
     Ok((st, proof))
 }
 
-/// Verify a transparent credential presentation for a tree of `depth` levels. Refuses
-/// out-of-range public bounds before running the STARK verifier.
-pub fn verify_credential_bb(
-    config: &BbConfig,
-    depth: usize,
-    proof: &lib_q_stark::Proof<BbConfig>,
-    st: &CredentialStatement,
-) -> bool {
-    depth >= 1
-        && st.bounds.is_valid()
-        && lib_q_stark::verify(
-            config,
-            &NarrowCredentialBbAir { depth },
-            proof,
-            &credential_public_values_bb(st),
-        )
-        .is_ok()
-}
-
-/// Verify a zero-knowledge credential presentation (see [`verify_credential_bb`]).
+/// Verify a zero-knowledge credential presentation made under `profile` for a tree of `depth`
+/// levels. Refuses out-of-range public bounds before running the STARK verifier, and a proof
+/// whose trace is below the profile's hiding floor.
 pub fn verify_credential_bb_zk(
-    config: &ZkBbConfig,
+    profile: ZkProfileBb,
     depth: usize,
     proof: &lib_q_stark::Proof<ZkBbConfig>,
     st: &CredentialStatement,
 ) -> bool {
     depth >= 1
         && st.bounds.is_valid()
+        && profile.accepts_degree_bits(proof.degree_bits)
         && lib_q_stark::verify(
-            config,
+            &profile.verifier_config(),
             &NarrowCredentialBbAir { depth },
             proof,
             &credential_public_values_bb(st),
@@ -817,12 +793,12 @@ pub fn verify_credential_bb_zk(
 
 #[cfg(test)]
 mod tests {
+    use lib_q_stark_field_testing::assert_rejects_changed_public_inputs;
     use lib_q_stark_matrix::Matrix;
 
     use super::*;
     use crate::air::wide_merkle_path_baby_bear::compress_bb;
     use crate::check_constraints;
-    use crate::stark_baby_bear::{default_config_bb, default_zk_config_bb};
 
     const P: u32 = 2_013_265_921;
 
@@ -1117,16 +1093,10 @@ mod tests {
         // The AIR by itself accepts: 9001 < 2^29 and 2^29 - 1 - 9000 < 2^29.
         check_constraints(&air, &trace, &pubs);
 
-        let cfg = default_config_bb();
-        let proof = lib_q_stark::prove(&cfg, &air, trace.clone(), &pubs).expect("prove");
-        assert!(
-            !verify_credential_bb(&cfg, depth, &proof, &st),
-            "transparent verifier accepted an out-of-range bound"
-        );
-        let zk = default_zk_config_bb([3u8; 32], [4u8; 32]);
+        let zk = ZkProfileBb::DEFAULT.prover_config().expect("entropy");
         let zk_proof = lib_q_stark::prove(&zk, &air, trace, &pubs).expect("prove zk");
         assert!(
-            !verify_credential_bb_zk(&zk, depth, &zk_proof, &st),
+            !verify_credential_bb_zk(ZkProfileBb::DEFAULT, depth, &zk_proof, &st),
             "zk verifier accepted an out-of-range bound"
         );
     }
@@ -1183,44 +1153,41 @@ mod tests {
 
     #[test]
     fn prove_verify_roundtrip_signal_binding_and_tamper() {
-        let cfg = default_config_bb();
+        let profile = ZkProfileBb::DEFAULT;
         let depth = 4;
         let (w, root) = witness(depth, 21);
-        let c = ctx(21);
-        let s = signal(21);
-        let (st, proof) = prove_credential_bb(&cfg, &w, &c, &BOUNDS, &s).expect("prove");
-        assert_eq!(st.root, root);
-        assert!(verify_credential_bb(&cfg, depth, &proof, &st));
-
-        let mut other_signal = st.clone();
-        other_signal.signal[7] += BabyBear::ONE;
-        assert!(
-            !verify_credential_bb(&cfg, depth, &proof, &other_signal),
-            "signal not bound"
-        );
-        let mut other_null = st.clone();
-        other_null.nullifier[0] += BabyBear::ONE;
-        assert!(!verify_credential_bb(&cfg, depth, &proof, &other_null));
-        let mut other_bounds = st.clone();
-        other_bounds.bounds.lo1 = 20_001;
-        assert!(!verify_credential_bb(&cfg, depth, &proof, &other_bounds));
-        let mut invalid = st.clone();
-        invalid.bounds.hi1 = RANGE_LIMIT;
-        assert!(!verify_credential_bb(&cfg, depth, &proof, &invalid));
-        assert!(!verify_credential_bb(&cfg, depth + 1, &proof, &st));
-    }
-
-    #[test]
-    fn zk_prove_verify_roundtrip() {
-        let cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
-        let depth = 4;
-        let (w, _) = witness(depth, 22);
         let (st, proof) =
-            prove_credential_bb_zk(&cfg, &w, &ctx(22), &BOUNDS, &signal(22)).expect("prove zk");
-        assert!(verify_credential_bb_zk(&cfg, depth, &proof, &st));
-        let mut other_signal = st.clone();
-        other_signal.signal[0] += BabyBear::ONE;
-        assert!(!verify_credential_bb_zk(&cfg, depth, &proof, &other_signal));
+            prove_credential_bb_zk(profile, &w, &ctx(21), &BOUNDS, &signal(21)).expect("prove");
+        assert_eq!(st.root, root);
+
+        let honest = (depth, st);
+        let change = |label: &'static str, i: usize, f: &dyn Fn(&mut CredentialStatement)| {
+            let mut changed = honest.clone();
+            f(&mut changed.1);
+            ((label, i), changed)
+        };
+        let mut changed = Vec::from([
+            change("bound", 0, &|s| s.bounds.lo0 ^= 1),
+            change("bound", 1, &|s| s.bounds.hi0 ^= 1),
+            change("bound", 2, &|s| s.bounds.lo1 ^= 1),
+            change("bound", 3, &|s| s.bounds.hi1 ^= 1),
+            change("out of range bound", 0, &|s| s.bounds.hi1 = RANGE_LIMIT),
+            (("depth", depth + 1), (depth + 1, honest.1.clone())),
+            (("depth", depth - 1), (depth - 1, honest.1.clone())),
+        ]);
+        for i in 0..WIDE_DIGEST_ELEMS {
+            changed.push(change("root", i, &|s| s.root[i] += BabyBear::ONE));
+            changed.push(change("nullifier", i, &|s| s.nullifier[i] += BabyBear::ONE));
+        }
+        for i in 0..CTX_ELEMS {
+            changed.push(change("ctx", i, &|s| s.ctx[i] += BabyBear::ONE));
+        }
+        for i in 0..CRED_SIGNAL_ELEMS {
+            changed.push(change("signal", i, &|s| s.signal[i] += BabyBear::ONE));
+        }
+        assert_rejects_changed_public_inputs(&honest, changed, |(depth, st)| {
+            verify_credential_bb_zk(profile, *depth, &proof, st)
+        });
     }
 
     /// The phone profile (early-stopped FRI, 67 queries) proves and verifies, its packed wire form
@@ -1228,14 +1195,13 @@ mod tests {
     /// the packed form or a verifier with other FRI parameters is refused.
     #[test]
     fn phone_profile_packed_wire_round_trip_and_tamper() {
-        use crate::stark_phone_profile::phone_zk_config_bb;
         use crate::wire::proof_pack::{pack, unpack};
-        let cfg = phone_zk_config_bb([1u8; 32], [2u8; 32]);
+        let profile = ZkProfileBb::PHONE;
         let depth = 8;
         let (w, _) = witness(depth, 23);
         let (st, proof) =
-            prove_credential_bb_zk(&cfg, &w, &ctx(23), &BOUNDS, &signal(23)).expect("prove");
-        assert!(verify_credential_bb_zk(&cfg, depth, &proof, &st));
+            prove_credential_bb_zk(profile, &w, &ctx(23), &BOUNDS, &signal(23)).expect("prove");
+        assert!(verify_credential_bb_zk(profile, depth, &proof, &st));
 
         let raw = postcard::to_allocvec(&proof).unwrap();
         let packed = pack(&raw);
@@ -1243,7 +1209,7 @@ mod tests {
         assert_eq!(unpack(&packed).unwrap(), raw);
         let decoded: lib_q_stark::Proof<ZkBbConfig> =
             postcard::from_bytes(&unpack(&packed).unwrap()).unwrap();
-        assert!(verify_credential_bb_zk(&cfg, depth, &decoded, &st));
+        assert!(verify_credential_bb_zk(profile, depth, &decoded, &st));
 
         // Any single-byte change of the packed form is refused: the packing layer rejects
         // non-canonical forms and the proof layer rejects altered contents.
@@ -1253,12 +1219,16 @@ mod tests {
             let accepted = unpack(&bad)
                 .ok()
                 .and_then(|r| postcard::from_bytes::<lib_q_stark::Proof<ZkBbConfig>>(&r).ok())
-                .is_some_and(|p| verify_credential_bb_zk(&cfg, depth, &p, &st));
+                .is_some_and(|p| verify_credential_bb_zk(profile, depth, &p, &st));
             assert!(!accepted, "flip at {at} accepted");
         }
         // A verifier with the default FRI parameters does not accept the phone-profile proof.
-        let default_cfg = default_zk_config_bb([1u8; 32], [2u8; 32]);
-        assert!(!verify_credential_bb_zk(&default_cfg, depth, &proof, &st));
+        assert!(!verify_credential_bb_zk(
+            ZkProfileBb::DEFAULT,
+            depth,
+            &proof,
+            &st
+        ));
     }
 
     /// FRI-parameter sweep for the S2 credential proof (hiding config, depth 20), the data behind
@@ -1269,7 +1239,6 @@ mod tests {
     fn measure_credential_fri_sweep() {
         use std::time::Instant;
 
-        use crate::stark_baby_bear::zk_config_bb_tuned;
         let depth = 20;
         let (w, _) = witness(depth, 77);
         let (c, s) = (ctx(77), signal(77));
@@ -1285,12 +1254,12 @@ mod tests {
             (6, 0, 43, 20),
             (6, 8, 43, 20),
         ] {
-            let cfg = zk_config_bb_tuned(lb, fpl, q, pow, [3u8; 32], [4u8; 32]);
+            let profile = ZkProfileBb::measurement_only(lb, fpl, q, pow);
             let t0 = Instant::now();
-            let (st, proof) = prove_credential_bb_zk(&cfg, &w, &c, &BOUNDS, &s).expect("prove");
+            let (st, proof) = prove_credential_bb_zk(profile, &w, &c, &BOUNDS, &s).expect("prove");
             let pm = t0.elapsed().as_secs_f64() * 1e3;
             let t1 = Instant::now();
-            assert!(verify_credential_bb_zk(&cfg, depth, &proof, &st));
+            assert!(verify_credential_bb_zk(profile, depth, &proof, &st));
             let vm = t1.elapsed().as_secs_f64() * 1e3;
             let bytes = postcard::to_allocvec(&proof).unwrap().len();
             let cm = postcard::to_allocvec(&proof.commitments).unwrap().len();

@@ -283,6 +283,13 @@ jobs:
       - name: Guard against always-false (undefined-feature) cfg gates
         run: bash ./scripts/ci-guard-nonexistent-feature-gates.sh
 
+      # Every public `prove*` function needs a test showing that its proof is rejected once a
+      # public input changes (scripts/ci_guard_prover_tamper_tests.py).
+      - name: Guard public provers without a changed-public-input test
+        run: |
+          bash ./scripts/ci-guard-prover-tamper-tests.sh --self-test
+          bash ./scripts/ci-guard-prover-tamper-tests.sh .
+
       # Closes the gap the two guards above cannot: a `#[test]` fn can compile, run, and be
       # correctly enumerated by cargo -- and STILL never be able to report anything but "ok",
       # because its body has no assert/panic/unwrap/expect/`?`/#[should_panic]. Found 2026-08 in
@@ -383,7 +390,6 @@ jobs:
           - package: "lib-q-blind-token"
           - package: "lib-q-aegis"
           # New paper crates (IACR membership work): guard they stay in cd.yml + keep version-pinned deps.
-          - package: "lib-q-mve"
           - package: "lib-q-transcript"
           - package: "lib-q-stark-baby-bear"
     steps:
@@ -616,9 +622,9 @@ jobs:
           package: ${{ matrix.package }}
           run-release-tests: "true"
 
-  # ZKP recursive aggregation - full prove/aggregate/verify in release (slow test)
-  zkp-recursive:
-    name: ZKP Recursive Aggregation
+  # Test targets behind non-default features that no other job enables
+  feature-gated-tests:
+    name: Feature-Gated Tests
     if: github.server_url == 'https://github.com' && github.event_name != 'pull_request'
     needs: core-validation
     runs-on: ubuntu-latest
@@ -647,26 +653,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-zkp-recursive-${{ steps.lockfp17.outputs.hash }}
+          key: ${{ runner.os }}-feature-gated-${{ steps.lockfp17.outputs.hash }}
           restore-keys: |
-            ${{ runner.os }}-zkp-recursive-
-
-      - name: Run recursive aggregation test (release)
-        run: |
-          rm -rf target/release-ci
-          GUARD="${GITHUB_WORKSPACE:-$(git rev-parse --show-toplevel)}/scripts/ci-guard-no-vacuous-tests.sh"
-          # This used to pass the single name
-          # `test_recursive_verifier_trace_satisfies_constraints_then_prove_verify`, which was
-          # `#[ignore]`d -- so libtest reported "0 passed; 1 ignored; 12 filtered out", exited 0,
-          # and the whole job asserted nothing. The vacuous-tests guard caught it. Worse, the
-          # filter was hiding two OTHER tests failing from the same MerkleInclusionAir defect.
-          # That defect is fixed and all three are un-ignored, so the whole
-          # target now runs: 12 tests in ~5s, no runtime reason to select. The one remaining
-          # `#[ignore]` is the slow batch test, excluded for the runner budget, not because it
-          # fails. Do not reintroduce a name filter -- it is what hid this for two months.
-          bash "$GUARD" -- cargo test -p lib-q-zkp --profile release-ci --features "zkp,recursive-proofs-experimental,std" \
-            --test aggregation_tests \
-            -- --test-threads=1
+            ${{ runner.os }}-feature-gated-
 
       # These targets sit behind non-default features that no other job enables, so before this
       # step they compiled nowhere and ran nowhere. Keep them here or delete the targets; a
@@ -696,9 +685,6 @@ jobs:
             check-only: "false"
           - working-directory: "lib-q-core"
             features: "wasm,ml-kem,rand"
-            check-only: "false"
-          - working-directory: "lib-q-zkp"
-            features: "wasm,zkp"
             check-only: "false"
           - working-directory: "lib-q-romulus"
             features: ""
@@ -980,7 +966,6 @@ jobs:
           - lib-q-cb-kem
           - lib-q-slh-dsa
           - lib-q-hpke
-          - lib-q-zkp
           - lib-q-random
           - lib-q-mac
           - lib-q-blind-pcs
@@ -1058,7 +1043,6 @@ jobs:
             lib-q-cb-kem) echo "features=wasm,cbkem348864,wasm_getrandom,alloc,zeroize" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-slh-dsa) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-hpke) echo "features=wasm,alloc,ml-kem,saturnin,shake256" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
-            lib-q-zkp) echo "features=wasm,zkp" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-random) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-stark) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
             lib-q-plonky) echo "features=wasm" >> $GITHUB_OUTPUT; echo "test=wasm_smoke" >> $GITHUB_OUTPUT ;;
@@ -2543,7 +2527,7 @@ jobs:
   # Final validation - runs after all other jobs
   final-validation:
     name: Final Validation
-    needs: [publish-readiness, test-matrix, test-matrix-pr-crypto, wasm-validation, wasm-workspace-gate, wasm-bindgen-smoke, fn-dsa-emulated-float, romulus-no-std-wasm, hqc-simd-avx2-arch-gate, zkp-recursive, cross-platform, aarch64-qemu-execution, bench-shards-validate, performance-benches, documentation, algorithm-tests, fn-dsa-no-avx2, fn-dsa-div-sqrt-emu, simd-debug-tests, ml-dsa-compliance, ml-kem-tests, constant-time, integration-tests]
+    needs: [publish-readiness, test-matrix, test-matrix-pr-crypto, wasm-validation, wasm-workspace-gate, wasm-bindgen-smoke, fn-dsa-emulated-float, romulus-no-std-wasm, hqc-simd-avx2-arch-gate, feature-gated-tests, cross-platform, aarch64-qemu-execution, bench-shards-validate, performance-benches, documentation, algorithm-tests, fn-dsa-no-avx2, fn-dsa-div-sqrt-emu, simd-debug-tests, ml-dsa-compliance, ml-kem-tests, constant-time, integration-tests]
     runs-on: ubuntu-latest
     if: always()
     steps:

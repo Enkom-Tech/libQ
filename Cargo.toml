@@ -45,7 +45,6 @@ members = [
     "lib-q-blind-token",
     "lib-q-maul",
     # ZKP & lattice
-    "lib-q-mve",
     "lib-q-prf",
     "lib-q-ring",
     "lib-q-transcript",
@@ -298,11 +297,10 @@ opt-level = 2
 "lib-q-threshold-raccoon" = { opt-level = 2 }
 "lib-q-threshold-kem-lattice" = { opt-level = 2 }
 "lib-q-ring" = { opt-level = 2 }
-"lib-q-mve" = { opt-level = 2 }
 "lib-q-zkp" = { opt-level = 2 }
 "lib-q-zk-encryption-proof" = { opt-level = 2 }
-# STARK / plonky proving stack (hot dependencies of lib-q-zkp, lib-q-zk-encryption-proof,
-# lib-q-mve; kept as one coherent unit).
+# STARK / plonky proving stack (hot dependencies of lib-q-zkp and lib-q-zk-encryption-proof;
+# kept as one coherent unit).
 "lib-q-stark" = { opt-level = 2 }
 "lib-q-stark-air" = { opt-level = 2 }
 "lib-q-stark-baby-bear" = { opt-level = 2 }

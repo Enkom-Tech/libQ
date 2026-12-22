@@ -13,15 +13,13 @@ cargo install cargo-fuzz
 
 | Target | Purpose |
 |--------|---------|
-| `zkp_verify_bytes` | Deserialize arbitrary bytes as `postcard` STARK `Proof<DefaultConfig>`; if valid, run `StarkVerifier::verify` (should return `Err` on junk). |
-| `zkp_prove_arithmetic` | Bounded `ArithmeticAir` trace generation and `StarkProver::prove` from short fuzz input. |
+| `zkp_verify_bytes` | Run both byte-only membership verifiers (`verify_membership_envelope`, `verify_membership_envelope_bb`) on arbitrary statement and envelope bytes (must return `false` on junk, never panic). |
 
 ## Example
 
 ```bash
 cd lib-q-zkp/fuzz
 cargo +nightly fuzz run zkp_verify_bytes -- -max_total_time=60 -timeout=10
-cargo +nightly fuzz run zkp_prove_arithmetic -- -max_total_time=120 -timeout=30
 ```
 
 On Windows, use the same commands from a shell where nightly and `cargo-fuzz` are available; linking uses the fuzzer runtime provided by `cargo-fuzz`.

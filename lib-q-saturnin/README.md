@@ -364,8 +364,7 @@ outside those two types, libQ does not provide it — and in particular plain `S
 **Do not use any libQ AEAD other than `SaturninQcb` or `SaturninAeadCtx` for multi-recipient
 encryption, key wrapping / envelope encryption, or password-based decryption as an identification
 or authorization signal without binding the key externally** — e.g. put `H(key ‖ context)` in the
-associated data, or carry an explicit key commitment beside the ciphertext (`lib-q-mve` does the
-latter: see `MVE_COMMIT_LABEL`). Even for `SaturninQcb`/`SaturninAeadCtx`, treat this as **claimed,
+associated data, or carry an explicit key commitment beside the ciphertext. Even for `SaturninQcb`/`SaturninAeadCtx`, treat this as **claimed,
 not proven**: see the table rows and the sign-off obligations in `lib-q-saturnin/src/commit.rs`
 (shared H-1) and `lib-q-saturnin/src/aead_ctx.rs` (Q-1′ and Q-2, and why S-2 does not apply
 there). **On 2026-08-07 the primary sources were read and the register moved in both directions,

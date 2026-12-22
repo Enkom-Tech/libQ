@@ -46,8 +46,8 @@
 //! [`crate::encryption_proof::assemble_r3a_f_provenance_prover`] (binds `e` + `f` for selected R3a
 //! columns) remain as cheaper per-component entry points and as the spike-test harnesses.
 //!
-//! The closure is also **zero-knowledge** when run under the hiding-FRI config (blinds `μ`;
-//! demonstrated by `encryption_proof::tests::e_provenance_zero_knowledge_round_trip`).
+//! The closure is **NOT zero-knowledge**: a proof discloses `μ` (see [`crate::encryption_proof`]), so
+//! whoever sees it learns the shared secret. It must not be deployed as the gate.
 //!
 //! **Remaining (RED — not soundness of THIS proof):** constant-time samplers on the KEM's FO
 //! re-encryption path (H1, a `kem.rs` wire concern), reproducing the key-instance estimator in-tree

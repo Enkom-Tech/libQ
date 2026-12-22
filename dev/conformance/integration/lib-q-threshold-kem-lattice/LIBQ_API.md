@@ -166,8 +166,7 @@ regenerate only via `tests/kat_gen.rs` (`--ignored`).
    senders (`MALFORMED_PROBE_SAFE_DECAPS = 32`) with DKG key rotation. **A ciphertext
    *well-formedness* proof is NOT sufficient** — a proof that only bounds `‖f‖` accepts the spike
    `f = δ·unit_k` (`‖f‖∞ = 1`) and binds no specific decomposition; the minimal sufficient statement
-   is **proof of correct encryption / knowledge of `μ`** (`lib-q-mve` proves a different statement and
-   does **not** apply). Quantified in `SECURITY_ANALYSIS.md` §4; full treatment and closure landscape
+   is **proof of correct encryption / knowledge of `μ`**. Quantified in `SECURITY_ANALYSIS.md` §4; full treatment and closure landscape
    in `THRESHOLD_SECURITY.md`. **No formal threshold IND-CCA theorem is claimed** (it is conditional
    on the closure in force).
 4. **Partial-decapsulation authentication is out of scope in `v1`.** A partial reveals only

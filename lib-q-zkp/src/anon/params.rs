@@ -21,8 +21,7 @@ use super::{AnonError, Result};
 use crate::air::wide_sponge_baby_bear::{CAPACITY, RATE, WIDE_DIGEST_ELEMS};
 use crate::stark_baby_bear::{BbChallenger, ZkBbChallengeMmcs, ZkBbConfig, ZkBbPcs, ZkBbValMmcs};
 
-/// Safety margin (rows) of the hiding-row guard.
-pub const HIDING_MARGIN: usize = 16;
+pub use lib_q_stark_fri::HIDING_MARGIN;
 
 /// The statement a proof belongs to; part of the Fiat–Shamir domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +55,7 @@ fn transcript_tag(stmt: Statement, depth: u8) -> Vec<u8> {
 /// each column reveals one evaluation per query plus two out-of-domain extension points, and fewer
 /// masking rows than evaluations lets a verifier solve for the witness (review finding F1).
 pub fn require_hiding_rows(trace_height: usize) -> Result<()> {
-    if trace_height < NUM_QUERIES + 2 * CHALLENGE_EXT_DEGREE + HIDING_MARGIN {
+    if trace_height < lib_q_stark_fri::min_hiding_rows(NUM_QUERIES, CHALLENGE_EXT_DEGREE) {
         return Err(AnonError::InvalidParameter(
             "trace too short to hide the witness",
         ));
