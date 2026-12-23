@@ -5,6 +5,8 @@
 
 use core::fmt;
 
+use zeroize::Zeroizing;
+
 use crate::gf as ctgf;
 use crate::params::HqcParams;
 
@@ -209,11 +211,11 @@ impl<P: HqcParams> ReedSolomon<P> {
         }
 
         // Use LFSR to compute parity bytes
+        let mut tmp = Zeroizing::new([0u8; 64]); // Max G (increased for HQC-5)
         for (i, _) in (0..k).enumerate() {
             let gate_value = message[k - 1 - i] ^ codeword[n1 - k - 1];
 
             // Compute tmp[j] = gate_value * PARAM_RS_POLY[j] for j = 0 to G-1
-            let mut tmp = [0u8; 64]; // Max G (increased for HQC-5)
             for (j, &poly_coef) in P::RS_POLY_COEFS.iter().enumerate().take(g) {
                 tmp[j] = self.gf_multiply(gate_value, poly_coef);
             }
@@ -241,11 +243,11 @@ impl<P: HqcParams> ReedSolomon<P> {
             return Err(ReedSolomonError::InvalidMessageLength);
         }
 
-        let mut syndromes = [0u16; 128]; // Max 2*delta (HQC-5: 2*29=58)
-        let mut sigma = [0u16; 128]; // Max delta + 1
-        let mut error = [0u8; 128]; // Indicator array over codeword positions: error[i] in {0,1}
-        let mut z_poly = [0u16; 128]; // Max delta + 1
-        let mut error_values = [0u16; 128]; // Indexed by codeword position, size n1
+        let mut syndromes = Zeroizing::new([0u16; 128]); // Max 2*delta (HQC-5: 2*29=58)
+        let mut sigma = Zeroizing::new([0u16; 128]); // Max delta + 1
+        let mut error = Zeroizing::new([0u8; 128]); // Indicator array over codeword positions: error[i] in {0,1}
+        let mut z_poly = Zeroizing::new([0u16; 128]); // Max delta + 1
+        let mut error_values = Zeroizing::new([0u16; 128]); // Indexed by codeword position, size n1
 
         // Six unconditional stages, run identically regardless of how many errors are present
         // (or none at all) — no early return, no skipped stage. Mirrors
@@ -257,25 +259,25 @@ impl<P: HqcParams> ReedSolomon<P> {
         // re-encryption check rejects at a higher layer via implicit rejection.
 
         // 1. Syndromes.
-        self.compute_syndromes_u16(&mut syndromes, codeword)?;
+        self.compute_syndromes_u16(&mut *syndromes, codeword)?;
 
         // 2. Error locator polynomial (Berlekamp-Massey).
-        let deg_sigma = self.compute_elp_u16(&mut sigma, &syndromes)?;
+        let deg_sigma = self.compute_elp_u16(&mut *sigma, &*syndromes)?;
 
         // 3. Root finding (Chien search in place of the reference's additive FFT — justified
         //    below in `find_error_positions_chien`'s doc comment). Produces a 0/1 indicator
         //    array over all N1 codeword positions; evaluates every position, no early exit.
-        self.find_error_positions_chien(&mut error, &sigma, n1, delta)?;
+        self.find_error_positions_chien(&mut *error, &*sigma, n1, delta)?;
 
         // 4. Error evaluator polynomial z(x).
-        self.compute_z_poly(&mut z_poly, &sigma, deg_sigma, &syndromes)?;
+        self.compute_z_poly(&mut *z_poly, &*sigma, deg_sigma, &*syndromes)?;
 
         // 5. Error values, gathered into `error_values` indexed by codeword position (not by a
         //    compact "which error is this" index), so step 6 needs no secret-indexed write.
-        self.compute_error_values(&mut error_values, &z_poly, &error, n1, delta)?;
+        self.compute_error_values(&mut *error_values, &*z_poly, &*error, n1, delta)?;
 
         // 6. Correction: unconditional XOR across all N1 positions.
-        let mut corrected_codeword = [0u8; 512]; // Max n1 (HQC-5: 90)
+        let mut corrected_codeword = Zeroizing::new([0u8; 512]); // Max n1 (HQC-5: 90)
         corrected_codeword[..n1].copy_from_slice(&codeword[..n1]);
         for i in 0..n1 {
             corrected_codeword[i] ^= error_values[i] as u8;
@@ -349,8 +351,8 @@ impl<P: HqcParams> ReedSolomon<P> {
         syndromes: &[u16],
     ) -> Result<usize, ReedSolomonError> {
         let delta = P::DELTA;
-        let mut sigma_copy = [0u16; 64];
-        let mut x_sigma_p = [0u16; 64];
+        let mut sigma_copy = Zeroizing::new([0u16; 64]);
+        let mut x_sigma_p = Zeroizing::new([0u16; 64]);
         x_sigma_p[1] = 1;
 
         let mut deg_sigma = 0usize;
@@ -443,7 +445,7 @@ impl<P: HqcParams> ReedSolomon<P> {
         n1: usize,
         delta: usize,
     ) -> Result<(), ReedSolomonError> {
-        let mut sigma_u8 = [0u8; 64];
+        let mut sigma_u8 = Zeroizing::new([0u8; 64]);
         for i in 0..=delta {
             sigma_u8[i] = sigma[i] as u8;
         }
@@ -524,8 +526,8 @@ impl<P: HqcParams> ReedSolomon<P> {
         n1: usize,
         delta: usize,
     ) -> Result<(), ReedSolomonError> {
-        let mut beta_j = [0u16; 64];
-        let mut e_j = [0u16; 64];
+        let mut beta_j = Zeroizing::new([0u16; 64]);
+        let mut e_j = Zeroizing::new([0u16; 64]);
 
         // Gather: beta_j[delta_counter] = gf_exp[i] for each position i where error[i] == 1,
         // via an equality mask on the public loop counter j vs. the secret running count

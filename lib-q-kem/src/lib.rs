@@ -131,6 +131,10 @@ pub use provider::LibQKemProvider;
 /// Get available KEM algorithms with proper NIST naming
 #[cfg(feature = "std")]
 pub fn available_algorithms() -> Vec<&'static str> {
+    #[cfg_attr(
+        not(any(feature = "ml-kem", feature = "cb-kem", feature = "hqc")),
+        allow(unused_mut)
+    )]
     let mut algorithms = Vec::new();
 
     #[cfg(feature = "ml-kem")]
@@ -275,6 +279,14 @@ pub mod wasm {
     pub struct EncapsulationResult {
         ciphertext: Vec<u8>,
         shared_secret: Vec<u8>,
+    }
+
+    /// The copy in linear memory; what the getter hands to JavaScript is the caller's.
+    #[cfg(feature = "zeroize")]
+    impl Drop for EncapsulationResult {
+        fn drop(&mut self) {
+            zeroize::Zeroize::zeroize(&mut self.shared_secret);
+        }
     }
 
     #[wasm_bindgen]

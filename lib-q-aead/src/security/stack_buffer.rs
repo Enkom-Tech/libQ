@@ -83,6 +83,10 @@ impl<const N: usize> UninitStackBuffer<N> {
         if new_len > N {
             return Err("New length exceeds buffer capacity");
         }
+        if new_len < self.used {
+            // Drop only wipes the used part.
+            secure_zero_slice(&mut self.as_mut_slice()[new_len..]);
+        }
         self.used = new_len;
         Ok(())
     }
@@ -123,10 +127,16 @@ impl<const N: usize> Drop for UninitStackBuffer<N> {
 ///
 /// This buffer provides a safe, stack-allocated alternative to dynamic allocations
 /// for cryptographic operations. It automatically zeroes sensitive data on drop.
-#[derive(Debug)]
 pub struct StackBuffer<const N: usize> {
     data: [u8; N],
     used: usize,
+}
+
+/// Never prints the contents: [`KeyBuffer`] holds keys.
+impl<const N: usize> core::fmt::Debug for StackBuffer<N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("StackBuffer").finish_non_exhaustive()
+    }
 }
 
 impl<const N: usize> StackBuffer<N> {

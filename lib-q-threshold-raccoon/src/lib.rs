@@ -41,11 +41,14 @@ use alloc::vec::Vec;
 
 use lib_q_dkg::lattice::bdlop::{self, Commitment, KAPPA, MU};
 use lib_q_dkg::lattice::ring::{
-    RQ_BYTES, Rq, ring_add, rq_from_le_bytes, rq_to_le_bytes, sample_secret_poly,
-    sample_uniform_poly, scalar_mul,
+    RQ_BYTES, Rq, ring_add, rq_from_le_bytes, rq_to_le_bytes, rq_write_le_bytes,
+    sample_secret_poly, sample_uniform_poly, scalar_mul,
 };
 use rand_core::{CryptoRng, Rng};
 use zeroize::Zeroizing;
+
+/// The decoded `(value, rand)` of a share, wiped when dropped.
+type ShareParts = (Zeroizing<Rq>, Zeroizing<Vec<Rq>>);
 
 pub mod error;
 pub mod profile;
@@ -134,8 +137,10 @@ pub fn keygen_shares<R: CryptoRng + Rng>(
     let t = usize::from(threshold);
 
     // Sharing polynomial: short secret constant term, uniform blinding, ternary commit randomness.
-    let mut coeffs = Vec::with_capacity(t);
-    let mut rho = Vec::with_capacity(t);
+    // The dealer's polynomial (secret constant term) and commitment randomness give the group
+    // secret away, so both are wiped.
+    let mut coeffs = Zeroizing::new(Vec::with_capacity(t));
+    let mut rho = Zeroizing::new(Vec::with_capacity(t));
     let mut commitments = Vec::with_capacity(t);
     for i in 0..t {
         let a = if i == 0 {
@@ -153,6 +158,7 @@ pub fn keygen_shares<R: CryptoRng + Rng>(
     let mut secret_shares = Vec::with_capacity(usize::from(parties));
     for j in 1..=parties {
         let (value, rand) = eval_poly(&coeffs, &rho, j);
+        let (value, rand) = (Zeroizing::new(value), Zeroizing::new(rand));
         secret_shares.push(SecretShare {
             index: j,
             threshold,
@@ -232,18 +238,19 @@ pub fn combine_opening(shares: &[SecretShare]) -> Result<(Rq, [Rq; KAPPA]), Racc
     if subset.contains(&0) || has_duplicate_index(&subset) {
         return Err(RaccoonError::InvalidSignerSet);
     }
-    let mut s = Rq::zero();
-    let mut r: Vec<Rq> = (0..KAPPA).map(|_| Rq::zero()).collect();
+    let mut s = Zeroizing::new(Rq::zero());
+    let mut r: Zeroizing<Vec<Rq>> = Zeroizing::new((0..KAPPA).map(|_| Rq::zero()).collect());
     for sh in shares {
         let lam = lib_q_dkg::lagrange_coeff_at_zero(&subset, sh.index)
             .map_err(|_| RaccoonError::InvalidSignerSet)?;
         let (value, rand) = decode_value_rand(&sh.share_bytes)?;
-        s = ring_add(&s, &scalar_mul(&value, lam));
+        *s = ring_add(&s, &scalar_mul(&value, lam));
         for (acc, ri) in r.iter_mut().zip(rand.iter()) {
             *acc = ring_add(acc, &scalar_mul(ri, lam));
         }
     }
-    Ok((s, core::array::from_fn(|k| r[k].clone())))
+    // The caller owns the opening it asked for.
+    Ok((Rq::clone(&s), core::array::from_fn(|k| r[k].clone())))
 }
 
 /// Decode the group commitment `T` from the public key.
@@ -315,19 +322,21 @@ fn decode_commitment(bytes: &[u8]) -> Result<Commitment, RaccoonError> {
 }
 
 fn encode_value_rand(value: &Rq, rand: &[Rq]) -> Vec<u8> {
-    let mut out = rq_to_le_bytes(value);
+    // Sized up front: growing the buffer would leave a copy of the share behind.
+    let mut out = Vec::with_capacity((1 + rand.len()) * RQ_BYTES);
+    rq_write_le_bytes(value, &mut out);
     for r in rand {
-        out.extend_from_slice(&rq_to_le_bytes(r));
+        rq_write_le_bytes(r, &mut out);
     }
     out
 }
 
-pub(crate) fn decode_value_rand(bytes: &[u8]) -> Result<(Rq, Vec<Rq>), RaccoonError> {
+pub(crate) fn decode_value_rand(bytes: &[u8]) -> Result<ShareParts, RaccoonError> {
     if bytes.len() != RQ_BYTES * (1 + KAPPA) {
         return Err(RaccoonError::Encoding);
     }
-    let value = rq_from_le_bytes(&bytes[..RQ_BYTES]).ok_or(RaccoonError::Encoding)?;
-    let mut rand = Vec::with_capacity(KAPPA);
+    let value = Zeroizing::new(rq_from_le_bytes(&bytes[..RQ_BYTES]).ok_or(RaccoonError::Encoding)?);
+    let mut rand = Zeroizing::new(Vec::with_capacity(KAPPA));
     for k in 0..KAPPA {
         let start = RQ_BYTES * (1 + k);
         rand.push(rq_from_le_bytes(&bytes[start..start + RQ_BYTES]).ok_or(RaccoonError::Encoding)?);

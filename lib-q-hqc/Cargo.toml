@@ -45,18 +45,17 @@ wasm-bindgen = { workspace = true, optional = true }           # WASM bindings
 js-sys = { workspace = true, optional = true }
 serde-wasm-bindgen = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
-defmt = { version = "1.1.1", optional = true }                 # no_std logging
 
 # Optional features
 serde = { workspace = true, features = ["derive"], optional = true }
 serde-big-array = { version = "0.5.1", optional = true }       # Large array serialization
-zeroize = { workspace = true, optional = true, default-features = false, features = ["alloc"] } # Secure memory clearing
+zeroize = { workspace = true, default-features = false, features = ["alloc"] } # Secrets are wiped in every build
 # Unconditional, not optional: HqcKemSecretKey and HqcKemSharedSecret compare in
 # constant time in EVERY build, not only under `hardened`. A shared secret is precisely what an
 # attacker wants to confirm by guessing, so a short-circuiting `==` there is a timing oracle in
 # the default configuration -- which is the configuration users get.
 subtle = { workspace = true, default-features = false }
-aes = { workspace = true, default-features = false, optional = true } # AES for DRBG
+aes = { workspace = true, default-features = false, features = ["zeroize"], optional = true } # AES for DRBG
 
 [dev-dependencies]
 # Test dependencies
@@ -169,7 +168,7 @@ wasm = [
 serialization = ["serde", "serde-big-array"]                        # Serde serialization
 
 # Security hardening
-zeroize = ["dep:zeroize"]                                           # Automatic memory zeroization
+zeroize = ["lib-q-sha3/zeroize", "lib-q-random?/zeroize"]                                    # Also wipe the SHA-3 hasher states
 subtle = []  # retained as a no-op for compatibility; subtle is now an unconditional dependency
 # Atomic side-channel hardening gate (decapsulation CT compare/select). Do not split.
 hardened = ["random", "zeroize", "subtle"]
@@ -182,8 +181,6 @@ bearssl-aes = ["aes", "alloc"]                                      # BearSSL AE
 
 # Debug and diagnostics features (development only)
 debug-drbg-interop = ["aes-drbg", "bearssl-aes"]                   # Compare DRBG implementations
-debug-drbg-state = []                                               # Log DRBG state transitions
-debug-drbg-state-defmt = ["debug-drbg-state", "defmt"]             # DRBG state logging with defmt
 
 # Performance optimizations
 simd-avx2 = []                                                      # AVX2 SIMD with runtime detection

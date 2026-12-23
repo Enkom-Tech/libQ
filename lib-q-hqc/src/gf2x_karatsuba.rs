@@ -47,6 +47,8 @@ extern crate alloc;
 #[cfg(feature = "alloc")]
 use alloc::vec;
 
+use zeroize::Zeroizing;
+
 use crate::hqc_pke::HqcPkeError;
 
 /// Word-count threshold below which recursion bottoms out into the bit-serial
@@ -75,7 +77,8 @@ pub fn karatsuba_vect_mul_mod_xnm1(
         return Err(HqcPkeError::InvalidKey);
     }
 
-    let mut unreduced = vec![0u64; 2 * vec_n_words];
+    // Every buffer of the multiplication derives from secret operands, so each is wiped.
+    let mut unreduced = Zeroizing::new(vec![0u64; 2 * vec_n_words]);
     full_mul(&a[..vec_n_words], &b[..vec_n_words], &mut unreduced);
 
     let mask_n = n_bits & 0x3F;
@@ -111,25 +114,25 @@ fn full_mul(a: &[u64], b: &[u64], out: &mut [u64]) {
     let (b_lo, b_hi) = b.split_at(lo_len);
 
     // z0 = a_lo * b_lo
-    let mut z0 = vec![0u64; 2 * lo_len];
+    let mut z0 = Zeroizing::new(vec![0u64; 2 * lo_len]);
     full_mul(a_lo, b_lo, &mut z0);
 
     // z2 = a_hi * b_hi
-    let mut z2 = vec![0u64; 2 * hi_len];
+    let mut z2 = Zeroizing::new(vec![0u64; 2 * hi_len]);
     full_mul(a_hi, b_hi, &mut z2);
 
     // z1 = (a_lo ^ a_hi) * (b_lo ^ b_hi) ^ z0 ^ z2 = a_lo*b_hi ^ a_hi*b_lo
-    let mut mid_a = vec![0u64; hi_len];
+    let mut mid_a = Zeroizing::new(vec![0u64; hi_len]);
     mid_a[..lo_len].copy_from_slice(a_lo);
     for (m, &h) in mid_a.iter_mut().zip(a_hi) {
         *m ^= h;
     }
-    let mut mid_b = vec![0u64; hi_len];
+    let mut mid_b = Zeroizing::new(vec![0u64; hi_len]);
     mid_b[..lo_len].copy_from_slice(b_lo);
     for (m, &h) in mid_b.iter_mut().zip(b_hi) {
         *m ^= h;
     }
-    let mut z1 = vec![0u64; 2 * hi_len];
+    let mut z1 = Zeroizing::new(vec![0u64; 2 * hi_len]);
     full_mul(&mid_a, &mid_b, &mut z1);
     for (z1w, &z0w) in z1.iter_mut().zip(z0.iter()) {
         *z1w ^= z0w;

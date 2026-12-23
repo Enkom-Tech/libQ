@@ -3,6 +3,9 @@
 #[cfg(feature = "hash")]
 use alloc::format;
 
+#[cfg(feature = "hash")]
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
 #[cfg(feature = "alloc")]
 use crate::error::HpkeError;
 
@@ -57,14 +60,25 @@ pub struct KmacRng {
     position: usize,
 }
 
+/// The buffer is both unspent output and the key of the next block.
+#[cfg(feature = "hash")]
+impl Drop for KmacRng {
+    fn drop(&mut self) {
+        self.buffer.zeroize();
+    }
+}
+
+#[cfg(feature = "hash")]
+impl ZeroizeOnDrop for KmacRng {}
+
 #[cfg(feature = "hash")]
 impl KmacRng {
     /// Create a new KMAC-based RNG with system entropy
     pub fn new() -> Result<Self, HpkeError> {
-        let mut seed = [0u8; 32];
-        lib_q_random::fill_entropy(&mut seed)
+        let mut seed = Zeroizing::new([0u8; 32]);
+        lib_q_random::fill_entropy(&mut *seed)
             .map_err(|e| HpkeError::CryptoError(alloc::format!("Entropy unavailable: {}", e)))?;
-        Self::from_seed(&seed)
+        Self::from_seed(&*seed)
     }
 
     /// Create a new KMAC-based RNG with explicit seed.
@@ -73,19 +87,19 @@ impl KmacRng {
     /// requested output length exceeds the implementation cap).
     pub fn from_seed(seed: &[u8]) -> Result<Self, HpkeError> {
         let kmac = lib_q_hash::Kmac256::new(seed, b"HPKE-RNG");
-        let mut buffer = [0u8; 32];
-        kmac.finalize(&mut buffer).ok_or_else(|| {
+        let mut rng = Self {
+            counter: 0,
+            buffer: [0u8; 32],
+            position: 0,
+        };
+        kmac.finalize(&mut rng.buffer).ok_or_else(|| {
             HpkeError::CryptoError(format!(
                 "KMAC256 finalize rejected {}-byte output (implementation output cap)",
-                buffer.len()
+                rng.buffer.len()
             ))
         })?;
 
-        Ok(Self {
-            counter: 0,
-            buffer,
-            position: 0,
-        })
+        Ok(rng)
     }
 
     /// Generate next block of random data

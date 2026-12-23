@@ -17,6 +17,8 @@ use alloc::vec;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+use zeroize::Zeroizing;
+
 use crate::concatenated_code::{ConcatenatedCode, ConcatenatedCodeError};
 use crate::internal::shake256::Shake256Xof;
 use crate::params::HqcParams;
@@ -67,8 +69,8 @@ impl<P: HqcParams> HqcPke<P> {
             }
 
             // Squeeze 8 more bytes into tmp (reference behavior!)
-            let mut tmp = [0u8; 8];
-            xof.squeeze(&mut tmp).map_err(|_| HqcPkeError::HashError)?;
+            let mut tmp = Zeroizing::new([0u8; 8]);
+            xof.squeeze(&mut *tmp).map_err(|_| HqcPkeError::HashError)?;
 
             // Copy only first 'remainder' bytes from tmp
             output[aligned_size..].copy_from_slice(&tmp[..remainder]);
@@ -86,9 +88,9 @@ impl<P: HqcParams> HqcPke<P> {
         &self,
         rng: &mut R,
     ) -> Result<(HqcPkePublicKey<P>, HqcPkeSecretKey<P>), HqcPkeError> {
-        let mut seed = [0u8; 32]; // SEED_BYTES
-        rng.fill_bytes(&mut seed);
-        self.keygen_with_seed(&seed)
+        let mut seed = Zeroizing::new([0u8; 32]); // SEED_BYTES
+        rng.fill_bytes(&mut *seed);
+        self.keygen_with_seed(&*seed)
     }
 
     /// Generate a key pair for HQC PKE with a given seed
@@ -134,9 +136,9 @@ impl<P: HqcParams> HqcPke<P> {
         prng_ctx
             .finalize_absorb()
             .map_err(|_| HqcPkeError::HashError)?;
-        let mut seed_kem = [0u8; 32];
+        let mut seed_kem = Zeroizing::new([0u8; 32]);
         prng_ctx
-            .squeeze(&mut seed_kem)
+            .squeeze(&mut *seed_kem)
             .map_err(|_| HqcPkeError::HashError)?;
 
         // Step 2: Derive seed_pke from seed_kem using XOF (SHAKE-256 with domain=1)
@@ -145,11 +147,11 @@ impl<P: HqcParams> HqcPke<P> {
         //   xof_get_bytes(&ctx_kem, seed_pke, SEED_BYTES);
         let mut xof_ctx = Shake256Xof::new();
         xof_ctx
-            .init_with_domain(&seed_kem, 1) // HQC_XOF_DOMAIN = 1
+            .init_with_domain(&*seed_kem, 1) // HQC_XOF_DOMAIN = 1
             .map_err(|_| HqcPkeError::HashError)?;
-        let mut seed_pke = [0u8; 32];
+        let mut seed_pke = Zeroizing::new([0u8; 32]);
         xof_ctx
-            .squeeze(&mut seed_pke)
+            .squeeze(&mut *seed_pke)
             .map_err(|_| HqcPkeError::HashError)?;
 
         self.keygen_from_derived_seeds(&seed_pke)
@@ -162,23 +164,20 @@ impl<P: HqcParams> HqcPke<P> {
         // Step 3: Derive keypair seeds using hash_i (SHA3-512 with domain=2)
         // This matches the reference implementation in hqc.c:
         //   hash_i(keypair_seed, seed);  // seed is seed_pke
-        let mut keypair_seed = [0u8; 64];
-        self.hash_i(&mut keypair_seed, seed_pke);
+        let mut keypair_seed = Zeroizing::new([0u8; 64]);
+        self.hash_i(&mut *keypair_seed, seed_pke);
 
         // Split the 64-byte hash output into seed_dk and seed_ek
-        let mut seed_dk = [0u8; 32];
-        let mut seed_ek = [0u8; 32];
-        seed_dk.copy_from_slice(&keypair_seed[..32]);
-        seed_ek.copy_from_slice(&keypair_seed[32..64]);
+        let (seed_dk, seed_ek) = keypair_seed.split_at(32);
 
         // Generate decryption key components using seed_dk
         let mut dk_xof = Shake256Xof::new();
         dk_xof
-            .init_with_domain(&seed_dk, 1)
+            .init_with_domain(seed_dk, 1)
             .map_err(|_| HqcPkeError::HashError)?;
 
-        let mut y: Vec<u64> = vec![0u64; P::VEC_N_SIZE_64];
-        let mut x: Vec<u64> = vec![0u64; P::VEC_N_SIZE_64];
+        let mut y = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
+        let mut x = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
 
         self.vect_sample_fixed_weight1(&mut dk_xof, &mut y, P::OMEGA)?;
         self.vect_sample_fixed_weight1(&mut dk_xof, &mut x, P::OMEGA)?;
@@ -186,7 +185,7 @@ impl<P: HqcParams> HqcPke<P> {
         // Generate encryption key components using seed_ek
         let mut ek_xof = Shake256Xof::new();
         ek_xof
-            .init_with_domain(&seed_ek, 1)
+            .init_with_domain(seed_ek, 1)
             .map_err(|_| HqcPkeError::HashError)?;
 
         let mut h: Vec<u64> = vec![0u64; P::VEC_N_SIZE_64];
@@ -195,7 +194,8 @@ impl<P: HqcParams> HqcPke<P> {
         // Compute s = y*h + x
         let mut s: Vec<u64> = vec![0u64; P::VEC_N_SIZE_64];
         self.vect_mul(&mut s, &y, &h)?;
-        let s_copy = s.clone();
+        // y*h on its own gives y away; only the sum with x is published.
+        let s_copy = Zeroizing::new(s.clone());
         self.vect_add(&mut s, &x, &s_copy, P::VEC_N_SIZE_64)?;
 
         // NIST / reference `ek_kem` wire format: seed_ek (32) ‖ serialized s.
@@ -203,16 +203,14 @@ impl<P: HqcParams> HqcPke<P> {
         // published constant cannot silently zero-pad the tail again.
         let s_len = P::VEC_N_SIZE_BYTES;
         let mut public_key_data: Vec<u8> = vec![0u8; P::PUBLIC_KEY_BYTES];
-        public_key_data[..32].copy_from_slice(&seed_ek);
+        public_key_data[..32].copy_from_slice(seed_ek);
         self.vect_to_bytes(&s, &mut public_key_data[32..32 + s_len])?;
 
         // Create secret key (seed_dk)
-        let secret_key_data = seed_dk;
+        let mut secret_key = HqcPkeSecretKey::new([0u8; 32]);
+        secret_key.data.copy_from_slice(seed_dk);
 
-        Ok((
-            HqcPkePublicKey::new(public_key_data),
-            HqcPkeSecretKey::new(secret_key_data),
-        ))
+        Ok((HqcPkePublicKey::new(public_key_data), secret_key))
     }
 
     /// Encrypt a message using HQC PKE
@@ -231,9 +229,9 @@ impl<P: HqcParams> HqcPke<P> {
         let (h, s) = public_key.parse()?;
 
         // Generate random vectors
-        let mut r1 = vec![0u64; P::VEC_N_SIZE_64];
-        let mut r2 = vec![0u64; P::VEC_N_SIZE_64];
-        let mut e = vec![0u64; P::VEC_N_SIZE_64];
+        let mut r1 = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
+        let mut r2 = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
+        let mut e = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
 
         self.vect_sample_fixed_weight2(&mut theta_xof, &mut r2, P::OMEGA_R)?;
         self.vect_sample_fixed_weight2(&mut theta_xof, &mut e, P::OMEGA_E)?;
@@ -242,7 +240,7 @@ impl<P: HqcParams> HqcPke<P> {
         // Compute u = r1 + r2*h
         let mut u = { vec![0u64; P::VEC_N_SIZE_64] };
         self.vect_mul(&mut u, &r2, &h)?;
-        let u_copy = u.clone();
+        let u_copy = Zeroizing::new(u.clone());
         self.vect_add(&mut u, &r1, &u_copy, P::VEC_N_SIZE_64)?;
 
         // Compute v = C.encode(m) (work directly with u64 arrays)
@@ -252,14 +250,14 @@ impl<P: HqcParams> HqcPke<P> {
         self.concatenated_code.code_encode(&mut v, message)?;
 
         // Compute v = C.encode(m) + Truncate(s*r2 + e)
-        let mut tmp = vec![0u64; P::VEC_N_SIZE_64];
+        let mut tmp = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
         self.vect_mul(&mut tmp, &r2, &s)?;
-        let tmp_copy = tmp.clone();
+        let tmp_copy = Zeroizing::new(tmp.clone());
         self.vect_add(&mut tmp, &e, &tmp_copy, P::VEC_N_SIZE_64)?;
         self.vect_truncate(&mut tmp);
 
         // Do vector addition in the field (add to first VEC_N1N2_SIZE_64 words)
-        let v_copy = v.clone();
+        let v_copy = Zeroizing::new(v.clone());
         self.vect_add(&mut v, &v_copy, &tmp, P::VEC_N1N2_SIZE_64)?;
 
         // Create ciphertext
@@ -281,24 +279,24 @@ impl<P: HqcParams> HqcPke<P> {
         ciphertext: &HqcPkeCiphertext<P>,
     ) -> Result<Vec<u64>, HqcPkeError> {
         // Parse secret key to get y
-        let y = secret_key.parse(self)?;
+        let y = Zeroizing::new(secret_key.parse(self)?);
 
         // Parse ciphertext to get u and v (both as u64 arrays)
         let (u, v_bytes) = ciphertext.parse()?;
 
         // Convert v from bytes to u64 array
-        let mut v = { vec![0u64; P::VEC_N1N2_SIZE_64] };
+        let mut v = Zeroizing::new(vec![0u64; P::VEC_N1N2_SIZE_64]);
         self.bytes_to_vect(&v_bytes, &mut v)?;
 
         // Compute u*y
-        let mut tmp1 = { vec![0u64; P::VEC_N_SIZE_64] };
+        let mut tmp1 = Zeroizing::new(vec![0u64; P::VEC_N_SIZE_64]);
         self.vect_mul(&mut tmp1, &y, &u)?;
 
         // Truncate(u*y)
         self.vect_truncate(&mut tmp1);
 
         // Compute v - Truncate(u*y) (work directly with u64 arrays)
-        let v_copy = v.clone();
+        let v_copy = Zeroizing::new(v.clone());
         self.vect_add(&mut v, &v_copy, &tmp1, P::VEC_N1N2_SIZE_64)?;
 
         // Decode directly from u64 array using concatenated code
@@ -483,8 +481,9 @@ impl<P: HqcParams> HqcPke<P> {
         let seed_bytes = core::cmp::min(input.len(), 32);
         hasher.update(&input[..seed_bytes]);
         hasher.update([I_DOMAIN_SEPARATOR]);
-        let result = hasher.finalize();
+        let mut result = hasher.finalize();
         output.copy_from_slice(&result);
+        zeroize::Zeroize::zeroize(&mut result[..]);
     }
 
     /// Sample fixed weight vector (method 1)
@@ -500,7 +499,7 @@ impl<P: HqcParams> HqcPke<P> {
             *item = 0;
         }
 
-        let mut support = vec![0u32; weight];
+        let mut support = Zeroizing::new(vec![0u32; weight]);
         self.vect_generate_random_support1(xof, &mut support, weight)?;
         self.vect_write_support_to_vector(output, &support, weight);
 
@@ -516,7 +515,7 @@ impl<P: HqcParams> HqcPke<P> {
         weight: usize,
     ) -> Result<(), HqcPkeError> {
         let random_bytes_size = 3 * weight;
-        let mut rand_bytes = vec![0u8; random_bytes_size];
+        let mut rand_bytes = Zeroizing::new(vec![0u8; random_bytes_size]);
         let mut i = 0;
         let mut j = random_bytes_size;
 
@@ -597,7 +596,7 @@ impl<P: HqcParams> HqcPke<P> {
         use subtle::{Choice, ConstantTimeEq, ConstantTimeLess};
 
         let random_bytes_size = 3 * weight;
-        let mut rand_bytes = vec![0u8; random_bytes_size];
+        let mut rand_bytes = Zeroizing::new(vec![0u8; random_bytes_size]);
         let mut i = 0;
         let mut j = random_bytes_size;
 
@@ -646,10 +645,10 @@ impl<P: HqcParams> HqcPke<P> {
         weight: usize,
     ) -> Result<(), HqcPkeError> {
         // Implementation based on reference vector.c vect_generate_random_support2
-        let mut rand_u32 = vec![0u32; weight];
+        let mut rand_u32 = Zeroizing::new(vec![0u32; weight]);
 
         // Get random bytes from XOF using reference-compatible behavior
-        let mut bytes = vec![0u8; weight * 4];
+        let mut bytes = Zeroizing::new(vec![0u8; weight * 4]);
         Self::xof_get_bytes(xof, &mut bytes)?;
 
         // Convert bytes to u32 array (little-endian)
@@ -706,9 +705,9 @@ impl<P: HqcParams> HqcPke<P> {
     ) -> Result<(), HqcPkeError> {
         use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
 
-        let mut rand_u32 = vec![0u32; weight];
+        let mut rand_u32 = Zeroizing::new(vec![0u32; weight]);
 
-        let mut bytes = vec![0u8; weight * 4];
+        let mut bytes = Zeroizing::new(vec![0u8; weight * 4]);
         Self::xof_get_bytes(xof, &mut bytes)?;
 
         for (i, item) in rand_u32.iter_mut().enumerate() {
@@ -754,8 +753,8 @@ impl<P: HqcParams> HqcPke<P> {
     /// Write support to vector
     pub fn vect_write_support_to_vector(&self, v: &mut [u64], support: &[u32], weight: usize) {
         // Precompute index_tab and bit_tab like reference
-        let mut index_tab = vec![0u32; weight];
-        let mut bit_tab = vec![0u64; weight];
+        let mut index_tab = Zeroizing::new(vec![0u32; weight]);
+        let mut bit_tab = Zeroizing::new(vec![0u64; weight]);
 
         for i in 0..weight {
             index_tab[i] = support[i] >> 6;
@@ -790,7 +789,7 @@ impl<P: HqcParams> HqcPke<P> {
             *item = 0;
         }
 
-        let mut support = vec![0u32; weight];
+        let mut support = Zeroizing::new(vec![0u32; weight]);
         self.vect_generate_random_support2(xof, &mut support, weight)?;
         self.vect_write_support_to_vector(output, &support, weight);
 
@@ -1062,11 +1061,26 @@ impl<P: HqcParams> HqcPkePublicKey<P> {
 }
 
 /// HQC PKE Secret Key
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct HqcPkeSecretKey<P: HqcParams> {
     pub data: [u8; 32], // SEED_BYTES
     _params: core::marker::PhantomData<P>,
 }
+
+/// Never prints the secret.
+impl<P: HqcParams> fmt::Debug for HqcPkeSecretKey<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HqcPkeSecretKey").finish_non_exhaustive()
+    }
+}
+
+impl<P: HqcParams> Drop for HqcPkeSecretKey<P> {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.data);
+    }
+}
+
+impl<P: HqcParams> zeroize::ZeroizeOnDrop for HqcPkeSecretKey<P> {}
 
 impl<P: HqcParams> HqcPkeSecretKey<P> {
     pub fn new(data: [u8; 32]) -> Self {
@@ -1076,6 +1090,7 @@ impl<P: HqcParams> HqcPkeSecretKey<P> {
         }
     }
 
+    /// The secret vector `y`. The caller owns it and has to wipe it.
     pub fn parse(&self, pke: &HqcPke<P>) -> Result<Vec<u64>, HqcPkeError> {
         let mut y = { vec![0u64; P::VEC_N_SIZE_64] };
 
@@ -1084,10 +1099,8 @@ impl<P: HqcParams> HqcPkeSecretKey<P> {
             .init_with_domain(&self.data, 1)
             .map_err(|_| HqcPkeError::HashError)?;
 
-        // Generate y and x in the same order as key generation
+        // Key generation draws y first, then x; decryption needs only y.
         pke.vect_sample_fixed_weight1(&mut dk_xof, &mut y, P::OMEGA)?;
-        let mut temp = { vec![0u64; P::VEC_N_SIZE_64] };
-        pke.vect_sample_fixed_weight1(&mut dk_xof, &mut temp, P::OMEGA)?;
 
         Ok(y)
     }

@@ -6,7 +6,6 @@
 
 use core::ops::{Add, Mul, Sub};
 
-#[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
 /// A field element in GF(2)
@@ -16,7 +15,6 @@ use zeroize::Zeroize;
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FieldElement(pub bool);
 
-#[cfg(feature = "zeroize")]
 impl Zeroize for FieldElement {
     fn zeroize(&mut self) {
         self.0 = false;
@@ -197,10 +195,8 @@ mod tests {
         assert_eq!(ra * ra, FieldElement::ONE); // 1 * 1 = 1
     }
 
-    /// `zeroize` is pulled in transitively by the default `random` feature. Verify it actually
-    /// clears the element rather than being a no-op stub.
+    /// Verify it actually clears the element rather than being a no-op stub.
     #[test]
-    #[cfg(feature = "zeroize")]
     fn test_field_element_zeroize() {
         use zeroize::Zeroize;
 

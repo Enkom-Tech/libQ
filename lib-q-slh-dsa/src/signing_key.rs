@@ -25,8 +25,15 @@ use crate::{ParameterSet, PkSeed, Shake, VerifyingKeyLen};
 
 // NewTypes for ensuring hash argument order correctness
 /// Secret key seed for SLH-DSA
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SkSeed<N: ArraySize>(pub(crate) Array<u8, N>);
+
+/// Never prints the secret.
+impl<N: ArraySize> core::fmt::Debug for SkSeed<N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SkSeed").finish_non_exhaustive()
+    }
+}
 
 // Hand-written (not `#[derive(PartialEq)]`) so equality on this secret seed is constant-time:
 // derived `PartialEq` on a byte array is `memcmp`-backed and short-circuits on the first
@@ -64,8 +71,15 @@ impl<N: ArraySize> SkSeed<N> {
 }
 
 /// Secret key PRF for SLH-DSA
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SkPrf<N: ArraySize>(pub(crate) Array<u8, N>);
+
+/// Never prints the secret.
+impl<N: ArraySize> core::fmt::Debug for SkPrf<N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SkPrf").finish_non_exhaustive()
+    }
+}
 
 // Hand-written (not `#[derive(PartialEq)]`) so equality on this secret PRF key is
 // constant-time: derived `PartialEq` on a byte array is `memcmp`-backed and short-circuits on
@@ -632,5 +646,26 @@ mod tests {
     #[test]
     fn fors_mt_sig_implements_constant_time_eq() {
         assert_impls_constant_time_eq::<crate::fors::ForsMTSig<Shake128f>>();
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use hybrid_array::typenum::U16;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", SkSeed::<U16>(Array::default())),
+            "SkSeed { .. }"
+        );
+        assert_eq!(
+            std::format!("{:?}", SkPrf::<U16>(Array::default())),
+            "SkPrf { .. }"
+        );
     }
 }

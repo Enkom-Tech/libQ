@@ -18,6 +18,7 @@
 use alloc::vec::Vec;
 
 use rand_core::{CryptoRng, Rng};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::gadget::{GADGET_LEN, GadgetSampler};
 use super::perturb::PerturbSampler;
@@ -56,12 +57,25 @@ impl PublicMatrix {
 pub struct Trapdoor {
     /// `R[i][j]`, short Gaussian (`MBAR × GADGET_LEN`, heap-allocated: at `N = 1024` each `Rq` is
     /// 8 KiB, so the full matrix is multi-MiB and must not live on the stack).
-    pub r: Vec<Vec<Rq>>,
+    r: Vec<Vec<Rq>>,
     /// Output Gaussian width `s` for preimages.
     pub width: f64,
     gadget: GadgetSampler,
     perturb: PerturbSampler,
 }
+
+/// `r` is the issuer's signing secret.
+impl Drop for Trapdoor {
+    fn drop(&mut self) {
+        for row in &mut self.r {
+            for entry in row {
+                entry.coeffs.zeroize();
+            }
+        }
+    }
+}
+
+impl ZeroizeOnDrop for Trapdoor {}
 
 /// `g_j = 2^j` as a constant ring element.
 #[must_use]
@@ -89,7 +103,8 @@ pub fn trapdoor_gen<R: CryptoRng + Rng>(
     // R: MBAR × k short Gaussian (heap). Resample if the perturbation covariance is not PD for
     // `width` (a rare large draw); the trapdoor is valid for any short R that admits the sampler.
     let (r, perturb) = loop {
-        let mut r: Vec<Vec<Rq>> = Vec::with_capacity(MBAR);
+        // A rejected draw is wiped too.
+        let mut r: Zeroizing<Vec<Vec<Rq>>> = Zeroizing::new(Vec::with_capacity(MBAR));
         for _ in 0..MBAR {
             let mut row = Vec::with_capacity(GADGET_LEN);
             for _ in 0..GADGET_LEN {
@@ -98,7 +113,7 @@ pub fn trapdoor_gen<R: CryptoRng + Rng>(
             r.push(row);
         }
         if let Some(perturb) = PerturbSampler::new(&r, width, gadget_width) {
-            break (r, perturb);
+            break (core::mem::take(&mut *r), perturb);
         }
     };
 
@@ -157,14 +172,14 @@ impl Trapdoor {
         let mut br = super::rngbuf::BufRng::new(rng);
         let rng = &mut br;
         // 1. Perturbation p (covariance s²I − s_g²[R;I][R;I]^*).
-        let p = self.perturb.sample(rng);
+        let p = Zeroizing::new(self.perturb.sample(rng));
         // 2. Coset target v = u − A·p.
-        let ap = public.apply(&p);
-        let v = ring_sub(u, &ap);
+        let ap = Zeroizing::new(public.apply(&p));
+        let v = Zeroizing::new(ring_sub(u, &ap));
         // 3. Gadget preimage z with g·z = v (per coefficient).
-        let z = self.gadget_preimage(rng, &v);
+        let z = Zeroizing::new(self.gadget_preimage(rng, &v));
         // 4. x = p + [R;I]·z.
-        let stack = self.apply_r_stack(&z);
+        let stack = Zeroizing::new(self.apply_r_stack(&z));
         p.iter()
             .zip(stack.iter())
             .map(|(pi, si)| ring_add(pi, si))
@@ -178,10 +193,11 @@ impl Trapdoor {
         use super::ring::{N, poly_from_i64};
 
         // For each ring coefficient position, sample a k-vector; assemble k ring elements.
-        let mut digits: Vec<[i64; N]> = alloc::vec![[0i64; N]; GADGET_LEN];
-        let v_coeffs = super::ring::centered_coeffs(v);
+        let mut digits: Zeroizing<Vec<[i64; N]>> =
+            Zeroizing::new(alloc::vec![[0i64; N]; GADGET_LEN]);
+        let v_coeffs = Zeroizing::new(super::ring::centered_coeffs(v));
         for (coeff_idx, &vc) in v_coeffs.iter().enumerate() {
-            let z = self.gadget.sample_coset(rng, vc);
+            let z = Zeroizing::new(self.gadget.sample_coset(rng, vc));
             for (g_idx, &zi) in z.iter().enumerate() {
                 digits[g_idx][coeff_idx] = zi;
             }

@@ -23,10 +23,10 @@ fn kem_encapsulation_rng(randomness: Option<&[u8]>) -> Result<lib_q_random::LibQ
 
     match randomness {
         Some(seed) => {
-            let mut entropy = [0u8; 48];
+            let mut entropy = Zeroizing::new([0u8; 48]);
             let n = core::cmp::min(seed.len(), 48);
             entropy[..n].copy_from_slice(&seed[..n]);
-            Ok(create_shake256_prng_rng(entropy))
+            Ok(create_shake256_prng_rng(*entropy))
         }
         None => lib_q_random::LibQRng::new_secure().map_err(|_| Error::InternalError {
             operation: String::from("RNG initialization"),

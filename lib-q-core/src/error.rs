@@ -622,7 +622,7 @@ impl From<wasm_bindgen::JsValue> for Error {
 }
 
 /// Security levels supported by lib-Q
-pub const SECURITY_LEVELS: &[u32] = &[1, 3, 4, 5];
+pub const SECURITY_LEVELS: &[u32] = &[1, 2, 3, 4, 5];
 
 /// Get supported security levels as a Vec (for Error construction)
 #[cfg(feature = "alloc")]
@@ -688,10 +688,11 @@ mod tests {
     #[test]
     fn test_security_levels() {
         assert!(is_supported_security_level(1));
+        assert!(is_supported_security_level(2));
         assert!(is_supported_security_level(3));
         assert!(is_supported_security_level(4));
         assert!(is_supported_security_level(5));
-        assert!(!is_supported_security_level(2));
+        assert!(!is_supported_security_level(0));
         assert!(!is_supported_security_level(6));
     }
 }

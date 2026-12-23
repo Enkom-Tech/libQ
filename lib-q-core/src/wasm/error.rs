@@ -141,6 +141,30 @@ pub fn secure_serialize<T: serde::Serialize>(value: &T) -> Result<JsValue, JsVal
     }
 }
 
+/// The `{ public_key: { data }, secret_key: { data } }` object a key pair is handed to
+/// JavaScript as. The secret key types implement no `serde` traits; this API exports the secret
+/// on purpose.
+#[cfg(feature = "wasm")]
+pub(crate) fn serialize_keypair<P: serde::Serialize>(
+    public_key: &P,
+    secret_key: &[u8],
+) -> Result<JsValue, JsValue> {
+    #[derive(serde::Serialize)]
+    struct Keypair<'a, P> {
+        public_key: &'a P,
+        secret_key: SecretKey<'a>,
+    }
+    #[derive(serde::Serialize)]
+    struct SecretKey<'a> {
+        data: &'a [u8],
+    }
+
+    secure_serialize(&Keypair {
+        public_key,
+        secret_key: SecretKey { data: secret_key },
+    })
+}
+
 /// Secure WASM deserialization helper
 ///
 /// This function provides secure deserialization that:

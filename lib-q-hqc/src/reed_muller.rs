@@ -10,6 +10,8 @@
 use alloc::vec;
 use core::fmt;
 
+use zeroize::Zeroizing;
+
 use crate::params::HqcParams;
 
 /// Reed-Muller codeword representation (128 bits = 16 bytes = 4 32-bit words)
@@ -19,6 +21,13 @@ use crate::params::HqcParams;
 pub struct RmCodeword {
     /// Byte-wise access (16 bytes)
     pub u8: [u8; 16],
+}
+
+/// Codewords carry the message, so the buffers of them are wiped.
+impl zeroize::Zeroize for RmCodeword {
+    fn zeroize(&mut self) {
+        self.u8.zeroize();
+    }
 }
 
 impl RmCodeword {
@@ -94,7 +103,7 @@ impl<P: HqcParams> ReedMuller<P> {
 
         // Convert byte array to rm_codeword_t array for processing
         let num_codewords = P::N1 * multiplicity;
-        let mut code_array = vec![RmCodeword::new(); num_codewords];
+        let mut code_array = Zeroizing::new(vec![RmCodeword::new(); num_codewords]);
 
         // Encode each byte of the message as per reference implementation
         for (i, &byte) in message.iter().enumerate() {
@@ -143,7 +152,7 @@ impl<P: HqcParams> ReedMuller<P> {
 
         // Convert byte array to rm_codeword_t array for processing
         let num_codewords = P::N1 * multiplicity;
-        let mut code_array = vec![RmCodeword::new(); num_codewords];
+        let mut code_array = Zeroizing::new(vec![RmCodeword::new(); num_codewords]);
 
         // Convert from byte array
         for (i, codeword_struct) in code_array.iter_mut().enumerate() {
@@ -158,7 +167,7 @@ impl<P: HqcParams> ReedMuller<P> {
         // Decode each byte as per reference implementation
         for i in 0..P::N1 {
             // Collect the codewords
-            let mut expanded = [0i16; 128];
+            let mut expanded = Zeroizing::new([0i16; 128]);
             let start_idx = i * multiplicity;
             let end_idx = start_idx + multiplicity;
             if end_idx <= code_array.len() {
@@ -168,7 +177,7 @@ impl<P: HqcParams> ReedMuller<P> {
             }
 
             // Apply hadamard transform - exact match to reference
-            let mut transform = [0i16; 128];
+            let mut transform = Zeroizing::new([0i16; 128]);
             self.hadamard_transform(&expanded, &mut transform);
 
             // Fix the first entry to get the half Hadamard transform
@@ -203,7 +212,7 @@ impl<P: HqcParams> ReedMuller<P> {
         // For no_std, we need to use fixed-size arrays
         // This is a simplified version that works with the available memory
         let num_codewords = P::N1 * multiplicity;
-        let mut code_array = [RmCodeword::new(); 1000]; // Fixed size array
+        let mut code_array = Zeroizing::new([RmCodeword::new(); 1000]); // Fixed size array
 
         if num_codewords > code_array.len() {
             return Err(ReedMullerError::InvalidCodewordLength);
@@ -259,7 +268,7 @@ impl<P: HqcParams> ReedMuller<P> {
 
         // For no_std, we need to use fixed-size arrays
         let num_codewords = P::N1 * multiplicity;
-        let mut code_array = [RmCodeword::new(); 1000]; // Fixed size array
+        let mut code_array = Zeroizing::new([RmCodeword::new(); 1000]); // Fixed size array
 
         if num_codewords > code_array.len() {
             return Err(ReedMullerError::InvalidCodewordLength);
@@ -281,7 +290,7 @@ impl<P: HqcParams> ReedMuller<P> {
         // Decode each byte as per reference implementation
         for i in 0..P::N1 {
             // Collect the codewords
-            let mut expanded = [0i16; 128];
+            let mut expanded = Zeroizing::new([0i16; 128]);
             let start_idx = i * multiplicity;
             let end_idx = start_idx + multiplicity;
             if end_idx <= num_codewords {
@@ -291,7 +300,7 @@ impl<P: HqcParams> ReedMuller<P> {
             }
 
             // Apply hadamard transform - exact match to reference
-            let mut transform = [0i16; 128];
+            let mut transform = Zeroizing::new([0i16; 128]);
             self.hadamard_transform(&expanded, &mut transform);
 
             // Fix the first entry to get the half Hadamard transform

@@ -12,7 +12,6 @@ use alloc::vec;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
-#[cfg(feature = "zeroize")]
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::hqc_pke::{HqcPke, HqcPkeCiphertext, HqcPkeError, HqcPkePublicKey, HqcPkeSecretKey};
@@ -70,26 +69,23 @@ impl<P: HqcParams> HqcKem<P> {
             return Err(HqcKemError::InvalidInput);
         }
 
-        let mut seed_kem_array = [0u8; 48];
+        let mut seed_kem_array = Zeroizing::new([0u8; 48]);
         seed_kem_array.copy_from_slice(&seed_kem[..48]);
 
         // NIST `.req`/`.rsp` `seed` is 48 bytes: `seedKEM` (32) || `m` (16) for encaps KAT.
-        let mut seed_kem_32 = [0u8; 32];
-        seed_kem_32.copy_from_slice(&seed_kem_array[..32]);
-
         let mut ctx_kem = Shake256Xof::new();
         ctx_kem
-            .init_with_domain(&seed_kem_32, 1) // HQC_XOF_DOMAIN = 1
+            .init_with_domain(&seed_kem_array[..32], 1) // HQC_XOF_DOMAIN = 1
             .map_err(|_| HqcKemError::HashError)?;
 
-        let mut seed_pke = [0u8; 32];
+        let mut seed_pke = Zeroizing::new([0u8; 32]);
         ctx_kem
-            .squeeze(&mut seed_pke)
+            .squeeze(&mut *seed_pke)
             .map_err(|_| HqcKemError::HashError)?;
 
         // `sigma` is `PARAM_SECURITY_BYTES` wide, which is per-level (16/24/32 = `P::K`), not a
         // fixed 16. Held in a 32-byte buffer whose first `P::K` bytes are the live value.
-        let mut sigma = [0u8; MAX_SECURITY_BYTES];
+        let mut sigma = Zeroizing::new([0u8; MAX_SECURITY_BYTES]);
         ctx_kem
             .squeeze(&mut sigma[..P::K])
             .map_err(|_| HqcKemError::HashError)?;
@@ -100,7 +96,7 @@ impl<P: HqcParams> HqcKem<P> {
             .map_err(HqcKemError::PkeError)?;
 
         let kem_public_key = HqcKemPublicKey::new(ek_pke.clone());
-        let kem_secret_key = HqcKemSecretKey::new(ek_pke, dk_pke, sigma, seed_kem_array);
+        let kem_secret_key = HqcKemSecretKey::new(ek_pke, dk_pke, *sigma, *seed_kem_array);
 
         Ok((kem_public_key, kem_secret_key))
     }
@@ -115,11 +111,11 @@ impl<P: HqcParams> HqcKem<P> {
         rng: &mut R,
     ) -> Result<(HqcKemPublicKey<P>, HqcKemSecretKey<P>), HqcKemError> {
         // Sample seed_kem (48 bytes for KAT compatibility)
-        let mut seed_kem = [0u8; 48];
-        rng.fill_bytes(&mut seed_kem);
+        let mut seed_kem = Zeroizing::new([0u8; 48]);
+        rng.fill_bytes(&mut *seed_kem);
 
         // Use the same approach as keygen_with_seed
-        self.keygen_with_seed(&seed_kem)
+        self.keygen_with_seed(&*seed_kem)
     }
 
     /// Encapsulate with caller-supplied `m` and `salt` (NIST KEM KAT / deterministic harness).
@@ -140,46 +136,22 @@ impl<P: HqcParams> HqcKem<P> {
         let mut hash_ek_kem = [0u8; 32]; // SEED_BYTES
         self.hash_h(&mut hash_ek_kem, public_key.as_bytes())?;
 
-        let mut k_theta = [0u8; 64]; // SHARED_SECRET_BYTES + SEED_BYTES
-        self.hash_g(&mut k_theta, &hash_ek_kem, m, salt.as_ref())?;
-
-        let mut theta = [0u8; 32]; // SEED_BYTES
-        theta.copy_from_slice(&k_theta[32..]);
+        let mut k_theta = Zeroizing::new([0u8; 64]); // SHARED_SECRET_BYTES + SEED_BYTES
+        self.hash_g(&mut *k_theta, &hash_ek_kem, m, salt.as_ref())?;
+        let (k, theta) = k_theta.split_at(32);
 
         // Encrypt using PKE
+        let m_words = Zeroizing::new(self.bytes_to_u64_array(m));
         let c_pke = self
             .pke
-            .encrypt(
-                public_key.pke_public_key(),
-                &self.bytes_to_u64_array(m),
-                &theta,
-            )
+            .encrypt(public_key.pke_public_key(), &m_words, theta)
             .map_err(HqcKemError::PkeError)?;
 
         // Create KEM ciphertext
         let kem_ciphertext = HqcKemCiphertext::new(c_pke, *salt);
 
-        // Create shared secret (clear transient stack buffers when zeroize is enabled)
-        #[cfg(feature = "zeroize")]
-        let kem_shared_secret = {
-            let mut shared_secret = Zeroizing::new([0u8; 32]);
-            shared_secret.copy_from_slice(&k_theta[..32]);
-            HqcKemSharedSecret::new(*shared_secret)
-        };
-        #[cfg(not(feature = "zeroize"))]
-        let kem_shared_secret = {
-            let mut shared_secret = [0u8; 32]; // SHARED_SECRET_BYTES
-            shared_secret.copy_from_slice(&k_theta[..32]);
-            HqcKemSharedSecret::new(shared_secret)
-        };
-
-        #[cfg(feature = "zeroize")]
-        {
-            use zeroize::Zeroize;
-            hash_ek_kem.zeroize();
-            k_theta.zeroize();
-            theta.zeroize();
-        }
+        let mut kem_shared_secret = HqcKemSharedSecret::new([0u8; 32]);
+        kem_shared_secret.data.copy_from_slice(k);
 
         Ok((kem_ciphertext, kem_shared_secret))
     }
@@ -192,18 +164,11 @@ impl<P: HqcParams> HqcKem<P> {
     ) -> Result<(HqcKemCiphertext<P>, HqcKemSharedSecret<P>), HqcKemError> {
         // `m` carries all of the shared secret's entropy, so it is sampled at the full
         // per-level `PARAM_SECURITY_BYTES` (= `P::K`), not a fixed 16 bytes.
-        let mut m = [0u8; MAX_SECURITY_BYTES];
+        let mut m = Zeroizing::new([0u8; MAX_SECURITY_BYTES]);
         rng.fill_bytes(&mut m[..P::K]);
         let mut salt = [0u8; 16];
         rng.fill_bytes(&mut salt);
-        let result = self.encapsulate_with_m_salt(public_key, &m[..P::K], &salt);
-        #[cfg(feature = "zeroize")]
-        {
-            use zeroize::Zeroize;
-            m.zeroize();
-            salt.zeroize();
-        }
-        result
+        self.encapsulate_with_m_salt(public_key, &m[..P::K], &salt)
     }
 
     /// Decapsulate a shared secret using HQC KEM
@@ -212,75 +177,60 @@ impl<P: HqcParams> HqcKem<P> {
         secret_key: &HqcKemSecretKey<P>,
         ciphertext: &HqcKemCiphertext<P>,
     ) -> Result<HqcKemSharedSecret<P>, HqcKemError> {
-        // Parse secret key
-        let (ek_pke, dk_pke, sigma, _seed_kem) = secret_key.parse();
+        // Borrowed, not copied out: nothing here to wipe.
+        let ek_pke = &secret_key.ek_pke;
+        let sigma = &secret_key.sigma[..P::K];
 
         // Parse ciphertext
         let (c_pke, salt) = ciphertext.parse();
 
         // Compute message m_prime
-        let mut m_prime = self
-            .pke
-            .decrypt(&dk_pke, &c_pke)
-            .map_err(HqcKemError::PkeError)?;
+        let m_prime = Zeroizing::new(
+            self.pke
+                .decrypt(&secret_key.dk_pke, &c_pke)
+                .map_err(HqcKemError::PkeError)?,
+        );
 
         // Compute shared key K_prime and ciphertext c_kem_prime
         let mut hash_ek_kem = [0u8; 32]; // SEED_BYTES
         self.hash_h(&mut hash_ek_kem, ek_pke.as_bytes())?;
 
-        let mut k_theta_prime = [0u8; 64]; // SHARED_SECRET_BYTES + SEED_BYTES
-        self.hash_g(
-            &mut k_theta_prime,
-            &hash_ek_kem,
-            &self.u64_array_to_message_bytes(&m_prime),
-            &salt,
-        )?;
-
-        let mut theta_prime = [0u8; 32]; // SEED_BYTES
-        theta_prime.copy_from_slice(&k_theta_prime[32..]);
+        let mut k_theta_prime = Zeroizing::new([0u8; 64]); // SHARED_SECRET_BYTES + SEED_BYTES
+        let m_prime_bytes = Zeroizing::new(self.u64_array_to_message_bytes(&m_prime));
+        self.hash_g(&mut *k_theta_prime, &hash_ek_kem, &m_prime_bytes, &salt)?;
+        let (k_prime, theta_prime) = k_theta_prime.split_at(32);
 
         // Re-encrypt to verify
-        let c_pke_prime = self
-            .pke
-            .encrypt(&ek_pke, &m_prime, &theta_prime)
-            .map_err(HqcKemError::PkeError)?;
-
-        // Create re-encrypted KEM ciphertext with same salt
-        let c_kem_prime = HqcKemCiphertext::new(c_pke_prime.clone(), salt);
+        let c_pke_prime = Zeroizing::new(
+            self.pke
+                .encrypt(ek_pke, &m_prime, theta_prime)
+                .map_err(HqcKemError::PkeError)?
+                .data,
+        );
 
         // Compute rejection key K_bar (following reference implementation order)
-        let mut k_bar = [0u8; 32]; // SHARED_SECRET_BYTES
-        self.hash_j(&mut k_bar, &hash_ek_kem, &sigma[..P::K], ciphertext)?;
+        let mut k_bar = Zeroizing::new([0u8; 32]); // SHARED_SECRET_BYTES
+        self.hash_j(&mut *k_bar, &hash_ek_kem, sigma, ciphertext)?;
 
-        // Compare ciphertexts c'KEM with cKEM (following 2025 specification)
-        // Compare full ciphertexts: (c'PKE, salt') with (cPKE, salt)
-        let c_kem_bytes = ciphertext.as_bytes();
-        let c_kem_prime_bytes = c_kem_prime.as_bytes();
+        // Compare ciphertexts c'KEM with cKEM (following 2025 specification). Both carry the
+        // same salt, so only the PKE parts can differ.
+        let c_len = P::VEC_N_SIZE_BYTES + P::VEC_N1N2_SIZE_BYTES;
+        let c_bytes = &c_pke.data[..c_len];
+        let c_prime_bytes = &c_pke_prime[..c_len];
+
+        let mut kem_shared_secret = HqcKemSharedSecret::new([0u8; 32]);
 
         #[cfg(feature = "hardened")]
-        let kem_shared_secret = {
+        {
             use subtle::ConstantTimeEq;
-            let equal = c_kem_bytes.ct_eq(&c_kem_prime_bytes);
-            #[cfg(feature = "zeroize")]
-            {
-                let mut k_prime = Zeroizing::new([0u8; 32]);
-                k_prime.copy_from_slice(&k_theta_prime[..32]);
-                let out = select_shared_secret_ct(equal, &k_prime, &k_bar);
-                HqcKemSharedSecret::new(out)
-            }
-            #[cfg(not(feature = "zeroize"))]
-            {
-                let mut k_prime = [0u8; 32];
-                k_prime.copy_from_slice(&k_theta_prime[..32]);
-                let out = select_shared_secret_ct(equal, &k_prime, &k_bar);
-                HqcKemSharedSecret::new(out)
-            }
-        };
+            let equal = c_bytes.ct_eq(c_prime_bytes);
+            select_shared_secret_ct(equal, k_prime, &k_bar, &mut kem_shared_secret.data);
+        }
 
         #[cfg(not(feature = "hardened"))]
-        let kem_shared_secret = {
+        {
             let mut result = 0u8;
-            result |= self.vect_compare(&c_kem_bytes, &c_kem_prime_bytes, c_kem_bytes.len());
+            result |= self.vect_compare(c_bytes, c_prime_bytes, c_len);
             // Constant-time normalisation matching the reference implementation:
             //   result = (uint8_t)(-((int16_t)result) >> 15)
             // Maps 0 → 0x00, any non-zero → 0xFF.
@@ -291,34 +241,9 @@ impl<P: HqcParams> HqcKem<P> {
             //         0x00 = mismatch (select k_bar).
             result = !result;
 
-            #[cfg(feature = "zeroize")]
-            {
-                let mut k_prime = Zeroizing::new([0u8; 32]);
-                k_prime.copy_from_slice(&k_theta_prime[..32]);
-                for i in 0..32 {
-                    k_prime[i] = (k_prime[i] & result) ^ (k_bar[i] & !result);
-                }
-                HqcKemSharedSecret::new(*k_prime)
+            for (i, out) in kem_shared_secret.data.iter_mut().enumerate() {
+                *out = (k_prime[i] & result) ^ (k_bar[i] & !result);
             }
-            #[cfg(not(feature = "zeroize"))]
-            {
-                let mut k_prime = [0u8; 32]; // SHARED_SECRET_BYTES
-                k_prime.copy_from_slice(&k_theta_prime[..32]);
-                for i in 0..32 {
-                    k_prime[i] = (k_prime[i] & result) ^ (k_bar[i] & !result);
-                }
-                HqcKemSharedSecret::new(k_prime)
-            }
-        };
-
-        #[cfg(feature = "zeroize")]
-        {
-            use zeroize::Zeroize;
-            hash_ek_kem.zeroize();
-            k_theta_prime.zeroize();
-            theta_prime.zeroize();
-            k_bar.zeroize();
-            m_prime.zeroize();
         }
 
         Ok(kem_shared_secret)
@@ -357,8 +282,9 @@ impl<P: HqcParams> HqcKem<P> {
         hasher.update(m);
         hasher.update(salt);
         hasher.update([G_DOMAIN_SEPARATOR]);
-        let result = hasher.finalize();
+        let mut result = hasher.finalize();
         output.copy_from_slice(&result);
+        result[..].zeroize();
         Ok(())
     }
 
@@ -381,8 +307,9 @@ impl<P: HqcParams> HqcKem<P> {
         hasher.update(sigma);
         hasher.update(ciphertext_bytes);
         hasher.update([J_DOMAIN_SEPARATOR]);
-        let result = hasher.finalize();
+        let mut result = hasher.finalize();
         output.copy_from_slice(&result);
+        result[..].zeroize();
         Ok(())
     }
 
@@ -450,7 +377,7 @@ impl<P: HqcParams> HqcKemPublicKey<P> {
 }
 
 /// HQC KEM Secret Key
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HqcKemSecretKey<P: HqcParams> {
     ek_pke: HqcPkePublicKey<P>,
     dk_pke: HqcPkeSecretKey<P>,
@@ -459,6 +386,23 @@ pub struct HqcKemSecretKey<P: HqcParams> {
     sigma: [u8; MAX_SECURITY_BYTES],
     seed_kem: [u8; 48], // KAT seed (48 bytes for compatibility)
 }
+
+/// Never prints the secret.
+impl<P: HqcParams> fmt::Debug for HqcKemSecretKey<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HqcKemSecretKey").finish_non_exhaustive()
+    }
+}
+
+/// `dk_pke` wipes itself; these are the other two secrets.
+impl<P: HqcParams> Drop for HqcKemSecretKey<P> {
+    fn drop(&mut self) {
+        self.sigma.zeroize();
+        self.seed_kem.zeroize();
+    }
+}
+
+impl<P: HqcParams> ZeroizeOnDrop for HqcKemSecretKey<P> {}
 
 /// Constant-time over the secret fields.
 ///
@@ -497,6 +441,11 @@ impl<P: HqcParams> HqcKemSecretKey<P> {
             sigma,
             seed_kem,
         }
+    }
+
+    /// The public half, without the copies of the secrets that [`Self::parse`] makes.
+    pub(crate) fn ek_pke(&self) -> &HqcPkePublicKey<P> {
+        &self.ek_pke
     }
 
     pub fn parse(
@@ -567,9 +516,9 @@ impl<P: HqcParams> HqcKemSecretKey<P> {
         }
         let seed_wire = lib_q_types::hqc::KEM_SEED_KEM_WIRE_BYTES;
         let ek_bytes = &bytes[..P::PUBLIC_KEY_BYTES];
-        let mut dk = [0u8; 32];
+        let mut dk = Zeroizing::new([0u8; 32]);
         dk.copy_from_slice(&bytes[P::PUBLIC_KEY_BYTES..P::PUBLIC_KEY_BYTES + 32]);
-        let mut sigma = [0u8; MAX_SECURITY_BYTES];
+        let mut sigma = Zeroizing::new([0u8; MAX_SECURITY_BYTES]);
         sigma[..P::K]
             .copy_from_slice(&bytes[P::PUBLIC_KEY_BYTES + 32..P::PUBLIC_KEY_BYTES + 32 + P::K]);
         let seed_bytes = &bytes[P::PUBLIC_KEY_BYTES + 32 + P::K..];
@@ -577,25 +526,24 @@ impl<P: HqcParams> HqcKemSecretKey<P> {
             return Err(HqcKemError::InvalidKey);
         }
         let ek_pke = HqcPkePublicKey::new(ek_bytes.to_vec());
-        let dk_pke = HqcPkeSecretKey::new(dk);
-        let mut seed_kem = [0u8; 48];
+        let dk_pke = HqcPkeSecretKey::new(*dk);
+        let mut seed_kem = Zeroizing::new([0u8; 48]);
         seed_kem[..seed_wire].copy_from_slice(seed_bytes);
-        Ok(Self::new(ek_pke, dk_pke, sigma, seed_kem))
+        Ok(Self::new(ek_pke, dk_pke, *sigma, *seed_kem))
     }
 }
 
 #[cfg(feature = "hardened")]
 fn select_shared_secret_ct(
     equal: subtle::Choice,
-    k_prime: &[u8; 32],
+    k_prime: &[u8],
     k_bar: &[u8; 32],
-) -> [u8; 32] {
+    out: &mut [u8; 32],
+) {
     use subtle::ConditionallySelectable;
-    let mut out = [0u8; 32];
     for i in 0..32 {
         out[i] = u8::conditional_select(&k_bar[i], &k_prime[i], equal);
     }
-    out
 }
 
 /// HQC KEM Ciphertext
@@ -627,10 +575,17 @@ impl<P: HqcParams> HqcKemCiphertext<P> {
 }
 
 /// HQC KEM Shared Secret
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct HqcKemSharedSecret<P: HqcParams> {
     data: [u8; 32], // SHARED_SECRET_BYTES
     _params: core::marker::PhantomData<P>,
+}
+
+/// Never prints the secret.
+impl<P: HqcParams> fmt::Debug for HqcKemSharedSecret<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HqcKemSharedSecret").finish_non_exhaustive()
+    }
 }
 
 /// Constant-time. A shared secret is exactly what an attacker wants to confirm by guessing, so a
@@ -663,14 +618,18 @@ impl<P: HqcParams> HqcKemSharedSecret<P> {
     }
 }
 
-#[cfg(feature = "zeroize")]
 impl<P: HqcParams> Zeroize for HqcKemSharedSecret<P> {
     fn zeroize(&mut self) {
         self.data.zeroize();
     }
 }
 
-#[cfg(feature = "zeroize")]
+impl<P: HqcParams> Drop for HqcKemSharedSecret<P> {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
 impl<P: HqcParams> ZeroizeOnDrop for HqcKemSharedSecret<P> {}
 
 /// HQC KEM error types
@@ -958,5 +917,37 @@ mod tests {
 
         let converted: HqcKemError = HqcPkeError::HashError.into();
         assert_eq!(converted, HqcKemError::PkeError(HqcPkeError::HashError));
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+    use crate::params::Hqc1Params;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!(
+                "{:?}",
+                HqcKemSecretKey::<Hqc1Params> {
+                    ek_pke: HqcPkePublicKey::new(std::vec![0xA5; 8]),
+                    dk_pke: HqcPkeSecretKey::new([0xA5; 32]),
+                    sigma: [0xA5; MAX_SECURITY_BYTES],
+                    seed_kem: [0xA5; 48],
+                }
+            ),
+            "HqcKemSecretKey { .. }"
+        );
+        assert_eq!(
+            std::format!("{:?}", HqcPkeSecretKey::<Hqc1Params>::new([0xA5; 32])),
+            "HqcPkeSecretKey { .. }"
+        );
+        assert_eq!(
+            std::format!("{:?}", HqcKemSharedSecret::<Hqc1Params>::new([0xA5; 32])),
+            "HqcKemSharedSecret { .. }"
+        );
     }
 }

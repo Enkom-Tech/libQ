@@ -240,10 +240,10 @@ impl<K: ArraySize> Zeroize for PolynomialVector<K> {
     }
 }
 
-impl<K: ArraySize> Add<PolynomialVector<K>> for PolynomialVector<K> {
+impl<K: ArraySize> Add<&PolynomialVector<K>> for &PolynomialVector<K> {
     type Output = PolynomialVector<K>;
 
-    fn add(self, rhs: PolynomialVector<K>) -> PolynomialVector<K> {
+    fn add(self, rhs: &PolynomialVector<K>) -> PolynomialVector<K> {
         PolynomialVector(
             self.0
                 .iter()

@@ -11,6 +11,7 @@ use lib_q_poseidon::poseidon2_baby_bear::WIDTH;
 use lib_q_stark_baby_bear::BabyBear;
 use lib_q_stark_field::{Field, PrimeCharacteristicRing, PrimeField32};
 use lib_q_stark_matrix::dense::RowMajorMatrix;
+use zeroize::Zeroize;
 
 use crate::air::anon_hash_v1::{
     ATTR_CELLS_V1, CTX_CELLS_V1, ISSUER_CELLS_V1, PERMS_PER_HASH, T_CELLS_V1, dom_v1, hash_v1_perms,
@@ -60,10 +61,11 @@ pub struct V1Witness {
     pub siblings: Vec<WideDigestBb>,
 }
 
-/// Overwrite secret cells and keep the compiler from eliding the stores.
-pub(crate) fn scrub_cells(cells: &mut [BabyBear]) {
+/// Overwrite secret field cells and keep the compiler from eliding the stores (the field types
+/// have no `Zeroize`).
+pub(crate) fn scrub_cells<T: Copy + Default>(cells: &mut [T]) {
     for c in cells.iter_mut() {
-        *c = BabyBear::default();
+        *c = T::default();
     }
     core::hint::black_box(cells);
 }
@@ -72,11 +74,11 @@ impl Drop for V1Witness {
     fn drop(&mut self) {
         scrub_cells(&mut self.t);
         scrub_cells(&mut self.attrs);
-        self.ctr = 0;
+        self.ctr.zeroize();
         for s in &mut self.siblings {
             scrub_cells(s);
         }
-        self.path_bits.fill(false);
+        self.path_bits.zeroize();
     }
 }
 

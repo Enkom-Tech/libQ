@@ -30,7 +30,7 @@ rand = { workspace = true, features = ["std", "thread_rng"] }
 default = ["alloc", "std"]
 # `alloc` gates the primitive itself (`split`/`reconstruct` and their GF(2^8) arithmetic), which
 # needs a heap. `Share`/`ShamirError` compile with neither `alloc` nor `std`.
-alloc = []
+alloc = ["zeroize/alloc"]
 std = ["alloc"]
 # Convenience alias for embedded targets. `#![no_std]` follows `not(feature = "std")` (see
 # src/lib.rs), so `--no-default-features` alone is already a no_std build; this just also pulls

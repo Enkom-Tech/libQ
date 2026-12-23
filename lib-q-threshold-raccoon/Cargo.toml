@@ -17,7 +17,7 @@ ignored = [
 ]
 
 [dependencies]
-lib-q-dkg = { path = "../lib-q-dkg", version = "0.1.0-rc.1", default-features = false, features = ["std", "random"] }
+lib-q-dkg = { path = "../lib-q-dkg", version = "0.1.0-rc.1", default-features = false, features = ["std", "random", "zeroize"] }
 lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
 zeroize = { workspace = true, default-features = false, features = ["alloc"] }
 # Used for the round-2 commitment-opening comparison, which must not short-circuit.
@@ -25,7 +25,7 @@ subtle = { workspace = true }
 rand_core = { workspace = true }
 # wasm-only optional dependencies (pulled in by the `wasm` feature).
 lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", optional = true, default-features = false }
-lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true, default-features = false, features = ["std"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = true, default-features = false, features = ["std", "zeroize"] }
 wasm-bindgen = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true, features = ["std"] }
 serde-wasm-bindgen = { workspace = true, optional = true }

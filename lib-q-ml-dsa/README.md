@@ -22,6 +22,12 @@ Parts of the portable and AVX2 field/NTT and related paths are amenable to forma
 | `fips-mode` | Stricter FIPS-oriented behavior flag (see source/docs). |
 | `wasm` | Browser/Node bindings (`src/wasm.rs`, needs `mldsa65`): `generateKeyPair` / `sign` / `verify`, real secure RNG, `Uint8Array` secrets from `zeroize::Zeroizing` buffers. Gated in `scripts/wasm-size-check.sh`. |
 
+## Zeroization and default features
+
+The default features include `zeroize`: signing keys are cleared on drop, and the seeds, SHAKE states
+and sampling buffers of key generation and signing are cleared after use. With
+`default-features = false` none of this happens unless you enable `zeroize` (or `hardened`) yourself.
+
 ## Related workspace crates
 
 - [**lib-q-ring**](../lib-q-ring) — negacyclic NTT / polynomial layer.

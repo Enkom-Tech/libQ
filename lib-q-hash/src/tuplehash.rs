@@ -169,6 +169,7 @@ macro_rules! impl_tuplehash {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $name {}
 
         // Implement Default trait

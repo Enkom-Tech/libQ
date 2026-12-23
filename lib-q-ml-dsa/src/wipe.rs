@@ -4,19 +4,19 @@
 //! implies it): without the feature these are no-ops and cost nothing.
 //!
 //! Every wipe funnels through here (and through `Sponge`'s / `KeccakStateX4`'s `Drop`) so that a
-//! test can observe them: under `cfg(test)` each wipe is recorded in [`audit`] together with
-//! whether the memory still held data when it was cleared. Removing a wipe removes its event, and
-//! neutering the clear itself leaves a residue event, so the tests below fail either way.
+//! test can observe them: in test builds with `zeroize` each wipe is recorded in `audit` together
+//! with whether the memory still held data when it was cleared. Removing a wipe removes its event,
+//! and neutering the clear itself leaves a residue event, so the tests below fail either way.
 
 /// Clear a byte buffer (squeeze output, seed copy).
 #[inline(always)]
-#[cfg_attr(not(any(test, feature = "zeroize")), allow(unused_variables))]
+#[cfg_attr(not(feature = "zeroize"), allow(unused_variables))]
 pub(crate) fn bytes(buf: &mut [u8]) {
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     let dirty = buf.iter().any(|&b| b != 0);
     #[cfg(feature = "zeroize")]
     zeroize::Zeroize::zeroize(buf);
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     audit::record(audit::Event::Bytes {
         len: buf.len(),
         dirty,
@@ -34,13 +34,13 @@ pub(crate) fn byte_blocks<const N: usize, const M: usize>(blocks: &mut [[u8; N];
 
 /// Clear a coefficient buffer (rejection-sampling output holding secret polynomial coefficients).
 #[inline(always)]
-#[cfg_attr(not(any(test, feature = "zeroize")), allow(unused_variables))]
+#[cfg_attr(not(feature = "zeroize"), allow(unused_variables))]
 pub(crate) fn coefficients(buf: &mut [i32]) {
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     let dirty = buf.iter().any(|&c| c != 0);
     #[cfg(feature = "zeroize")]
     zeroize::Zeroize::zeroize(buf);
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     audit::record(audit::Event::Coefficients {
         len: buf.len(),
         dirty,
@@ -50,13 +50,13 @@ pub(crate) fn coefficients(buf: &mut [i32]) {
 
 /// Clear one set of Keccak lanes. `rate` identifies the sponge flavour in the test audit only.
 #[inline(always)]
-#[cfg_attr(not(test), allow(unused_variables))]
+#[cfg_attr(not(all(test, feature = "zeroize")), allow(unused_variables))]
 pub(crate) fn lanes(state: &mut [u64; 25], rate: usize) {
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     let dirty = state.iter().any(|&l| l != 0);
     #[cfg(feature = "zeroize")]
     zeroize::Zeroize::zeroize(state);
-    #[cfg(test)]
+    #[cfg(all(test, feature = "zeroize"))]
     audit::record(audit::Event::Lanes {
         rate,
         dirty,
@@ -65,7 +65,7 @@ pub(crate) fn lanes(state: &mut [u64; 25], rate: usize) {
 }
 
 /// Test-only record of every wipe performed on the current thread.
-#[cfg(test)]
+#[cfg(all(test, feature = "zeroize"))]
 pub(crate) mod audit {
     use std::cell::RefCell;
     use std::vec::Vec;

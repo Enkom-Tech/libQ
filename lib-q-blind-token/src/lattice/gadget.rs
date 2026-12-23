@@ -12,6 +12,7 @@
 //! argument relies on and is the part that needs RED-zone scrutiny.
 
 use rand_core::{CryptoRng, Rng};
+use zeroize::Zeroizing;
 
 /// Modulus `q` as an `i64` (from the self-contained ring).
 pub const Q: i64 = super::ring::Q;
@@ -144,12 +145,12 @@ impl GadgetSampler {
         let k = GADGET_LEN;
         let u = u.rem_euclid(Q);
         // Deterministic coset representative z0 (bits), g·z0 = u exactly.
-        let z0 = decompose_bits(u);
-        let target: [f64; GADGET_LEN] = core::array::from_fn(|i| z0[i] as f64);
+        let z0 = Zeroizing::new(decompose_bits(u));
 
-        // Klein/GPV: sample lattice point w ∈ Λ(B) ~ D_{Λ, s, target}, then z = z0 − w.
-        let mut c = target;
-        let mut coeffs = [0i64; GADGET_LEN];
+        // Klein/GPV: sample lattice point w ∈ Λ(B) ~ D_{Λ, s, z0}, then z = z0 − w.
+        let mut c: Zeroizing<[f64; GADGET_LEN]> =
+            Zeroizing::new(core::array::from_fn(|i| z0[i] as f64));
+        let mut coeffs = Zeroizing::new([0i64; GADGET_LEN]);
         for j in (0..k).rev() {
             // Multiply by the precomputed reciprocal (no secret-numerator f64 division). The center
             // is exactly ±0.0 or a normal f64 here — never subnormal — so no denormal-assist timing.
@@ -167,7 +168,7 @@ impl GadgetSampler {
         // Data-oblivious: no early-out on `coeffs[j] == 0` — skipping a zero coefficient would
         // leak the secret Klein zero-pattern through the reconstruction timing. Multiply through
         // unconditionally (the bidiagonal integer basis keeps this cheap either way).
-        let mut z = z0;
+        let mut z = *z0;
         for j in 0..k {
             for i in 0..k {
                 z[i] -= coeffs[j] * self.basis_int[i][j];

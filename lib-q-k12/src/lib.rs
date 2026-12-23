@@ -94,6 +94,7 @@ macro_rules! impl_k12 {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $name<'_> {}
 
         #[doc = $alg_name]
@@ -118,6 +119,7 @@ macro_rules! impl_k12 {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $reader_name {}
     };
 }

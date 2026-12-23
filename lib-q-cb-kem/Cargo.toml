@@ -54,7 +54,7 @@ getrandom = { workspace = true, default-features = false, features = ["wasm_js"]
 default = ["std", "alloc", "zeroize"]
 no-default-features = []
 alloc = []
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "lib-q-sha3/zeroize", "lib-q-random/zeroize"]
 
 # Standard library support
 std = ["lib-q-core/std", "lib-q-random/std"]

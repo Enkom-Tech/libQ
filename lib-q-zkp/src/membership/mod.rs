@@ -109,6 +109,20 @@ pub struct MembershipWitness {
     pub siblings: Vec<WideDigest>,
 }
 
+/// The trapdoor and the path (which says who the member is) are wiped; `ctx` and `signal` are
+/// public.
+impl Drop for MembershipWitness {
+    fn drop(&mut self) {
+        crate::air::anon_v1_trace::scrub_cells(&mut self.t);
+        for s in &mut self.siblings {
+            crate::air::anon_v1_trace::scrub_cells(s);
+        }
+        zeroize::Zeroize::zeroize(&mut self.path_bits);
+    }
+}
+
+impl zeroize::ZeroizeOnDrop for MembershipWitness {}
+
 mod signal;
 mod wire;
 pub use signal::*;

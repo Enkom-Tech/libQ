@@ -10,12 +10,22 @@ use crate::util::B32;
 
 /// A `DecryptionKey` provides the ability to generate a new key pair, and decrypt an
 /// encrypted value.
-#[derive(Clone, Default, Debug, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct DecryptionKey<P>
 where
     P: PkeParams,
 {
     s_hat: NttVector<P::K>,
+}
+
+/// Never prints the secret.
+impl<P> core::fmt::Debug for DecryptionKey<P>
+where
+    P: PkeParams,
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DecryptionKey").finish_non_exhaustive()
+    }
 }
 
 impl<P> Zeroize for DecryptionKey<P>
@@ -62,7 +72,9 @@ where
         e.zeroize();
 
         // Compute the public value
-        let t_hat = &(&A_hat * &s_hat) + &e_hat;
+        let mut As = &A_hat * &s_hat;
+        let t_hat = &As + &e_hat;
+        As.zeroize();
         e_hat.zeroize();
 
         // Assemble the keys
@@ -83,15 +95,21 @@ where
         v.decompress::<P::Dv>();
 
         let u_hat = u.ntt();
+        // Products of the secret key get a name so that they can be wiped.
         #[cfg(feature = "hardened")]
-        let sTu = {
+        let mut sTu_hat = {
             let mut rng = crate::masking::OsRngFill;
-            crate::masking::ntt_vector_dot_masked(&self.s_hat, &u_hat, &mut rng).ntt_inverse()
+            crate::masking::ntt_vector_dot_masked(&self.s_hat, &u_hat, &mut rng)
         };
         #[cfg(not(feature = "hardened"))]
-        let sTu = (&self.s_hat * &u_hat).ntt_inverse();
+        let mut sTu_hat = &self.s_hat * &u_hat;
+        let mut sTu = sTu_hat.ntt_inverse();
+        sTu_hat.zeroize();
         let mut w = &v - &sTu;
-        Encode::<U1>::encode(w.compress::<U1>())
+        let message = Encode::<U1>::encode(w.compress::<U1>());
+        sTu.zeroize();
+        w.zeroize();
+        message
     }
 
     /// Represent this decryption key as a byte array `(s_hat)`
@@ -124,37 +142,54 @@ where
     /// Encrypt the specified message for the holder of the corresponding decryption key, using the
     /// provided randomness, according the `K-PKE.Encrypt` procedure.
     pub fn encrypt(&self, message: &B32, randomness: &B32) -> EncodedCiphertext<P> {
-        let r = PolynomialVector::<P::K>::sample_cbd::<P::Eta1>(randomness, 0);
-        let e1 = PolynomialVector::<P::K>::sample_cbd::<P::Eta2>(randomness, P::K::U8);
+        // Everything derived from `randomness` or `message` is wiped once it has been used.
+        let mut r = PolynomialVector::<P::K>::sample_cbd::<P::Eta1>(randomness, 0);
+        let mut e1 = PolynomialVector::<P::K>::sample_cbd::<P::Eta2>(randomness, P::K::U8);
 
-        let prf_output = PRF::<P::Eta2>(randomness, 2 * P::K::U8);
-        let e2: Polynomial = Polynomial::sample_cbd::<P::Eta2>(&prf_output);
+        let mut prf_output = PRF::<P::Eta2>(randomness, 2 * P::K::U8);
+        let mut e2: Polynomial = Polynomial::sample_cbd::<P::Eta2>(&prf_output);
+        prf_output.zeroize();
 
         let A_hat_t = NttMatrix::<P::K>::sample_uniform(&self.rho, true);
-        let r_hat: NttVector<P::K> = r.ntt();
+        let mut r_hat: NttVector<P::K> = r.ntt();
+        r.zeroize();
         #[cfg(feature = "hardened")]
-        let ATr: PolynomialVector<P::K> = {
+        let mut ATr_hat = {
             let mut rng = crate::masking::OsRngFill;
-            crate::masking::ntt_matrix_vector_masked(&A_hat_t, &r_hat, &mut rng).ntt_inverse()
+            crate::masking::ntt_matrix_vector_masked(&A_hat_t, &r_hat, &mut rng)
         };
         #[cfg(not(feature = "hardened"))]
-        let ATr: PolynomialVector<P::K> = (&A_hat_t * &r_hat).ntt_inverse();
-        let mut u = ATr + e1;
+        let mut ATr_hat = &A_hat_t * &r_hat;
+        let mut ATr: PolynomialVector<P::K> = ATr_hat.ntt_inverse();
+        ATr_hat.zeroize();
+        let mut u = &ATr + &e1;
+        ATr.zeroize();
+        e1.zeroize();
 
         let mut mu: Polynomial = Encode::<U1>::decode(message);
         mu.decompress::<U1>();
 
         #[cfg(feature = "hardened")]
-        let tTr: Polynomial = {
+        let mut tTr_hat = {
             let mut rng = crate::masking::OsRngFill;
-            crate::masking::ntt_vector_dot_masked(&self.t_hat, &r_hat, &mut rng).ntt_inverse()
+            crate::masking::ntt_vector_dot_masked(&self.t_hat, &r_hat, &mut rng)
         };
         #[cfg(not(feature = "hardened"))]
-        let tTr: Polynomial = (&self.t_hat * &r_hat).ntt_inverse();
-        let mut v = &(&tTr + &e2) + &mu;
+        let mut tTr_hat = &self.t_hat * &r_hat;
+        let mut tTr: Polynomial = tTr_hat.ntt_inverse();
+        tTr_hat.zeroize();
+        r_hat.zeroize();
+        let mut noise = &tTr + &e2;
+        let mut v = &noise + &mu;
+        tTr.zeroize();
+        e2.zeroize();
+        noise.zeroize();
+        mu.zeroize();
 
         let c1 = Encode::<P::Du>::encode(u.compress::<P::Du>());
         let c2 = Encode::<P::Dv>::encode(v.compress::<P::Dv>());
+        u.zeroize();
+        v.zeroize();
         P::concat_ct(c1, c2)
     }
 

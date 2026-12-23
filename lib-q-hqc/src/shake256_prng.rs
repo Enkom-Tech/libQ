@@ -42,12 +42,13 @@ impl Shake256PrngEntropySource {
     /// personalization string is empty (NULL in C, empty slice in Rust), the
     /// absorption call must be made to match the reference implementation's
     /// state machine exactly.
-    pub fn new(entropy_input: [u8; 48]) -> Self {
+    pub fn new(mut entropy_input: [u8; 48]) -> Self {
         let mut xof = crate::internal::shake256::Shake256Xof::new();
 
         // 1. Absorb entropy input (equivalent to shake256_inc_absorb with entropy_input, enlen=48)
         xof.absorb(&entropy_input)
             .expect("SHAKE256 absorb entropy failed");
+        zeroize::Zeroize::zeroize(&mut entropy_input);
 
         // 2. Absorb personalization string (empty for KAT, but must call)
         // Reference: shake256_inc_absorb(&shake256_prng_ctx, personalization_string, perlen);

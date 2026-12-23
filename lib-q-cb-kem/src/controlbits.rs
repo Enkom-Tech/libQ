@@ -6,6 +6,7 @@
 
 use crate::int32_sort::int32_sort;
 use crate::params::GFBITS;
+use crate::util::Scratch;
 
 // controlbits returns ((2*m - 1) * 2^(m - 1)) control bits for a permutation pi over 2^m indices
 // equals ((2*m - 1) * 2^(m - 1))/8 control bytes, which is what this macro computes.
@@ -291,12 +292,13 @@ pub(crate) fn controlbitsfrompermutation(out: &mut [u8], pi: &[i16], w: usize, n
     debug_assert_eq!(pi.len(), n);
     debug_assert_eq!(out.len(), ((2 * w - 1) * n / 2).div_ceil(8));
 
-    let mut temp = [0i32; 2 * (1 << GFBITS)];
+    // All three hold the secret permutation.
+    let mut temp = Scratch::new([0i32; 2 * (1 << GFBITS)]);
     let mut diff: i16 = 0;
 
     // reinterpret pi as i32 array
     debug_assert_eq!(pi.len(), 1 << GFBITS);
-    let mut pi_as_i32 = [0i32; 1 << (GFBITS - 1)];
+    let mut pi_as_i32 = Scratch::new([0i32; 1 << (GFBITS - 1)]);
     for i in 0..(1 << (GFBITS - 1)) {
         pi_as_i32[i] = pi[2 * i] as i32 | ((pi[2 * i + 1] as i32) << 16);
     }
@@ -305,21 +307,21 @@ pub(crate) fn controlbitsfrompermutation(out: &mut [u8], pi: &[i16], w: usize, n
 
     loop {
         sub.fill(0);
-        cbrecursion(sub, 0, 1, 0, w, n, &mut temp, &pi_as_i32);
+        cbrecursion(sub, 0, 1, 0, w, n, &mut *temp, &*pi_as_i32);
 
-        let mut pi_test = [0i16; 1 << GFBITS];
+        let mut pi_test = Scratch::new([0i16; 1 << GFBITS]);
 
         for (i, itr_pi_test) in pi_test.iter_mut().enumerate() {
             *itr_pi_test = i as i16;
         }
 
         for i in 0..w {
-            layer(&mut pi_test, sub, i as i32, n as i32);
+            layer(&mut *pi_test, sub, i as i32, n as i32);
             sub = &mut sub[(n >> 4)..];
         }
 
         for i in (0..w - 1).rev() {
-            layer(&mut pi_test, sub, i as i32, n as i32);
+            layer(&mut *pi_test, sub, i as i32, n as i32);
             sub = &mut sub[(n >> 4)..];
         }
 

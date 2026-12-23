@@ -1,6 +1,6 @@
 //! Generation of public key
 
-#[cfg(all(feature = "alloc", feature = "zeroize"))]
+#[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
 use crate::gf::{gf_inv, gf_mul};
@@ -8,7 +8,7 @@ use crate::macros::sub;
 use crate::params::{GFBITS, GFMASK, PK_NROWS, PK_ROW_BYTES, SYS_N, SYS_T};
 use crate::root::root;
 use crate::uint64_sort::uint64_sort;
-use crate::util::{bitrev, load_gf};
+use crate::util::{Scratch, bitrev, load_gf};
 
 /// Return number of trailing zeros of the non-zero input `input`
 #[cfg(all(
@@ -87,8 +87,8 @@ fn mov_columns(
     pi: &mut [i16; 1 << GFBITS],
     pivots: &mut u64,
 ) -> i32 {
-    let mut buf = [0u64; 64];
-    let mut ctz_list = [0u64; 32];
+    let mut buf = Scratch::new([0u64; 64]);
+    let mut ctz_list = Scratch::new([0u64; 32]);
 
     let row = PK_NROWS - 32;
     let block_idx = row / 8;
@@ -116,7 +116,7 @@ fn mov_columns(
         )),
         feature = "cbkem6960119f"
     ))]
-    let mut tmp = [0u8; 9];
+    let mut tmp = Scratch::new([0u8; 9]);
 
     #[cfg(any(
         any(
@@ -310,7 +310,7 @@ pub(crate) fn pk_gen(
     ))]
     pivots: &mut u64,
 ) -> i32 {
-    let mut buf = [0u64; 1 << GFBITS];
+    let mut buf = Scratch::new([0u64; 1 << GFBITS]);
     let mut mat;
     #[cfg(feature = "alloc")]
     {
@@ -322,9 +322,9 @@ pub(crate) fn pk_gen(
         mat = [[0u8; SYS_N / 8]; PK_NROWS];
     }
 
-    let mut g = [0u16; SYS_T + 1];
-    let mut l = [0u16; SYS_N];
-    let mut inv = [0u16; SYS_N];
+    let mut g = Scratch::new([0u16; SYS_T + 1]);
+    let mut l = Scratch::new([0u16; SYS_N]);
+    let mut inv = Scratch::new([0u16; SYS_N]);
 
     g[SYS_T] = 1;
     for (i, chunk) in sk.chunks(2).take(SYS_T).enumerate() {
@@ -417,9 +417,8 @@ pub(crate) fn pk_gen(
             {
                 if row == PK_NROWS - 32 {
                     if mov_columns(&mut mat, pi, pivots) != 0 {
-                        #[cfg(feature = "alloc")]
+                        #[cfg(feature = "zeroize")]
                         {
-                            use zeroize::Zeroize;
                             mat.zeroize();
                         }
                         return -1;
@@ -439,7 +438,7 @@ pub(crate) fn pk_gen(
             }
 
             if ((mat[row][i] >> j) & 1) == 0 {
-                #[cfg(all(feature = "alloc", feature = "zeroize"))]
+                #[cfg(feature = "zeroize")]
                 {
                     mat.zeroize();
                 }
@@ -537,7 +536,7 @@ pub(crate) fn pk_gen(
         }
     }
 
-    #[cfg(all(feature = "alloc", feature = "zeroize"))]
+    #[cfg(feature = "zeroize")]
     {
         mat.zeroize();
     }

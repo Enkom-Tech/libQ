@@ -21,6 +21,7 @@ on:
       - 'lib-q-core/**'
       - 'lib-q-ml-dsa/**'
       - 'scripts/run-coverage.sh'
+      - 'scripts/coverage-rustc-wrapper.sh'
       - '.github/workflows/coverage.yml'
   # Schedule a weekly coverage report for monitoring
   schedule:

@@ -10,6 +10,8 @@ extern crate alloc;
 use alloc::vec;
 use core::arch::x86_64::*;
 
+use zeroize::Zeroizing;
+
 /// Derived sizes for one parameter set (matches reference `gf2x.c` macros).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ToomDims {
@@ -328,20 +330,20 @@ unsafe fn karat_mult3_dyn(out: *mut __m256i, a: *mut __m256i, b: *mut __m256i, t
     let t2w = t3w << 1;
     let t6w = t3w * 6;
 
-    let mut aa01 = vec![_mm256_setzero_si256(); t3w];
-    let mut bb01 = vec![_mm256_setzero_si256(); t3w];
-    let mut aa02 = vec![_mm256_setzero_si256(); t3w];
-    let mut bb02 = vec![_mm256_setzero_si256(); t3w];
-    let mut aa12 = vec![_mm256_setzero_si256(); t3w];
-    let mut bb12 = vec![_mm256_setzero_si256(); t3w];
+    let mut aa01 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
+    let mut bb01 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
+    let mut aa02 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
+    let mut bb02 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
+    let mut aa12 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
+    let mut bb12 = Zeroizing::new(vec![_mm256_setzero_si256(); t3w]);
 
-    let mut d0 = vec![_mm256_setzero_si256(); t2w];
-    let mut d1 = vec![_mm256_setzero_si256(); t2w];
-    let mut d2 = vec![_mm256_setzero_si256(); t2w];
-    let mut d3 = vec![_mm256_setzero_si256(); t2w];
-    let mut d4 = vec![_mm256_setzero_si256(); t2w];
-    let mut d5 = vec![_mm256_setzero_si256(); t2w];
-    let mut ro256 = vec![_mm256_setzero_si256(); 3 * t2w];
+    let mut d0 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut d1 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut d2 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut d3 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut d4 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut d5 = Zeroizing::new(vec![_mm256_setzero_si256(); t2w]);
+    let mut ro256 = Zeroizing::new(vec![_mm256_setzero_si256(); 3 * t2w]);
 
     let a0 = a;
     let a1 = a.add(t3w);
@@ -423,12 +425,12 @@ pub(crate) unsafe fn toom_3_mult(
     let tw = d.w_buf_m256i();
     let tmp_len = d.tmp_m256i();
 
-    let mut u0 = vec![_mm256_setzero_si256(); tk];
-    let mut v0 = vec![_mm256_setzero_si256(); tk];
-    let mut u1 = vec![_mm256_setzero_si256(); tk];
-    let mut v1 = vec![_mm256_setzero_si256(); tk];
-    let mut u2 = vec![_mm256_setzero_si256(); tk];
-    let mut v2 = vec![_mm256_setzero_si256(); tk];
+    let mut u0 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
+    let mut v0 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
+    let mut u1 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
+    let mut v1 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
+    let mut u2 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
+    let mut v2 = Zeroizing::new(vec![_mm256_setzero_si256(); tk]);
 
     let a = a256.cast::<u64>();
     let b = b256.cast::<u64>();
@@ -478,13 +480,13 @@ pub(crate) unsafe fn toom_3_mult(
         b.add(i4 - 3 + t2).read() as i64,
     );
 
-    let mut w0 = vec![_mm256_setzero_si256(); tw];
-    let mut w1 = vec![_mm256_setzero_si256(); tw];
-    let mut w2 = vec![_mm256_setzero_si256(); tw];
-    let mut w3 = vec![_mm256_setzero_si256(); tw];
-    let mut w4 = vec![_mm256_setzero_si256(); tw];
-    let mut tmp = vec![_mm256_setzero_si256(); tmp_len];
-    let mut ro256 = vec![_mm256_setzero_si256(); 6 * t];
+    let mut w0 = Zeroizing::new(vec![_mm256_setzero_si256(); tw]);
+    let mut w1 = Zeroizing::new(vec![_mm256_setzero_si256(); tw]);
+    let mut w2 = Zeroizing::new(vec![_mm256_setzero_si256(); tw]);
+    let mut w3 = Zeroizing::new(vec![_mm256_setzero_si256(); tw]);
+    let mut w4 = Zeroizing::new(vec![_mm256_setzero_si256(); tw]);
+    let mut tmp = Zeroizing::new(vec![_mm256_setzero_si256(); tmp_len]);
+    let mut ro256 = Zeroizing::new(vec![_mm256_setzero_si256(); 6 * t]);
     let zero = _mm256_setzero_si256();
 
     for i in 0..t {

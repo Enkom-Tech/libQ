@@ -185,6 +185,14 @@ pub struct Credential {
     pub path: AuthPath,
 }
 
+impl Drop for Credential {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.attrs);
+    }
+}
+
+impl zeroize::ZeroizeOnDrop for Credential {}
+
 impl fmt::Debug for Credential {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Credential")
@@ -194,12 +202,19 @@ impl fmt::Debug for Credential {
 }
 
 /// The issuer: a tree of credential leaves plus the attributes it attested.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Issuer {
     issuer_id: [u8; 32],
     purpose: Purpose,
     tree: AnonTree,
     attrs: Vec<Option<[u32; CRED_ATTRS]>>,
+}
+
+/// Never prints the holders' attributes.
+impl fmt::Debug for Issuer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Issuer").finish_non_exhaustive()
+    }
 }
 
 impl Issuer {

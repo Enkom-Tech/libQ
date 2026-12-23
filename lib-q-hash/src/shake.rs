@@ -91,6 +91,7 @@ macro_rules! impl_shake {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $name {}
 
         #[doc = $alg_name]

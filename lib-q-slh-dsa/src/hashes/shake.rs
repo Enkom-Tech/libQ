@@ -8,6 +8,7 @@ use hybrid_array::{Array, ArraySize};
 use lib_q_sha3::Shake256;
 use lib_q_sha3::parallel::shake256_x4;
 use typenum::U;
+use zeroize::Zeroize;
 
 use crate::address::Address;
 use crate::fors::ForsParams;
@@ -226,6 +227,9 @@ impl<N: ArraySize, M> Shake<N, M> {
                 ],
             );
         }
+        // `prf_sk_x4` puts the secret seed in all four lanes. Wiped as one slice, which `zeroize`
+        // fills in bulk (an array it writes one byte at a time, on the signing hot path).
+        bufs.as_flattened_mut().zeroize();
         outs
     }
 }

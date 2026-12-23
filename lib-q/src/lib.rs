@@ -9,8 +9,9 @@
 //!
 //! # Architecture Principles
 //!
-//! - **Zero Dynamic Allocations**: Stack-only operations for constrained environments
-//! - **Memory Safety**: Automatic zeroization of sensitive data using `Zeroize` trait
+//! - **`no_std`**: several leaf crates build without `std` (see Feature Flags)
+//! - **Wiping, best effort**: the secret types of this library wipe themselves when dropped (see
+//!   Security Considerations for what is not covered)
 //! - **Constant-Time**: Operations designed to prevent timing attacks
 //! - **Post-Quantum Only**: algorithms tracked by the NIST PQC process for quantum
 //!   resistance (see `docs/security.md` for each algorithm's exact standardization status)
@@ -19,10 +20,10 @@
 //!
 //! # Security Features
 //!
-//! - **Tiered Security**: NIST categories 1 (128-bit), 3 (192-bit) and 5 (256-bit)
+//! - **Security Categories**: parameter sets in NIST categories 1, 2 (ML-DSA-44), 3 and 5
 //! - **Algorithm Diversity**: ML-KEM, HQC, ML-DSA, FN-DSA, Saturnin, Romulus (N/M)
-//! - **Input Validation**: Comprehensive validation of all cryptographic inputs
-//! - **Error Handling**: Secure error messages that don't leak sensitive information
+//! - **Input Validation**: sizes of keys, signatures and ciphertexts are checked
+//! - **Error Handling**: failures are returned as `Result`s
 //! - **AEAD Layer B:** The `libq::aead::context()` / WASM AEAD context path stays **Layer A** (`Result` only). For `lib_q_core::AeadDecryptSemantic::decrypt_semantic`, depend on concrete types from `lib-q-aead`, `lib-q-saturnin`, `lib-q-tweak-aead`, or `lib-q-romulus` (see `docs/adr/003-aead-decrypt-layers.md`).
 //!
 //! # Example Usage
@@ -74,6 +75,7 @@
 //! - `saturnin`: Enable Saturnin authenticated encryption
 //! - `romulus`: Enable Romulus-N and Romulus-M AEAD (LWC / SKINNY-128-384+)
 //! - `hqc`: Enable HQC key encapsulation mechanism (HQC-128 / HQC-192 / HQC-256)
+//! - `hpke`: Re-export `lib-q-hpke` as `libq::hpke`
 //! - `random`: Enable lib-q-random for secure random number generation
 //! - `random-custom-entropy`: Enable custom entropy source support
 //! - `all-algorithms`: Enable all available algorithms
@@ -85,11 +87,12 @@
 //! # Security Considerations
 //!
 //! This library is designed with security as the primary concern:
-//! - All sensitive data is automatically zeroized when dropped
+//! - Secret keys and the other secret types of this library are wiped when dropped, as far as the
+//!   compiler allows. Not wiped: small stack temporaries inside the arithmetic, values returned by
+//!   value, plain byte buffers handed to you (shared secrets among them) and your own copies, and
+//!   copies in WebAssembly or JavaScript memory
 //! - Operations are designed to be constant-time where possible
-//! - Input validation is comprehensive and secure
-//! - Error messages don't leak sensitive information
-//! - Memory allocations are minimized for constrained environments
+//! - Inputs are size-checked, and error messages are meant not to carry secrets
 //!
 //! # WASM Support
 //!
@@ -148,6 +151,9 @@ pub use lib_q_core::{
     supported_algorithms,
     version,
 };
+/// Post-quantum Hybrid Public Key Encryption, re-exported with the `hpke` feature.
+#[cfg(feature = "hpke")]
+pub use lib_q_hpke as hpke;
 // Re-export specific items from lib-q-core to avoid conflicts
 pub use lib_q_core::{LibQCryptoProvider, Utils, create_kem_context};
 #[cfg(feature = "alloc")]

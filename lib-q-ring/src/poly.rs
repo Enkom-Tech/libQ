@@ -25,10 +25,17 @@ fn centered_abs_i32(coefficient: i32) -> i32 {
 }
 
 /// Polynomial in the time (coefficient) domain, canonical representatives mod `q`.
-#[derive(Clone, Debug, Eq, PartialEq, Hash, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, Eq, PartialEq, Hash, Zeroize, ZeroizeOnDrop)]
 pub struct Poly {
     /// Coefficients `c[0] + c[1] X + … + c[255] X^{255}`.
     pub coeffs: [FieldElement; COEFFICIENTS_IN_RING_ELEMENT],
+}
+
+/// Never prints the secret.
+impl core::fmt::Debug for Poly {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Poly").finish_non_exhaustive()
+    }
 }
 
 impl Poly {
@@ -178,9 +185,16 @@ impl Poly {
 }
 
 /// Polynomial in the NTT domain (Montgomery-lane representation).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct NttPoly {
     pub(crate) simd: [Coefficients; SIMD_UNITS_IN_RING_ELEMENT],
+}
+
+/// Never prints the secret.
+impl core::fmt::Debug for NttPoly {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("NttPoly").finish_non_exhaustive()
+    }
 }
 
 impl NttPoly {
@@ -356,5 +370,22 @@ mod tests {
         assert!((0..FIELD_MODULUS).contains(&p.coeffs[1]));
         let scaled = p.scalar_mul_by_u32_mod_q(3);
         assert_eq!(scaled.coeffs[0], reduce_element(p.coeffs[0] * 3));
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(std::format!("{:?}", Poly::zero()), "Poly { .. }");
+        assert_eq!(std::format!("{:?}", NttPoly::zero()), "NttPoly { .. }");
+        assert_eq!(
+            std::format!("{:?}", crate::coeff::Coefficients::default()),
+            "Coefficients { .. }"
+        );
     }
 }

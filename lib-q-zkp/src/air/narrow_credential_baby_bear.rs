@@ -230,7 +230,7 @@ pub struct CredentialStatement {
 }
 
 /// The holder's secret witness.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CredentialWitness {
     /// Holder secret.
     pub t: [BabyBear; SECRET_T_ELEMS],
@@ -240,6 +240,26 @@ pub struct CredentialWitness {
     pub path_bits: Vec<bool>,
     /// Siblings, leaf to root.
     pub siblings: Vec<WideDigestBb>,
+}
+
+impl Drop for CredentialWitness {
+    fn drop(&mut self) {
+        crate::air::anon_v1_trace::scrub_cells(&mut self.t);
+        crate::air::anon_v1_trace::scrub_cells(&mut self.attrs);
+        for s in &mut self.siblings {
+            crate::air::anon_v1_trace::scrub_cells(s);
+        }
+        zeroize::Zeroize::zeroize(&mut self.path_bits);
+    }
+}
+
+impl zeroize::ZeroizeOnDrop for CredentialWitness {}
+
+/// Never prints the secret.
+impl core::fmt::Debug for CredentialWitness {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CredentialWitness").finish_non_exhaustive()
+    }
 }
 
 /// Why a credential presentation could not be produced.
@@ -1285,5 +1305,28 @@ mod tests {
                 "SWEEP,{lb},{fpl},{q},{pow},{pm:.0},{vm:.1},{bytes},{cm},{ov},{op},{ip},{co},{fp}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!(
+                "{:?}",
+                CredentialWitness {
+                    t: Default::default(),
+                    attrs: Default::default(),
+                    path_bits: std::vec![true],
+                    siblings: Vec::new(),
+                }
+            ),
+            "CredentialWitness { .. }"
+        );
     }
 }

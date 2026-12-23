@@ -41,10 +41,23 @@ const QINV: u64 = 1_645_692_721_173_581_823;
 const R2: u64 = 1_119_852_662_702_020;
 
 /// An element of `R_q`, coefficients in `[0, q)`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct Rq {
     /// Coefficients in `[0, q)`, low degree first.
     pub coeffs: [i64; N],
+}
+
+/// Never prints the coefficients: the trapdoor, masks and credentials are `Rq` elements.
+impl core::fmt::Debug for Rq {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Rq").finish_non_exhaustive()
+    }
+}
+
+impl zeroize::Zeroize for Rq {
+    fn zeroize(&mut self) {
+        self.coeffs.zeroize();
+    }
 }
 
 impl Rq {
@@ -181,12 +194,15 @@ pub fn ring_mul(a: &Rq, b: &Rq) -> Rq {
     let mut fb = b.coeffs;
     ntt(&mut fa);
     ntt(&mut fb);
-    let mut fc = [0i64; N];
+    let mut product = Rq::zero();
     for i in 0..N {
-        fc[i] = modmul(fa[i], fb[i]);
+        product.coeffs[i] = modmul(fa[i], fb[i]);
     }
-    intt(&mut fc);
-    Rq { coeffs: fc }
+    intt(&mut product.coeffs);
+    // Either factor can be the trapdoor or a mask.
+    zeroize::Zeroize::zeroize(&mut fa);
+    zeroize::Zeroize::zeroize(&mut fb);
+    product
 }
 
 /// Schoolbook negacyclic product (reference for testing `ring_mul`).

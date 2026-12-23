@@ -43,10 +43,17 @@ const QINV: u64 = 9_151_591_519_478_595_583;
 const R2: u64 = 140_741_850_411_009;
 
 /// An element of `R_q`, coefficients in `[0, q)`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct Rq {
     /// Coefficients in `[0, q)`, low degree first.
     pub coeffs: [i64; N],
+}
+
+/// Never prints the coefficients: shares, masks and openings are `Rq` elements.
+impl core::fmt::Debug for Rq {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Rq").finish_non_exhaustive()
+    }
 }
 
 impl Rq {
@@ -76,9 +83,16 @@ impl zeroize::Zeroize for Rq {
 /// `ntt_roundtrip_is_identity` / `ntt_inner_matches_per_pair_products` tests), so accumulating
 /// many products before a single inverse transform gives **bit-identical** results to summing
 /// individual [`ring_mul`]s while skipping the redundant per-product transforms.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct RqNtt {
     evals: [i64; N],
+}
+
+/// Never prints the evaluations, like [`Rq`].
+impl core::fmt::Debug for RqNtt {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("RqNtt").finish_non_exhaustive()
+    }
 }
 
 impl RqNtt {

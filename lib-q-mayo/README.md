@@ -117,6 +117,14 @@ fresh `R` gives the randomized mode (used by the KATs).
 - `no_std`: build with `--no-default-features --features mayo2`
   (wasm32-unknown-unknown supported).
 
+## Zeroization and default features
+
+The signing key (on drop), the expanded key, vinegar vectors and solver state are wiped in every
+build. The default features include `zeroize`, which does that through the `zeroize` crate and also
+wipes the SHA-3 states that absorb secret seeds. With `default-features = false` and neither
+`zeroize` nor `hardened`, a volatile-write fallback wipes the buffers, and the SHA-3 states are
+**not** wiped.
+
 ## Internals
 
 `P1`/`P2` expand from the 16-byte pk seed via AES-128-CTR (zero IV,

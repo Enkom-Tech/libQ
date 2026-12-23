@@ -8,6 +8,8 @@ use zeroize::{
     ZeroizeOnDrop,
 };
 
+use crate::security::memory_safety::reserve_wiped;
+
 /// Secure key container that automatically zeroizes on drop
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct SecureKey {
@@ -49,11 +51,13 @@ impl SecureKey {
 
     /// Resize the key to the given length
     pub fn resize(&mut self, new_len: usize, value: u8) {
+        reserve_wiped(&mut self.data, new_len.saturating_sub(self.data.len()));
         self.data.resize(new_len, value);
     }
 
     /// Extend the key with additional data
     pub fn extend_from_slice(&mut self, other: &[u8]) {
+        reserve_wiped(&mut self.data, other.len());
         self.data.extend_from_slice(other);
     }
 
@@ -118,6 +122,7 @@ impl SecureNonce {
 
     /// Resize the nonce to the given length
     pub fn resize(&mut self, new_len: usize, value: u8) {
+        reserve_wiped(&mut self.data, new_len.saturating_sub(self.data.len()));
         self.data.resize(new_len, value);
     }
 

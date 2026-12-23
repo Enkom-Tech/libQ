@@ -1,9 +1,6 @@
 //! Saturnin CTR deterministic byte expansion (optional `deterministic-saturnin` feature).
 
-#[cfg(feature = "alloc")]
-use alloc::vec::Vec;
-
-use lib_q_saturnin::SaturninStream;
+use lib_q_saturnin::{SaturninKeystream, SaturninStream};
 
 use crate::Result;
 use crate::kt128_expander::DOMAIN_LIBQ_DET_SATURNIN;
@@ -16,10 +13,21 @@ const CHUNK: usize = 4096;
 pub struct SaturninDetExpander {
     key: [u8; KEY_LEN],
     nonce: [u8; NONCE_LEN],
-    keystream: Vec<u8>,
+    keystream: SaturninKeystream,
     position: usize,
     counter: u64,
 }
+
+/// The keystream wipes itself; this is the seed.
+#[cfg(feature = "zeroize")]
+impl Drop for SaturninDetExpander {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.key);
+    }
+}
+
+#[cfg(feature = "zeroize")]
+impl zeroize::ZeroizeOnDrop for SaturninDetExpander {}
 
 impl SaturninDetExpander {
     /// Build from a 32-byte seed (used directly as the Saturnin key).
@@ -41,7 +49,7 @@ impl SaturninDetExpander {
         Ok(Self {
             key: seed,
             nonce,
-            keystream: keystream.to_vec(),
+            keystream,
             position: 0,
             counter: 0,
         })
@@ -55,7 +63,7 @@ impl SaturninDetExpander {
         let chunk = stream
             .generate_keystream(&self.key, &nonce, CHUNK)
             .map_err(|_| crate::Error::platform_rng_failed("saturnin"))?;
-        self.keystream = chunk.to_vec();
+        self.keystream = chunk;
         self.position = 0;
         Ok(())
     }

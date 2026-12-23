@@ -6,7 +6,7 @@ For provider-style integration, see [`lib-q-sig`](../lib-q-sig) (features `slh-d
 
 ## Features
 
-- **NIST FIPS-205 Compliant**: Implements all 12 standardized parameter sets
+- **FIPS 205**: Implements the six SHAKE parameter sets; the six SHA2 sets are not provided
 - **Post-Quantum Security**: Resistant to both classical and quantum attacks
 - **Stateless Design**: No state management required, making it suitable for distributed systems
 - **Memory Safe**: Zero unsafe code with automatic memory zeroization

@@ -7,6 +7,7 @@
 use crate::gf::Gf;
 use crate::macros::sub;
 use crate::params::{COND_BYTES, GFBITS, SYS_N};
+use crate::util::Scratch;
 use crate::{transpose, util};
 
 /// Layers of the Beneš network. The required size of `data` and `bits` depends on the value `lgs`.
@@ -135,8 +136,9 @@ fn layer_ex(data: &mut [[u64; 64]; 2], bits: &[u64], lgs: usize) {
 /// `rev` toggles between normal application (0) or its inverse (!0).
 #[cfg(any(feature = "cbkem348864", feature = "cbkem348864f"))]
 fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
-    let mut bs = [0u64; 64];
-    let mut cond = [0u64; 64];
+    // The control bits come from the secret key.
+    let mut bs = Scratch::new([0u64; 64]);
+    let mut cond = Scratch::new([0u64; 64]);
 
     if rev == 0 {
         for i in 0..64 {
@@ -150,7 +152,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                 cond[i] = u32::from_le_bytes(*sub!(bits, low * 256 + i * 4, 4)) as u64;
             }
             transpose::transpose_64x64_inplace(&mut cond);
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
 
         transpose::transpose_64x64_inplace(&mut bs);
@@ -159,13 +161,13 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
             for i in 0..32 {
                 cond[i] = u64::from_le_bytes(*sub!(bits, (low + 6) * 256 + i * 8, 8));
             }
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
         for low in (0..5).rev() {
             for i in 0..32 {
                 cond[i] = u64::from_le_bytes(*sub!(bits, (4 - low + 6 + 6) * 256 + i * 8, 8));
             }
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
 
         transpose::transpose_64x64_inplace(&mut bs);
@@ -176,7 +178,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                     u32::from_le_bytes(*sub!(bits, (5 - low + 6 + 6 + 5) * 256 + i * 4, 4)) as u64;
             }
             transpose::transpose_64x64_inplace(&mut cond);
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
 
         transpose::transpose_64x64_inplace(&mut bs);
@@ -198,7 +200,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                         as u64;
             }
             transpose::transpose_64x64_inplace(&mut cond);
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
 
         transpose::transpose_64x64_inplace(&mut bs);
@@ -211,7 +213,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                     8
                 ));
             }
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
         for low in (0..5).rev() {
             for i in 0..32 {
@@ -220,7 +222,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                     (2 * GFBITS - 2 - 6 - 6) * 256 - (4 - low) * 256 + i * 8,
                     8
                 ));
-                layer(&mut bs, &cond, low);
+                layer(&mut bs[..], &cond[..], low);
             }
         }
 
@@ -235,7 +237,7 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
                 )) as u64;
             }
             transpose::transpose_64x64_inplace(&mut cond);
-            layer(&mut bs, &cond, low);
+            layer(&mut bs[..], &cond[..], low);
         }
 
         transpose::transpose_64x64_inplace(&mut bs);
@@ -252,10 +254,11 @@ fn apply_benes(r: &mut [u8; 512], bits: &[u8; COND_BYTES], rev: usize) {
 /// `rev` toggles between normal application (0) or its inverse (!0).
 #[cfg(not(any(feature = "cbkem348864", feature = "cbkem348864f")))]
 fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
-    let mut r_int_v = [[0u64; 64]; 2];
-    let mut r_int_h = [[0u64; 64]; 2];
-    let mut b_int_v = [0u64; 64];
-    let mut b_int_h = [0u64; 64];
+    // The control bits come from the secret key.
+    let mut r_int_v = Scratch::new([[0u64; 64]; 2]);
+    let mut r_int_h = Scratch::new([[0u64; 64]; 2]);
+    let mut b_int_v = Scratch::new([0u64; 64]);
+    let mut b_int_h = Scratch::new([0u64; 64]);
 
     let mut calc_index = if rev == 0 { 0 } else { 12288 };
 
@@ -264,8 +267,8 @@ fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
         r_int_v[1][i] = u64::from_le_bytes(*sub!(chunk, 8, 8));
     }
 
-    transpose::transpose(&mut r_int_h[0], r_int_v[0]);
-    transpose::transpose(&mut r_int_h[1], r_int_v[1]);
+    transpose::transpose(&mut r_int_h[0], &r_int_v[0]);
+    transpose::transpose(&mut r_int_h[1], &r_int_v[1]);
 
     for iter in 0..=6 {
         for (i, chunk) in bits[calc_index..(calc_index + 512)].chunks(8).enumerate() {
@@ -278,13 +281,13 @@ fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
             calc_index - 512
         };
 
-        transpose::transpose(&mut b_int_h, b_int_v);
+        transpose::transpose(&mut b_int_h, &b_int_v);
 
-        layer_ex(&mut r_int_h, &mut b_int_h, iter);
+        layer_ex(&mut r_int_h, &b_int_h[..], iter);
     }
 
-    transpose::transpose(&mut r_int_v[0], r_int_h[0]);
-    transpose::transpose(&mut r_int_v[1], r_int_h[1]);
+    transpose::transpose(&mut r_int_v[0], &r_int_h[0]);
+    transpose::transpose(&mut r_int_v[1], &r_int_h[1]);
 
     for iter in 0..=5 {
         for (i, chunk) in bits[calc_index..(calc_index + 512)].chunks(8).enumerate() {
@@ -313,8 +316,8 @@ fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
         layer_in(&mut r_int_v, &mut b_int_v, iter);
     }
 
-    transpose::transpose(&mut r_int_h[0], r_int_v[0]);
-    transpose::transpose(&mut r_int_h[1], r_int_v[1]);
+    transpose::transpose(&mut r_int_h[0], &r_int_v[0]);
+    transpose::transpose(&mut r_int_h[1], &r_int_v[1]);
 
     for iter in (0..=6).rev() {
         for (i, chunk) in bits[calc_index..(calc_index + 512)].chunks(8).enumerate() {
@@ -328,13 +331,13 @@ fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
             calc_index - 512
         };
 
-        transpose::transpose(&mut b_int_h, b_int_v);
+        transpose::transpose(&mut b_int_h, &b_int_v);
 
-        layer_ex(&mut r_int_h, &mut b_int_h, iter);
+        layer_ex(&mut r_int_h, &b_int_h[..], iter);
     }
 
-    transpose::transpose(&mut r_int_v[0], r_int_h[0]);
-    transpose::transpose(&mut r_int_v[1], r_int_h[1]);
+    transpose::transpose(&mut r_int_v[0], &r_int_h[0]);
+    transpose::transpose(&mut r_int_v[1], &r_int_h[1]);
 
     for (i, chunk) in r.chunks_mut(16).enumerate() {
         *sub!(mut chunk, 0, 8) = r_int_v[0][i].to_le_bytes();
@@ -344,7 +347,7 @@ fn apply_benes(r: &mut [u8; 1024], bits: &[u8; COND_BYTES], rev: usize) {
 
 pub(crate) fn support_gen(s: &mut [Gf; SYS_N], c: &[u8; COND_BYTES]) {
     let mut a: Gf;
-    let mut l = [[0u8; (1 << GFBITS) / 8]; GFBITS];
+    let mut l = crate::util::Scratch::new([[0u8; (1 << GFBITS) / 8]; GFBITS]);
 
     for i in 0..(1 << GFBITS) {
         a = util::bitrev(i as Gf);

@@ -15,6 +15,9 @@
 //! is exactly the shape of KangarooTwelve's uniform 8192-byte leaves. Ragged
 //! groups (e.g. a short final leaf) should use the scalar path.
 
+#[cfg(feature = "zeroize")]
+use digest::zeroize::Zeroize;
+
 use crate::{PLEN, xor_block};
 
 const TURBO_SHAKE_ROUND_COUNT: usize = 12;
@@ -139,15 +142,20 @@ fn keccak_xof_x4<const RATE: usize>(
         off += RATE;
     }
 
-    // Final block: trailing bytes, the domain byte, then the pad10*1 terminator.
+    // Final block: trailing bytes, the domain byte, then the pad10*1 terminator. The lanes share one
+    // buffer: the trailing length is the same for all four, so each lane overwrites the previous one.
     let rem = in_len - off;
+    let mut block = [0u8; RATE];
     for (state, input) in states.iter_mut().zip(inputs.iter()) {
-        let mut block = [0u8; RATE];
         block[..rem].copy_from_slice(&input[off..]);
         block[rem] = ds;
         block[RATE - 1] |= 0x80;
         xor_block(state, &block);
     }
+    // Inputs can be secret (SLH-DSA hashes its secret seed through here). Wiped as slices: `zeroize`
+    // fills those in bulk, but writes arrays one element at a time.
+    #[cfg(feature = "zeroize")]
+    block.as_mut_slice().zeroize();
     lib_q_keccak::p1600x4(&mut states, rounds);
 
     // Squeeze, permuting between rate-sized output blocks.
@@ -163,4 +171,6 @@ fn keccak_xof_x4<const RATE: usize>(
         }
         lib_q_keccak::p1600x4(&mut states, rounds);
     }
+    #[cfg(feature = "zeroize")]
+    states.as_flattened_mut().zeroize();
 }

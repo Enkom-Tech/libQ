@@ -17,13 +17,20 @@ use lib_q_stark_mersenne31::Mersenne31;
 use crate::params::{Poseidon128, Poseidon256, PoseidonField, PoseidonParams};
 use crate::permutation::PoseidonPermutation;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct SpongeState {
     permutation: PoseidonPermutation,
     state: Vec<PoseidonField>,
     rate: usize,
     capacity: usize,
     absorbed: usize,
+}
+
+/// Never prints the state: the permutation is invertible, so it gives the absorbed input away.
+impl core::fmt::Debug for SpongeState {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SpongeState").finish_non_exhaustive()
+    }
 }
 
 impl SpongeState {

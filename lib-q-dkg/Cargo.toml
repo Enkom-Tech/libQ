@@ -52,7 +52,9 @@ lib-q-stark-field-testing = { path = "../lib-q-stark-field-testing" }
 dudect-bencher = "0.7"
 
 [features]
-default = ["std", "random"]
+default = ["std", "random", "zeroize"]
+# Wipes the SHA-3 states that derive keys.
+zeroize = ["lib-q-sha3/zeroize", "lib-q-random?/zeroize"]
 std = []
 random = []
 wasm = [

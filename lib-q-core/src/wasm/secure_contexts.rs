@@ -36,6 +36,7 @@ use crate::wasm::error::{
     // error_to_js_value,
     parse_algorithm_wasm,
     secure_serialize,
+    serialize_keypair,
 };
 
 /// Secure WASM KEM Context
@@ -94,10 +95,7 @@ impl SecureWasmKemContext {
         )?;
 
         // Serialize and return
-        match secure_serialize(&keypair) {
-            Ok(value) => Ok(value),
-            Err(error) => Err(error),
-        }
+        serialize_keypair(&keypair.public_key, &keypair.secret_key.data)
     }
 
     /// Encapsulate a shared secret
@@ -266,10 +264,7 @@ impl SecureWasmSignatureContext {
         )?;
 
         // Serialize and return
-        match secure_serialize(&keypair) {
-            Ok(value) => Ok(value),
-            Err(error) => Err(error),
-        }
+        serialize_keypair(&keypair.public_key, &keypair.secret_key.data)
     }
 
     /// Sign a message

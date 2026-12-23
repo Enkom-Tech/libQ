@@ -26,6 +26,9 @@ use alloc::vec::Vec;
 #[cfg(feature = "alloc")]
 use core::arch::x86_64::_mm256_setzero_si256;
 
+#[cfg(feature = "alloc")]
+use zeroize::Zeroizing;
+
 use crate::hqc_pke::HqcPkeError;
 use crate::params::HqcParams;
 
@@ -65,8 +68,8 @@ unsafe fn vect_mul_toom_avx2<P: HqcParams>(output: &mut [u64], a: &[u64], b: &[u
     let nu64 = vec_n_array * 4;
     let mask = (1u64 << (P::N & 0x3F)) - 1;
 
-    let mut aw = vec![0u64; nu64];
-    let mut bw = vec![0u64; nu64];
+    let mut aw = Zeroizing::new(vec![0u64; nu64]);
+    let mut bw = Zeroizing::new(vec![0u64; nu64]);
     aw[..n].copy_from_slice(&a[..n]);
     bw[..n].copy_from_slice(&b[..n]);
     aw[n - 1] &= mask;
@@ -76,14 +79,14 @@ unsafe fn vect_mul_toom_avx2<P: HqcParams>(output: &mut [u64], a: &[u64], b: &[u
     let b_m256 = bw.as_ptr().cast();
 
     let prod_len = P::VEC_N_256_SIZE_64 >> 1;
-    let mut prod: Vec<core::arch::x86_64::__m256i> =
-        (0..prod_len).map(|_| _mm256_setzero_si256()).collect();
+    let mut prod: Zeroizing<Vec<core::arch::x86_64::__m256i>> =
+        Zeroizing::new(vec![_mm256_setzero_si256(); prod_len]);
 
     let d = ToomDims::from_param_n_mult(P::PARAM_N_MULT);
     toom_3_mult(prod.as_mut_ptr(), a_m256, b_m256, d);
 
-    let mut scratch: Vec<core::arch::x86_64::__m256i> =
-        (0..vec_n_array).map(|_| _mm256_setzero_si256()).collect();
+    let mut scratch: Zeroizing<Vec<core::arch::x86_64::__m256i>> =
+        Zeroizing::new(vec![_mm256_setzero_si256(); vec_n_array]);
 
     reduce_avx2_to_u64(output, &prod, &mut scratch, P::N, P::VEC_N_SIZE_BYTES);
 }

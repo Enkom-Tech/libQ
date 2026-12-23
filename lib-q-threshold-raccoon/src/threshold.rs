@@ -42,7 +42,7 @@ use lib_q_dkg::lattice::ring::{
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
 use rand_core::{CryptoRng, Rng};
 use subtle::ConstantTimeEq;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::SecretShare;
 use crate::error::RaccoonError;
@@ -72,6 +72,8 @@ impl Drop for ZeroShareSeeds {
     }
 }
 
+impl ZeroizeOnDrop for ZeroShareSeeds {}
+
 impl ZeroShareSeeds {
     /// Build a party's seed set from externally derived pairwise secrets — the production path.
     ///
@@ -92,12 +94,14 @@ impl ZeroShareSeeds {
 
     /// Sample fresh pairwise seeds for parties `1..=parties` (**test helper**; see the type docs).
     pub fn setup<R: CryptoRng + Rng>(parties: u8, rng: &mut R) -> Self {
-        let mut entries = Vec::new();
+        // Sized up front: growing the list would leave copies of the seeds behind.
+        let pairs = usize::from(parties) * usize::from(parties.saturating_sub(1)) / 2;
+        let mut entries = Vec::with_capacity(pairs);
         for i in 1..=parties {
             for j in (i + 1)..=parties {
-                let mut s = [0u8; 32];
-                rng.fill_bytes(&mut s);
-                entries.push((i, j, s));
+                let mut s = Zeroizing::new([0u8; 32]);
+                rng.fill_bytes(&mut *s);
+                entries.push((i, j, *s));
             }
         }
         Self { entries }
@@ -123,12 +127,12 @@ pub struct Round1State {
 
 impl Drop for Round1State {
     fn drop(&mut self) {
-        self.y_s.coeffs.fill(0);
-        for r in &mut self.y_r {
-            r.coeffs.fill(0);
-        }
+        self.y_s.zeroize();
+        self.y_r.zeroize();
     }
 }
+
+impl ZeroizeOnDrop for Round1State {}
 
 /// Round-1 broadcast: a hiding commitment to the party's first message `w_i` (prevents rushing).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -295,13 +299,14 @@ pub fn sign_round2(
         .map_err(|_| RaccoonError::InvalidSignerSet)?;
     // The decoded share is secret: wiped on every return path.
     let (value, rand) = crate::decode_value_rand(&share.share_bytes)?;
-    let (value, rand) = (Zeroizing::new(value), Zeroizing::new(rand));
     if rand.len() != KAPPA {
         return Err(RaccoonError::Encoding);
     }
 
     // z_s,i = y_s,i + c·λ_i·value(i)  (uniform y_s floods the non-short term).
-    let cl_value = ring_mul(&c, &scalar_mul(&value, lambda));
+    // c and λ_i are public, so both intermediates give the share away and are wiped.
+    let lambda_value = Zeroizing::new(scalar_mul(&value, lambda));
+    let cl_value = Zeroizing::new(ring_mul(&c, &lambda_value));
     let z_s = ring_add(&state.y_s, &cl_value);
 
     // z_r,i = y_r,i + c·λ_i·rand(i)  (non-short) ; mask with a zero-share m_i.
@@ -309,8 +314,9 @@ pub fn sign_round2(
     let m = zero_share(seeds, state.index, subset, &session)?;
     let mut z_r_masked = Vec::with_capacity(KAPPA);
     for slot in 0..KAPPA {
-        let cl = ring_mul(&c, &scalar_mul(&rand[slot], lambda));
-        let z_ri = ring_add(&state.y_r[slot], &cl);
+        let lambda_rand = Zeroizing::new(scalar_mul(&rand[slot], lambda));
+        let cl = Zeroizing::new(ring_mul(&c, &lambda_rand));
+        let z_ri = Zeroizing::new(ring_add(&state.y_r[slot], &cl));
         z_r_masked.push(ring_add(&z_ri, &m[slot]));
     }
     Ok(PartialSignature {
@@ -393,14 +399,14 @@ fn zero_share(
     i: u8,
     subset: &[u8],
     session: &[u8; 32],
-) -> Result<[Rq; KAPPA], RaccoonError> {
-    let mut m: [Rq; KAPPA] = core::array::from_fn(|_| Rq::zero());
+) -> Result<Zeroizing<[Rq; KAPPA]>, RaccoonError> {
+    let mut m = Zeroizing::new(core::array::from_fn::<Rq, KAPPA, _>(|_| Rq::zero()));
     for &j in subset {
         if j == i {
             continue;
         }
         let seed = seeds.seed(i, j).ok_or(RaccoonError::InvalidSignerSet)?;
-        let contrib = prf_rq_block(seed, session);
+        let contrib = Zeroizing::new(prf_rq_block(seed, session));
         for slot in 0..KAPPA {
             m[slot] = if i < j {
                 ring_add(&m[slot], &contrib[slot])

@@ -24,6 +24,7 @@ use hybrid_array::Array;
 use hybrid_array::typenum::Unsigned;
 use rand_core::Rng;
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq};
+use zeroize::Zeroize;
 
 use crate::algebra::{FieldElement, NttPolynomial, NttVector, Polynomial, PolynomialVector};
 use crate::crypto::PrfOutput;
@@ -68,8 +69,8 @@ pub(crate) fn ntt_vector_dot_masked<K: ArraySize, R: Rng>(
     debug_assert_eq!(k, u_hat.0.len());
     debug_assert!(k <= 4);
 
-    let rho = FieldElement::random_nonzero(rng);
-    let rho_inv = rho
+    let mut rho = FieldElement::random_nonzero(rng);
+    let mut rho_inv = rho
         .inv()
         .expect("nonzero rho must have an inverse mod FIELD_MODULUS");
 
@@ -91,13 +92,22 @@ pub(crate) fn ntt_vector_dot_masked<K: ArraySize, R: Rng>(
 
     let mut acc = NttPolynomial::default();
     for &idx in perm[..k].iter() {
-        let t0 = &s0.0[idx] * &u_masked.0[idx];
-        let t1 = &s1.0[idx] * &u_masked.0[idx];
+        let mut t0 = &s0.0[idx] * &u_masked.0[idx];
+        let mut t1 = &s1.0[idx] * &u_masked.0[idx];
         acc = &(&acc + &t0) + &t1;
+        t0.zeroize();
+        t1.zeroize();
         // First-order mask refresh on the packed accumulator would split `acc` into two NTT shares
         // and re-randomise between limb products; the public API keeps a single accumulator while
         // still randomising `s_hat` limbs and multiplication order (see module header).
     }
+    // Either input can be the secret, and with `rho` the masked copies give it back.
+    rho.zeroize();
+    rho_inv.zeroize();
+    s_masked.zeroize();
+    u_masked.zeroize();
+    s0.zeroize();
+    s1.zeroize();
     acc
 }
 

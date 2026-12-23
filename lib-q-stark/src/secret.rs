@@ -52,8 +52,8 @@ impl<F: Field> Zeroize for SecretWitness<F> {
         for value in self.trace.values.iter_mut() {
             *value = F::ZERO;
         }
-        // Use compiler barrier to prevent optimization
-        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        // Field elements have no `Zeroize`; `black_box` keeps the stores alive.
+        core::hint::black_box(&mut self.trace.values);
     }
 }
 
@@ -124,8 +124,8 @@ impl<F: Field> Zeroize for SecretRandomCoefficients<F> {
         for coeff in self.coefficients.iter_mut() {
             *coeff = F::ZERO;
         }
-        // Use compiler barrier to prevent optimization
-        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        // Field elements have no `Zeroize`; `black_box` keeps the stores alive.
+        core::hint::black_box(&mut self.coefficients);
     }
 }
 

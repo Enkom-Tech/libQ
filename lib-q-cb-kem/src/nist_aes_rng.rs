@@ -90,13 +90,31 @@ fn build_seed_material(
 /// Internal state: Key, V, reseed_counter, plus uninstantiated and error-state flags.
 /// Use `instantiate` (or `randombytes_init` for entropy-only) then generate;
 /// call `reseed` before exceeding `RESEED_INTERVAL` requests or handle `ReseedRequired`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct AesState {
     pub key: [u8; 32],
     pub v: [u8; 16],
     pub reseed_counter: u64,
     uninstantiated: bool,
     in_error_state: bool,
+}
+
+#[cfg(feature = "zeroize")]
+impl Drop for AesState {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.v.zeroize();
+    }
+}
+
+#[cfg(feature = "zeroize")]
+impl zeroize::ZeroizeOnDrop for AesState {}
+
+/// Never prints the secret.
+impl fmt::Debug for AesState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AesState").finish_non_exhaustive()
+    }
 }
 
 impl AesState {
@@ -144,6 +162,8 @@ impl AesState {
         key[0..16].copy_from_slice(&temp[0]);
         key[16..32].copy_from_slice(&temp[1]);
         v.copy_from_slice(&temp[2]);
+        #[cfg(feature = "zeroize")]
+        temp.zeroize();
     }
 
     /// Instantiates the DRBG with entropy and optional personalization string (NIST 10.2.1.3.1).
@@ -212,6 +232,8 @@ impl AesState {
         {
             self.key = [0; 32];
             self.v = [0; 16];
+            // Best effort without `zeroize`: `black_box` keeps the stores alive.
+            core::hint::black_box(&*self);
         }
         self.reseed_counter = 0;
         self.uninstantiated = true;
@@ -237,14 +259,16 @@ impl AesState {
             Self::aes256_ctr_update(&mut pad, &mut self.key, &mut self.v);
         }
 
+        let mut block = [0u8; 16];
         for chunk in dest.chunks_mut(16) {
             let count = u128::from_be_bytes(self.v);
             let count_next = count.wrapping_add(1);
             self.v.copy_from_slice(&count_next.to_be_bytes());
-            let mut block = [0u8; 16];
             Self::aes256_ecb(&self.key, &self.v, &mut block);
             chunk.copy_from_slice(&block[..chunk.len()]);
         }
+        #[cfg(feature = "zeroize")]
+        block.zeroize();
 
         let mut zero = Some([0u8; SEEDLEN]);
         Self::aes256_ctr_update(&mut zero, &mut self.key, &mut self.v);
@@ -546,5 +570,17 @@ mod tests {
         let long: [u8; 49] = [0; 49];
         let err = rng.instantiate(entropy, Some(&long[..])).unwrap_err();
         assert_eq!(err, NistDrbgError::PersonalizationTooLong);
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(std::format!("{:?}", AesState::new()), "AesState { .. }");
     }
 }

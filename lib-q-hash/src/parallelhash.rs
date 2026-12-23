@@ -13,6 +13,7 @@ use digest::consts::{U16, U32, U136, U168, U400};
 use digest::{CollisionResistance, ExtendableOutput, HashMarker, Reset, Update, XofReader};
 #[cfg(feature = "parallelhash")]
 use rayon::prelude::*;
+use zeroize::Zeroizing;
 
 use crate::cshake::{CShake128, CShake128Reader, CShake256, CShake256Reader};
 use crate::shake::{Shake128, Shake256};
@@ -22,7 +23,7 @@ use crate::utils::{MAX_SP800185_FIXED_OUTPUT_BYTES, left_encode, right_encode};
 #[derive(Clone)]
 pub struct ParallelHash128 {
     inner: CShake128,
-    buf: Vec<u8>,
+    buf: Zeroizing<Vec<u8>>,
     n: u64,
     rate: usize,
     blocksize: usize,
@@ -32,7 +33,7 @@ pub struct ParallelHash128 {
 #[derive(Clone)]
 pub struct ParallelHash256 {
     inner: CShake256,
-    buf: Vec<u8>,
+    buf: Zeroizing<Vec<u8>>,
     n: u64,
     rate: usize,
     blocksize: usize,
@@ -59,7 +60,7 @@ macro_rules! impl_parallelhash {
             pub fn new(custom: &[u8], blocksize: usize) -> Self {
                 let mut hasher = Self {
                     inner: $inner_type::new_with_function_name(b"ParallelHash", custom),
-                    buf: Vec::new(),
+                    buf: Zeroizing::new(Vec::new()),
                     n: 0,
                     rate: $rate_expr,
                     blocksize,
@@ -74,6 +75,22 @@ macro_rules! impl_parallelhash {
                 // left_encode(B)
                 let encoded = left_encode(self.blocksize as u64, &mut enc_buf);
                 Update::update(&mut self.inner, encoded);
+            }
+
+            /// Queue input of an incomplete block. The buffer grows by doubling, at most to the
+            /// block size, and wipes the allocation it leaves: a growing `Vec` frees the old input
+            /// unwiped. Nothing is allocated ahead of the input, as the block size is unchecked.
+            fn buffer(&mut self, data: &[u8]) {
+                let needed = self.buf.len() + data.len();
+                if needed > self.buf.capacity() {
+                    let capacity = needed
+                        .max(self.buf.capacity().saturating_mul(2))
+                        .min(self.blocksize);
+                    let mut grown = Zeroizing::new(Vec::with_capacity(capacity));
+                    grown.extend_from_slice(&self.buf);
+                    self.buf = grown;
+                }
+                self.buf.extend_from_slice(data);
             }
 
             /// Hash a single block using SHAKE
@@ -93,10 +110,10 @@ macro_rules! impl_parallelhash {
                 if !self.buf.is_empty() {
                     let len = self.blocksize - self.buf.len();
                     if data.len() < len {
-                        self.buf.extend_from_slice(data);
+                        self.buffer(data);
                         return;
                     } else {
-                        self.buf.extend_from_slice(&data[..len]);
+                        self.buffer(&data[..len]);
                         let block_hash = Self::hash_block(&self.buf, self.rate);
                         Update::update(&mut self.inner, &block_hash);
                         self.buf.clear();
@@ -129,7 +146,7 @@ macro_rules! impl_parallelhash {
 
                     // Store remaining data
                     if pos < data.len() {
-                        self.buf.extend_from_slice(&data[pos..]);
+                        self.buffer(&data[pos..]);
                     }
                 }
 
@@ -145,7 +162,7 @@ macro_rules! impl_parallelhash {
 
                     // Store remaining data
                     if pos < data.len() {
-                        self.buf.extend_from_slice(&data[pos..]);
+                        self.buffer(&data[pos..]);
                     }
                 }
             }
@@ -236,10 +253,10 @@ macro_rules! impl_parallelhash {
                 if !self.buf.is_empty() {
                     let len = self.blocksize - self.buf.len();
                     if data.len() < len {
-                        self.buf.extend_from_slice(data);
+                        self.buffer(data);
                         return;
                     } else {
-                        self.buf.extend_from_slice(&data[..len]);
+                        self.buffer(&data[..len]);
                         let block_hash = Self::hash_block(&self.buf, self.rate);
                         Update::update(&mut self.inner, &block_hash);
                         self.buf.clear();
@@ -272,7 +289,7 @@ macro_rules! impl_parallelhash {
 
                     // Store remaining data
                     if pos < data.len() {
-                        self.buf.extend_from_slice(&data[pos..]);
+                        self.buffer(&data[pos..]);
                     }
                 }
 
@@ -288,7 +305,7 @@ macro_rules! impl_parallelhash {
 
                     // Store remaining data
                     if pos < data.len() {
-                        self.buf.extend_from_slice(&data[pos..]);
+                        self.buffer(&data[pos..]);
                     }
                 }
             }
@@ -326,6 +343,7 @@ macro_rules! impl_parallelhash {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $name {}
 
         // Implement Default trait
@@ -393,7 +411,7 @@ impl SerializableState for ParallelHash128 {
         let inner = CShake128::deserialize(serialized_state)?;
         Ok(Self {
             inner,
-            buf: Vec::new(),
+            buf: Zeroizing::new(Vec::new()),
             n: 0,
             rate: 168,
             blocksize: 8192,
@@ -414,7 +432,7 @@ impl SerializableState for ParallelHash256 {
         let inner = CShake256::deserialize(serialized_state)?;
         Ok(Self {
             inner,
-            buf: Vec::new(),
+            buf: Zeroizing::new(Vec::new()),
             n: 0,
             rate: 136,
             blocksize: 8192,
@@ -453,6 +471,23 @@ mod tests {
         let mut output = [0u8; 64];
         parallelhash.finalize(&mut output).unwrap();
         assert_ne!(output, [0u8; 64]);
+    }
+
+    /// The buffer is sized by the input queued, not by the caller's block size.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn test_parallelhash_huge_block_size() {
+        let mut whole = ParallelHash128::new(b"", 1 << 40);
+        whole.update(b"a");
+        whole.update(b"bcdefgh");
+        let mut bytewise = ParallelHash128::new(b"", 1 << 40);
+        for byte in b"abcdefgh" {
+            bytewise.update(core::slice::from_ref(byte));
+        }
+        assert_eq!(
+            whole.finalize_with_length(32).unwrap(),
+            bytewise.finalize_with_length(32).unwrap()
+        );
     }
 
     #[test]

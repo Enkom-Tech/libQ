@@ -35,7 +35,7 @@ serde_json = { workspace = true, optional = true }
 [features]
 default = ["alloc", "ml-dsa", "std"]
 # Explicit `zeroize` feature (optional dep uses `dep:`); needed for workspace `cargo metadata --features zeroize`.
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "lib-q-ml-dsa?/zeroize", "lib-q-slh-dsa?/zeroize", "lib-q-fn-dsa?/zeroize"]
 rand_core = ["dep:rand_core"]
 ml-dsa = ["lib-q-ml-dsa", "lib-q-ml-dsa/zeroize", "zeroize"]
 slh-dsa = ["alloc", "lib-q-slh-dsa", "rand_core"]

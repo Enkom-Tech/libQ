@@ -27,6 +27,7 @@ use alloc::vec::Vec;
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
 use rand_core::{CryptoRng, Rng};
 use subtle::ConstantTimeEq;
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::gadget::GADGET_GAUSSIAN_WIDTH;
 use super::ring::{
@@ -92,6 +93,14 @@ pub struct IssueState {
     a_tok: Rq,
 }
 
+impl Drop for IssueState {
+    fn drop(&mut self) {
+        self.a_tok.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for IssueState {}
+
 /// Issuer response: the GPV preimage signature.
 #[derive(Clone)]
 pub struct IssueResponse {
@@ -105,6 +114,15 @@ pub struct Credential {
     a_tok: Rq,
     x: Vec<Rq>,
 }
+
+impl Drop for Credential {
+    fn drop(&mut self) {
+        self.a_tok.zeroize();
+        self.x.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Credential {}
 
 /// Redeemable token = a fresh ZK proof of possession (re-randomizable ⇒ unlinkable).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -273,25 +291,30 @@ pub fn redeem<R: CryptoRng + Rng>(
     let mut br = super::rngbuf::BufRng::new(rng);
     let rng = &mut br;
     let m = proof_matrix(public);
-    // Witness w = (x ‖ a_tok).
-    let mut w = cred.x.clone();
+    // Witness w = (x ‖ a_tok), sized once: a growing `Vec` frees the credential unwiped.
+    let mut w = Zeroizing::new(Vec::with_capacity(cred.x.len() + 1));
+    w.extend_from_slice(&cred.x);
     w.push(cred.a_tok.clone());
 
     let s2 = S_Y * S_Y;
     for _ in 0..MAX_ATTEMPTS {
-        let y: Vec<Rq> = (0..WITNESS_LEN)
-            .map(|_| sample_gaussian_poly(rng, S_Y))
-            .collect();
+        // The mask, c·w and a rejected response all give the credential away.
+        let y: Zeroizing<Vec<Rq>> = Zeroizing::new(
+            (0..WITNESS_LEN)
+                .map(|_| sample_gaussian_poly(rng, S_Y))
+                .collect(),
+        );
         let w_commit = matrix_apply(&m, &y);
         let c = fs_challenge(public, nonce, &w_commit);
 
         // v = c·w ; z = y + v.
-        let v: Vec<Rq> = w.iter().map(|wi| ring_mul(&c, wi)).collect();
-        let z: Vec<Rq> = y
-            .iter()
-            .zip(v.iter())
-            .map(|(yi, vi)| ring_add(yi, vi))
-            .collect();
+        let v: Zeroizing<Vec<Rq>> = Zeroizing::new(w.iter().map(|wi| ring_mul(&c, wi)).collect());
+        let mut z: Zeroizing<Vec<Rq>> = Zeroizing::new(
+            y.iter()
+                .zip(v.iter())
+                .map(|(yi, vi)| ring_add(yi, vi))
+                .collect(),
+        );
 
         // Reject so accepted z ~ D_{S_Y, 0} independent of w (Lyubashevsky).
         let norm_v_sq = l2_sq(&v);
@@ -306,7 +329,10 @@ pub fn redeem<R: CryptoRng + Rng>(
             if z.iter()
                 .all(|zi| centered_coeffs(zi).into_iter().all(|c| c.abs() <= BETA_Z))
             {
-                return Some(TokenProof { w_commit, z });
+                return Some(TokenProof {
+                    w_commit,
+                    z: core::mem::take(&mut *z),
+                });
             }
         }
     }

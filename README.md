@@ -1,344 +1,142 @@
 # lib-Q - Post-Quantum Cryptography Library
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Enkom-Tech/libQ)
+[![crates.io](https://img.shields.io/crates/v/lib-q)](https://crates.io/crates/lib-q)
+[![docs.rs](https://img.shields.io/docsrs/lib-q)](https://docs.rs/lib-q)
+[![npm](https://img.shields.io/npm/v/%40lib-q%2Fcore)](https://www.npmjs.com/package/@lib-q/core)
+[![CI](https://github.com/Enkom-Tech/libQ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Enkom-Tech/libQ/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Enkom-Tech/libQ/blob/main/LICENSE)
+[![Ask DeepWiki](https://raw.githubusercontent.com/Enkom-Tech/libQ/main/.github/badges/ask-deepwiki.svg)](https://deepwiki.com/Enkom-Tech/libQ)
 
-A Rust cryptography workspace focused on **NIST-selected post-quantum** key exchange and signatures, **SHA-3-family** hashes and XOFs, and a **transparent STARK**–based zero-knowledge stack. CI enforces `cargo check --workspace --exclude lib-q-examples --exclude lib-q-sca-test --target wasm32-unknown-unknown` (with the `getrandom` wasm_js cfg) so the **publishable library workspace** compiles for the WebAssembly target; npm bundles are produced for the `@lib-q/*` packages listed below (see [docs/npm-packages.md](docs/npm-packages.md)). For build modes, feature flags, and browser baselines, see [docs/wasm-compilation.md](docs/wasm-compilation.md).
+lib-Q is a Rust workspace for post-quantum cryptography: key encapsulation, signatures, SHA-3 family hashes, AEAD, HPKE and STARK proofs. It also builds to WebAssembly.
 
-## Mission
+Packages are on [crates.io](https://crates.io/crates/lib-q) (Rust) and [npm](https://www.npmjs.com/package/@lib-q/core) (`@lib-q/*`).
 
-lib-Q provides a coherent Rust API surface over NIST-track post-quantum primitives, SHA-3–family hashing, Saturnin and AEGIS-256 AEAD, HPKE, and optional STARK-based proofs, with the goal of keeping advanced cryptography approachable without hiding residual implementation risk.
+**State: 0.1.0-rc.1, a release candidate. There is no published third-party security audit. It is not ready for production.** Read [SECURITY.md](https://github.com/Enkom-Tech/libQ/blob/main/SECURITY.md) before you use it.
 
-## Key features
+## Install
 
-- **Post-quantum first**: Post-quantum KEMs and signatures with tiered symmetric options
-- **Standards-aligned**: PQC KEMs and signatures track NIST-selected algorithms (ML-KEM/FIPS 203, ML-DSA/FIPS 204, SLH-DSA/FIPS 205; FN-DSA is selected but FIPS 206 is not yet published; HQC is selected but its FIPS draft is not yet published; Classic McEliece–family CB-KEM was a round-4 submission, not selected); hashes and XOFs use the SHA-3 family; symmetric design centers on Saturnin; ZKPs use a transparent STARK stack (complementary to the NIST PQC algorithm set)
-- **Memory safe**: Built in Rust with zero-cost abstractions
-- **Cross-platform**: Native Rust + WASM compilation
-- **Intuitive API**: Clean, consistent interface designed for modern development
-- **Self-contained algorithms**: No external non-Rust tooling required for core use
-- **Three security tiers**: Ultra-secure, balanced, and performance-optimized options
-- **Modular design**: Use only what you need with individual crates and npm packages
+Cargo and npm do not pick a prerelease unless you name it.
 
-## no_std, embedded, and WebAssembly
-
-- **Umbrella `lib-q` crate**: Disabling default features applies `#![no_std]` to this crate's own code, but some path dependencies are still declared with `std` enabled (for example unified signature support via `lib-q-sig`). The final artifact may still link the standard library. For a **true** `no_std` + `alloc` dependency tree, use the **workspace crates you need** (`lib-q-core`, `lib-q-kem`, `lib-q-ml-dsa`, etc.) with `--no-default-features` and each crate's `alloc` / algorithm features. Per-crate READMEs describe WASM and `no_std` where relevant (for example [lib-q-saturnin/README.md](lib-q-saturnin/README.md)).
-
-- **WASM and `getrandom`**: Match CI when compiling for `wasm32-unknown-unknown`: set `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS` to `--cfg getrandom_backend="wasm_js" -C panic=abort` (see [.github/actions/wasm-build/action.yml](.github/actions/wasm-build/action.yml), [scripts/build-wasm.ps1](scripts/build-wasm.ps1), [scripts/security-check.ps1](scripts/security-check.ps1)).
-
-- **`lib-q-zkp`**: Rust only; it has no npm package.
-
-### Browser example
-
-The minimal browser demo in [`examples/wasm-browser-demo`](examples/wasm-browser-demo) exposes an ML-DSA-44 smoke API:
-
-```javascript
-import init, { wasm_smoke_ml_dsa_sign_verify } from "./pkg/wasm_browser_demo.js";
-
-await init();
-const ok = await wasm_smoke_ml_dsa_sign_verify();
-console.log("ML-DSA wasm smoke:", ok);
-```
-
-## Package structure
-
-lib-Q is organized as a Rust workspace with individual crates and npm packages:
-
-### Rust workspace crates
-
-Publishing to [crates.io](https://crates.io/) is driven by [`.github/workflows/cd.yml`](.github/workflows/cd.yml) in dependency order. The `examples` umbrella and `examples/wasm-browser-demo` are integration harnesses (`publish = false` where set); other members follow `[workspace].members` in [Cargo.toml](Cargo.toml). The workspace-wide WASM compile gate excludes those example crates and `lib-q-sca-test`.
-
-| Crate | Role |
-|-------|------|
-| **`lib-q`** | Umbrella library (feature-gated re-exports) |
-| **`lib-q-types`** | Shared type definitions |
-| **`lib-q-core`** | Core types, traits, provider surface, validation |
-| **`lib-q-keccak`** | Keccak-f / sponge building blocks |
-| **`lib-q-k12`** | KangarooTwelve (K12) |
-| **`lib-q-sha3`** | SHA-3 / SHAKE / cSHAKE core |
-| **`lib-q-keccak-digest`** | Digest adapter over Keccak |
-| **`lib-q-kem`** | KEM façade (ML-KEM, CB-KEM, HQC integration) |
-| **`lib-q-ml-kem`** | ML-KEM (FIPS 203) |
-| **`lib-q-ml-dsa`** | ML-DSA (FIPS 204) |
-| **`lib-q-ring`** | Negacyclic ring / NTT layer for ML-DSA |
-| **`lib-q-sca-test`** | Statistical side-channel harness (TVLA-style) |
-| **`lib-q-prf`** | Legendre / Gold PRF building blocks |
-| **`lib-q-platform`** | Platform helpers |
-| **`lib-q-intrinsics`** | SIMD / intrinsics helpers |
-| **`lib-q-sig`** | Signature façade (ML-DSA, SLH-DSA) |
-| **`lib-q-hash`** | Hash façade (SHAKE, KMAC, TupleHash, etc.) |
-| **`lib-q-aead`** | AEAD façade (Saturnin, Romulus, tweak) |
-| **`lib-q-saturnin`** | Saturnin suite |
-| **`lib-q-aegis`** | AEGIS-256 AEAD (RFC 10032), AES-round, for hardware-negotiated use; constant-time portable fallback |
-| **`lib-q-tweak-aead`** | Tweakable CTR AEAD over Keccak |
-| **`lib-q-romulus`** | Romulus AEAD (Skinny-based) |
-| **`lib-q-hpke`** | HPKE (RFC 9180) |
-| **`lib-q-utils`** | Shared utilities |
-| **`lib-q-zkp`** | ZKP public API (STARK-backed); includes the experimental unlinkable set-membership proof (**RED**) |
-| **`lib-q-transcript`** | Shared Fiat–Shamir / CFRG-sigma duplex-transcript discipline for lib-Q ZK proofs (K12 out-of-circuit, Poseidon-256 in-circuit; no_std + alloc) (**RED / research, pending sign-off**) |
-| **`lib-q-mac`** | Quantum Carter–Wegman MAC (qCW-MAC) |
-| **`lib-q-threshold-kem-lattice`** | Lattice threshold KEM (dual-Regev; dealerless keygen via `lib-q-dkg`) (**provisional / pre-standard**) |
-| **`lib-q-threshold-raccoon`** | Lattice threshold signature (Raccoon-family FS; consumes `lib-q-dkg` shares) (**provisional / pre-standard**) |
-| **`lib-q-dkg`** | Dealerless DKG / verifiable secret sharing (BDLOP commitments + FS proof of correct sharing) (**provisional / pre-standard**) |
-| **`lib-q-blind-token`** | Post-quantum blind-signature token (homomorphic Module-lattice blind issuance) (**provisional / pre-standard**) |
-| **`lib-q-blind-pcs`** | Blind polynomial commitment sketch (**experimental / research**) |
-| **`lib-q-zk-encryption-proof`** | STARK proof of correct encryption for `lib-q-threshold-kem-lattice` ciphertexts. **Not zero-knowledge** (the proof discloses the message μ); **RED / research, not published** |
-| **`lib-q-fn-dsa`** | FN-DSA (FIPS 206 not yet published) |
-| **`lib-q-slh-dsa`** | SLH-DSA (FIPS 205) |
-| **`lib-q-cb-kem`** | Classic McEliece–family CB-KEM |
-| **`lib-q-random`** | Randomness / entropy helpers |
-| **`lib-q-hqc`** | HQC KEM |
-| **`lib-q-hqc-traits`** | HQC shared traits (`lib-q-hqc/traits`) |
-| **`lib-q-stark`** | STARK prover stack (top-level) |
-| **`lib-q-stark-air`** | AIR definitions |
-| **`lib-q-stark-challenger`** | Fiat–Shamir challenger |
-| **`lib-q-stark-commit`** | Commitment layer |
-| **`lib-q-stark-dft`** | DFT / NTT for STARKs |
-| **`lib-q-stark-field`** | Field arithmetic |
-| **`lib-q-stark-field-testing`** | Field test helpers |
-| **`lib-q-stark-fri`** | FRI |
-| **`lib-q-stark-interpolation`** | Interpolation |
-| **`lib-q-stark-matrix`** | Matrix ops |
-| **`lib-q-stark-mds`** | MDS layer |
-| **`lib-q-stark-merkle`** | Merkle trees |
-| **`lib-q-stark-mersenne31`** | Mersenne-31 field |
-| **`lib-q-stark-monty31`** | Monty-31 field |
-| **`lib-q-stark-baby-bear`** | BabyBear prime field (p = 2³¹ − 2²⁷ + 1) as a Monty-31 instance |
-| **`lib-q-stark-rayon`** | Optional Rayon parallelism |
-| **`lib-q-stark-symmetric`** | Symmetric primitives for STARKs |
-| **`lib-q-stark-util`** | STARK utilities |
-| **`lib-q-stark-shake256`** | SHAKE256 bindings |
-| **`lib-q-stark-shake128`** | SHAKE128 bindings |
-| **`lib-q-stark-sha3-256`** | SHA3-256 bindings |
-| **`lib-q-poseidon`** | Poseidon permutation |
-| **`lib-q-plonky-multilinear-util`** | Plonky3 multilinear utilities |
-| **`lib-q-plonky-keccak-air`** | Keccak AIR |
-| **`lib-q-plonky-lookup`** | Lookup argument support |
-| **`lib-q-plonky-uni-stark`** | Univariate STARK |
-| **`lib-q-plonky-batch-stark`** | Batch STARK |
-| **`lib-q-plonky`** | Plonky3-derived integration |
-
-### npm packages (npmjs.com)
-
-**26** `@lib-q/*` packages are published in CD: **24** WASM bundles built with `wasm-pack` (the `publish-wasm-packages` matrix in [`cd.yml`](.github/workflows/cd.yml)) plus the hand-written **`@lib-q/types`** (TypeScript only) and **`@lib-q/jose`** packages. See [docs/npm-coverage.md](docs/npm-coverage.md) for how npm maps to the Rust workspace (STARK/Plonky subcrates stay Rust-only; umbrella npm packages cover the JS surface). **Crates.io-only** (no npm/WASM package): `lib-q-transcript`, `lib-q-stark-baby-bear`, and `lib-q-blind-token`. The rest of the provisional threshold/DKG family **does** ship npm packages — `@lib-q/dkg`, `@lib-q/threshold-kem-lattice`, `@lib-q/threshold-raccoon`, `@lib-q/blind-pcs`, and `@lib-q/mac` are all in the `publish-wasm-packages` matrix. `@lib-q/threshold-kem` and `@lib-q/fhe` were withdrawn and removed in 0.0.10; see [docs/npm-coverage.md#removed-crates](docs/npm-coverage.md#removed-crates).
-
-- **`@lib-q/core`** — Umbrella WASM bundle (all algorithms path used in CD)
-- **`@lib-q/ml-kem`** — ML-KEM (FIPS 203) only
-- **`@lib-q/kem`** — Post-quantum KEM façade
-- **`@lib-q/sig`** — Post-quantum signatures (ML-DSA path in CD)
-- **`@lib-q/fn-dsa`** — FN-DSA (FIPS 206 not yet published)
-- **`@lib-q/hash`** — SHA-3–family hash façade
-- **`@lib-q/utils`** — Utilities
-- **`@lib-q/aead`** — AEAD facade (Saturnin, Romulus). Saturnin uses 256-bit keys/tags for margin against Grover-style quantum key search; **Every Romulus mode (Romulus-N, Romulus-M) uses a 128-bit key, nonce and tag (~2^64 post-quantum margin); it is below the 256-bit-key floor our protocols negotiate, so GIP never offers it; use it only for constrained local use where that margin is accepted.** Romulus therefore does not carry the same post-quantum margin as the rest of this list — see [lib-q-aead README](lib-q-aead/README.md#key-commitment-cmt-1) and [lib-q-romulus/SECURITY.md](lib-q-romulus/SECURITY.md)
-- **`@lib-q/hpke`** — Post-quantum HPKE (RFC 9180)
-- **`@lib-q/random`** — Secure random bytes (`getrandom` / wasm_js)
-- **`@lib-q/hqc`** — HQC KEM
-- **`@lib-q/slh-dsa`** — SLH-DSA (FIPS 205)
-- **`@lib-q/cb-kem`** — Classic McEliece CB-KEM (single compile-time parameter set per build)
-- **`@lib-q/prf`** — Legendre / Gold PRF pilots
-- **`@lib-q/stark`** — STARK framework (metadata only; proving and verifying are Rust APIs)
-- **`@lib-q/plonky`** — Plonky3-derived STARK components
-- **`@lib-q/poseidon`** — Poseidon-128 for STARK fields
-- **`@lib-q/ring`** — ML-DSA ring arithmetic \(R_q\)
-
-API reference: [docs/npm-wasm-api.md](docs/npm-wasm-api.md).
-
-## Installation
-
-0.1.0-rc.1 is a release candidate. Cargo and npm do not pick a prerelease unless it is named, so the
-commands below name it.
-
-### Rust (Complete Library)
 ```bash
 cargo add lib-q@0.1.0-rc.1
-```
-
-### Rust (Individual Crates)
-```bash
-# For KEM operations only
-cargo add lib-q-kem@0.1.0-rc.1
-
-# For signatures only
-cargo add lib-q-sig@0.1.0-rc.1
-
-# For FN-DSA signatures only
-cargo add lib-q-fn-dsa@0.1.0-rc.1
-
-# For hash functions only
-cargo add lib-q-hash@0.1.0-rc.1
-
-# For utilities only
-cargo add lib-q-utils@0.1.0-rc.1
-```
-
-### Node.js (Complete Library)
-```bash
 npm install @lib-q/core@0.1.0-rc.1
 ```
 
-### Node.js (Individual Packages)
-```bash
-# For ML-KEM only
-npm install @lib-q/ml-kem@0.1.0-rc.1
+The Rust crates need Rust 1.96 or newer.
 
-# For KEM operations only
-npm install @lib-q/kem@0.1.0-rc.1
+## Example
 
-# For signatures only
-npm install @lib-q/sig@0.1.0-rc.1
+Sign and verify with ML-DSA-65. The package is `lib-q`, the library name is `libq`.
 
-# For FN-DSA signatures only
-npm install @lib-q/fn-dsa@0.1.0-rc.1
+```rust
+use libq::{Algorithm, Result, create_signature_context};
 
-# For hash functions only
-npm install @lib-q/hash@0.1.0-rc.1
+fn main() -> Result<()> {
+    let mut ctx = create_signature_context();
+    let keys = ctx.generate_keypair(Algorithm::MlDsa65, None)?;
 
-# For utilities only
-npm install @lib-q/utils@0.1.0-rc.1
-
-# AEAD, HPKE, RNG, HQC, SLH-DSA, CB-KEM, PRF
-npm install @lib-q/aead@0.1.0-rc.1 @lib-q/hpke@0.1.0-rc.1 @lib-q/random@0.1.0-rc.1 \
-  @lib-q/hqc@0.1.0-rc.1 @lib-q/slh-dsa@0.1.0-rc.1 @lib-q/cb-kem@0.1.0-rc.1 @lib-q/prf@0.1.0-rc.1
+    let message = b"hello";
+    let signature = ctx.sign(Algorithm::MlDsa65, keys.secret_key(), message, None)?;
+    assert!(ctx.verify(Algorithm::MlDsa65, keys.public_key(), message, &signature)?);
+    Ok(())
+}
 ```
 
-## Supported algorithms
+Default features give ML-DSA, the SHA-3 hashes and SLH-DSA with caller-supplied randomness. Turn on more with features such as `ml-kem`, `hqc`, `cb-kem`, `fn-dsa`, `slh-dsa-std`, `saturnin`, `romulus`, `tweak-aead`, `zkp` or `all-algorithms`.
 
-### Key encapsulation mechanisms (KEMs)
-- **ML-KEM** (FIPS 203; security levels 1, 3, and 5)
-- **CB-KEM** (code-based KEM in the Classic McEliece family; a NIST round-4 submission, not selected for standardization; five submission parameter sets, selectable via crate features)
-- **HQC** (code-based KEM selected by NIST for standardization; draft FIPS not yet published; parameter sets HQC-128, HQC-192, and HQC-256, corresponding to levels 1, 3, and 5)
+## Cryptographic implementation
 
-### Digital signatures
-- **ML-DSA** (FIPS 204; levels 1, 3, and 5)
-- **FN-DSA** (FIPS 206 not yet published; levels 1 and 5)
-- **SLH-DSA** (FIPS 205; levels 1, 3, and 5)
+Each algorithm's standardization status is in [docs/security.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/security.md). Implementing a standard is not a certification.
 
-### Hash functions
-- **SHAKE256**, **SHAKE128**, **cSHAKE256** (SHA-3 family; used across signatures, KDFs, and protocols)
-- Additional SHA-3–family APIs where exposed by `lib-q-hash` and related workspace crates (see crate documentation)
+### Key encapsulation
 
-### Authenticated encryption
-- **Saturnin** (post-quantum symmetric suite: AEAD, block cipher, hash, and stream modes)
-- **Romulus** (NIST Lightweight Cryptography finalist, Skinny-based AEAD; **128-bit key/nonce/tag**, unlike the 256-bit key/tag used elsewhere in this list — under Grover that is a ~2^64 post-quantum margin, not the materially larger margin the 256-bit modes offer (Saturnin's designers claim 224-bit, not 256 -- LWC spec section 1.2 -- and its hash-level claims are lower still at 2^112 classical collision; see lib-q-saturnin/src/lib.rs, which asks you to read SECURITY.md before quoting any figure). **Every Romulus mode (Romulus-N, Romulus-M) uses a 128-bit key, nonce and tag (~2^64 post-quantum margin); it is below the 256-bit-key floor our protocols negotiate, so GIP never offers it; use it only for constrained local use where that margin is accepted.** Two modes: **Romulus-N** (nonce-respecting; nonce reuse breaks confidentiality) and **Romulus-M** (nonce-misuse-resistant, SIV-style — reusing a nonce does not enable forgery, but it is still 128-bit). For file encryption or any scenario where nonce reuse across re-encryptions is plausible, prefer **Saturnin-SIV** (`lib-q-aead`, feature `saturnin-siv`), the only AEAD here that is both nonce-misuse-resistant and 256-bit-keyed. See [lib-q-romulus/SECURITY.md](lib-q-romulus/SECURITY.md) and [lib-q-aead README § Key commitment](lib-q-aead/README.md#key-commitment-cmt-1).)
-- **Tweak-AEAD** (tweakable CTR AEAD over Keccak)
+- **ML-KEM** (FIPS 203): ML-KEM-512, -768, -1024.
+- **HQC**: HQC-128, -192, -256. Selected by NIST; its FIPS draft is not yet published. See the [crate README](https://github.com/Enkom-Tech/libQ/blob/main/lib-q-hqc/README.md) for open items.
+- **CB-KEM**: the Classic McEliece family. A NIST round-4 submission, not selected. Five parameter sets, each also as an `f` variant, chosen by crate features.
 
-### Hybrid public-key encryption (HPKE)
-- **Tier 1: Ultra-Secure** (Pure post-quantum with SHAKE256-based AEAD)
-- **Tier 2: Balanced** (Post-quantum KEM + Saturnin AEAD)
-- **Tier 3: Performance** (Post-quantum KEM + optimized Saturnin)
+### Signatures
 
-### Zero-knowledge proofs (ZKPs)
-- **zk-STARKs** (transparent, post-quantum-friendly proof system used in this stack)
-- **Proof generation and verification** via `lib-q-zkp` (built on the workspace STARK crates)
-- **WASM**: `lib-q-zkp` compiles for `wasm32-unknown-unknown` in the workspace-wide CI check; it has no JavaScript bindings
-- **Deeper stack**: `lib-q-plonky` and related crates host the Plonky3-derived STARK pipeline (including univariate and batch STARK, Keccak AIR, and lookup support), gated by features for selective compilation
-- **Experimental / RED — not proven, not audited, pending human cryptographer sign-off (IACR review):**
-  - **Unlinkable set-membership proof** in `lib-q-zkp` (Fiat–Shamir domain `libq.zkfri.membership.v0`), in two arms. **Arm A** uses value field `Complex<Mersenne31>` = GF(p²) with a degree-3 FRI challenge extension (~186 bits) and reaches 128-bit post-quantum security **only at the PCS/commitment layer** (binding on the SHAKE256 Merkle commitment); its Poseidon-over-GF(p²) round-count soundness is still unverified. **Arm B** uses the BabyBear base field with Poseidon2 and an octic `F_{p⁸}` challenge extension (~247 bits), and likewise reaches 128-bit post-quantum security **only at the PCS/commitment layer** (binding on the SHAKE256 Merkle commitment) — upgraded from the original degree-4 config that capped at ~116-bit conjectured / ~99-bit provable; its Poseidon2 round-count soundness is still unverified. Both arms are RED and gated behind membership freeze review.
-  - **Fiat–Shamir transcript discipline** (`lib-q-transcript`): a shared duplex transcript for new lib-Q ZK proofs, with K12 (out-of-circuit) and Poseidon-256 (in-circuit) instantiations.
+- **ML-DSA** (FIPS 204): ML-DSA-44, -65, -87 (security categories 2, 3, 5).
+- **SLH-DSA** (FIPS 205): `lib-q-slh-dsa` has the six SHAKE parameter sets. The SHA-2 sets are not provided. `lib-q-sig` and `lib-q` offer only the three `f` sets, under legacy `Robust` names ([details](https://github.com/Enkom-Tech/libQ/blob/main/lib-q-slh-dsa/README.md)).
+- **FN-DSA**: FN-DSA-512 and -1024. FIPS 206 is not yet published. Its [audit gate](https://github.com/Enkom-Tech/libQ/blob/main/lib-q-fn-dsa/SECURITY.md#fn-dsa-audit-gate) is not passed.
+- **MAYO**: MAYO_2 from NIST's additional-signatures round 2. Experimental; in `lib-q-mayo` only.
 
-## Architecture
+### Hashes, AEAD, HPKE
 
-The workspace is centered on the umbrella **`lib-q`** crate and splits algorithms and infrastructure across focused crates. Conceptually:
+- **Hashes and XOFs**: SHA-3, SHAKE, cSHAKE, KMAC, TupleHash, ParallelHash, KangarooTwelve.
+- **Saturnin**: AEAD, block cipher, hash and stream modes. 256-bit keys and tags; the designers claim 224-bit classical and 112-bit quantum security. `lib-q-aead` has a misuse-resistant variant behind the `saturnin-siv` feature.
+- **AEGIS-256** (RFC 10032): in `lib-q-aegis`, for peers with AES hardware.
+- **Romulus** (N and M): 128-bit key, nonce and tag, about a 2^64 post-quantum margin. Use it only where that margin is acceptable ([details](https://github.com/Enkom-Tech/libQ/blob/main/lib-q-romulus/SECURITY.md)).
+- **Tweak-AEAD** and a **SHAKE256 AEAD**, both over Keccak.
+- None of these AEAD modes is NIST-approved.
+- **HPKE**: follows RFC 9180 with post-quantum primitives only (ML-KEM, with Saturnin or SHAKE256 AEAD), in [`lib-q-hpke`](https://github.com/Enkom-Tech/libQ/blob/main/lib-q-hpke/README.md).
 
-```
-lib-Q/   (repository root)
-├── lib-q/              # Umbrella library (feature-gated re-exports)
-├── lib-q-core/         # Types, traits, provider surface, validation
-├── lib-q-kem/          # KEM façade and integrations
-├── lib-q-ml-kem/, lib-q-cb-kem/, lib-q-hqc/  # Concrete KEM implementations
-├── lib-q-ring/         # ML-DSA field / NTT shared layer
-├── lib-q-prf/          # PRF pilots (research)
-├── lib-q-sig/, lib-q-ml-dsa/, lib-q-slh-dsa/, lib-q-fn-dsa/
-├── lib-q-sca-test/     # SCA screening tooling
-├── lib-q-hash/, lib-q-sha3/, lib-q-keccak/, lib-q-k12/
-├── lib-q-aead/, lib-q-saturnin/
-├── lib-q-hpke/
-├── lib-q-zkp/, lib-q-stark*/, lib-q-plonky*/
-├── lib-q-utils/, lib-q-random/, lib-q-platform/, …
-└── examples/
-```
+### Zero-knowledge proofs
 
-The table above is the authoritative crate list; the `[workspace].members` table in [Cargo.toml](Cargo.toml) is the same set plus the non-published `examples` member.
+`lib-q-zkp` is a transparent STARK stack. `StarkProver` with `default_config` proves computational integrity and is **not** zero-knowledge. The hiding provers (unlinkable set membership, credentials) and `lib-q-transcript` are **experimental research: not proven, not audited, no cryptographer sign-off**. See [docs/zkp-implementation.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/zkp-implementation.md).
 
 ## Security model
 
-- **Post-quantum asymmetric**: No classical public-key schemes (RSA, ECC, etc.) for those roles; asymmetric modules track NIST PQC (see [SECURITY.md](SECURITY.md)).
-- **Hashes / XOFs**: Cryptographic design targets the SHA-3 family; symmetric constructions center on Saturnin and SHAKE-based options as documented per crate.
-- **Constant-time intent**: Critical paths are written for constant-time behavior; full guarantees require platform-specific review and tooling (see [ROADMAP.md](ROADMAP.md)).
-- **Secure memory**: Sensitive buffers use explicit zeroization where the type system allows.
-- **Side-channel awareness**: Design and review target timing and cache behavior; formal side-channel certification is not yet claimed.
+- Public-key cryptography is post-quantum only: no RSA or elliptic curves. No SHA-2 in the library.
+- With default features, the KEM and signature crates wipe secret keys when they drop them, and the secret key types of `lib-q-core` have no `Debug` output and no serde serialization. Wiping is best effort: small stack temporaries and values returned by value are not cleared. The WASM bindings hand keys to JavaScript.
+- Sensitive code paths are written to run in constant time. This has not been independently verified on any target.
+- No side-channel certification is claimed.
 
-## Development status
+Reporting, supported versions and limits are in [SECURITY.md](https://github.com/Enkom-Tech/libQ/blob/main/SECURITY.md).
 
-**Active development.** Major algorithms are implemented and covered by automated tests; the library remains **pre-production** until independent audit and release hardening (see [SECURITY.md](SECURITY.md)).
+## Crates
 
-### Implemented capabilities
-- **ML-DSA** (FIPS 204; parameter sets ML-DSA-44, ML-DSA-65, ML-DSA-87) with provider-style integration
-- **FN-DSA** (FIPS 206 not yet published) with CI coverage
-- **SLH-DSA** (FIPS 205) including all twelve SLH-DSA parameter sets
-- **ML-KEM** (FIPS 203; levels 1, 3, and 5)
-- **CB-KEM** (Classic McEliece–family; five parameter sets, feature-selected)
-- **HQC** (HQC-128, HQC-192, HQC-256)
-- **Saturnin** (AEAD, block, hash, stream modes) and **AEGIS-256** (AES-round AEAD)
-- **HPKE** (RFC 9180) with post-quantum KEM and AEAD options
-- **Hash and XOF suite** (SHA-3 family, including SHAKE and cSHAKE, as exposed by workspace crates)
-- **ZKP / STARK stack** (`lib-q-zkp` and supporting `lib-q-stark*` / `lib-q-plonky*` crates)
-- **Lattice infrastructure** (`lib-q-ring` for ML-DSA field arithmetic)
-- **PRF pilots** (`lib-q-prf`; research crate—see its README)
-- **Threshold, DKG, and blind-issuance family** (`lib-q-dkg`, `lib-q-threshold-kem-lattice`, `lib-q-threshold-raccoon`, `lib-q-blind-token`, and related `lib-q-mac` / `lib-q-blind-pcs` / the unpublished `lib-q-zk-encryption-proof`): **provisional / pre-standard** post-quantum multiparty primitives, not covered by NIST standardization—see per-crate READMEs. Three crates formerly listed here were withdrawn and deleted from the workspace: `lib-q-threshold-sig` as **cryptographically unsound** (the threshold-signature slot is served by `lib-q-threshold-raccoon`); `lib-q-threshold-kem` because its partial-decapsulation shares disclosed the full ML-KEM-768 decapsulation key (served by `lib-q-threshold-kem-lattice`); and `lib-q-fhe` because `decrypt` never read the key. See [docs/npm-coverage.md#removed-crates](docs/npm-coverage.md#removed-crates) and `CHANGELOG.md`.
-- **Side-channel tooling** (`lib-q-sca-test` for statistical leakage screening, not a certification claim)
-- **WASM** build paths for core scenarios (see CI and scripts referenced in the [no_std and WASM](#no_std-embedded-and-webassembly) section)
-- **Engineering**: consistent error types, security validation utilities, and GitHub Actions for build, test, coverage, and security checks
+Published on crates.io by [`cd.yml`](https://github.com/Enkom-Tech/libQ/blob/main/.github/workflows/cd.yml):
 
-### Near-term focus
-- **Performance and ergonomics** for CB-KEM and other large-key KEMs
-- **Assurance**: expanded fuzzing, constant-time verification where feasible, and third-party security review
-- **ZKP**: documentation, API stability, and production-oriented hardening of the STARK pipeline
+| Area | Crates |
+|------|--------|
+| Umbrella and core | `lib-q`, `lib-q-core`, `lib-q-types`, `lib-q-utils`, `lib-q-random`, `lib-q-platform`, `lib-q-intrinsics` |
+| Hashes and password KDF | `lib-q-hash`, `lib-q-sha3`, `lib-q-keccak`, `lib-q-keccak-digest`, `lib-q-k12`, `lib-q-pwhash` |
+| KEM | `lib-q-kem`, `lib-q-ml-kem`, `lib-q-cb-kem`, `lib-q-hqc`, `lib-q-hqc-traits` |
+| Signatures | `lib-q-sig`, `lib-q-ml-dsa`, `lib-q-ring`, `lib-q-slh-dsa`, `lib-q-mayo`, `lib-q-fn-dsa` and its parts `lib-q-fn-dsa-{alg,comm,kgen,sign,vrfy}` |
+| AEAD and HPKE | `lib-q-aead`, `lib-q-saturnin`, `lib-q-aegis`, `lib-q-romulus`, `lib-q-tweak-aead`, `lib-q-hpke` |
+| Provisional or research, not NIST standards | `lib-q-mac`, `lib-q-dkg`, `lib-q-threshold-kem-lattice`, `lib-q-threshold-raccoon`, `lib-q-blind-token`, `lib-q-blind-pcs`, `lib-q-prf` |
+| Proofs | `lib-q-zkp`, `lib-q-transcript`, `lib-q-poseidon` |
+| STARK | `lib-q-stark`, `lib-q-stark-{air,baby-bear,challenger,commit,dft,field,field-testing,fri,interpolation,matrix,mds,merkle,mersenne31,monty31,rayon,sha3-256,shake128,shake256,symmetric,util}` |
+| Plonky3-derived | `lib-q-plonky`, `lib-q-plonky-{batch-stark,keccak-air,lookup,multilinear-util,uni-stark}` |
+| Tooling | `lib-q-sca-test` (statistical leakage screening, not a certification) |
 
-## Testing
+Other members of the [workspace](https://github.com/Enkom-Tech/libQ/blob/main/Cargo.toml) are not published on crates.io.
 
-### `lib-q-sig` and SLH-DSA features
+## npm packages
 
-`lib-q-sig` separates **algorithm enablement** from **who supplies randomness**:
+The release publishes 26 `@lib-q/*` packages: 24 WASM bundles, plus `@lib-q/types` (TypeScript types) and `@lib-q/jose`.
 
-- **`slh-dsa`**: SLH-DSA with caller-supplied randomness (suitable for `no_std` and tests that pass explicit buffers).
-- **`slh-dsa-std`**: The above plus OS-backed entropy when APIs use `None` for randomness on std targets.
+| Area | Packages (`@lib-q/…`) |
+|------|----------|
+| Umbrella | `core` |
+| KEM | `kem`, `ml-kem`, `hqc`, `cb-kem` (one parameter set per build) |
+| Signatures | `sig` (ML-DSA), `ml-dsa` (ML-DSA-65), `slh-dsa`, `fn-dsa`, `jose` (Node: ML-DSA-65 JWS and OpenID Connect ID token verification) |
+| Hashes, AEAD, HPKE | `hash`, `aead` (Saturnin, Romulus), `hpke` |
+| Support | `types`, `utils`, `random`, `ring`, `poseidon`, `prf` |
+| Proofs (no prove or verify from JavaScript) | `stark`, `plonky` |
+| Provisional or research | `dkg`, `threshold-kem-lattice`, `threshold-raccoon`, `mac`, `blind-pcs` |
 
-Run crate integration tests accordingly:
+See the [JavaScript API](https://github.com/Enkom-Tech/libQ/blob/main/docs/npm-wasm-api.md), [npm coverage](https://github.com/Enkom-Tech/libQ/blob/main/docs/npm-coverage.md) and the [browser demo](https://github.com/Enkom-Tech/libQ/tree/main/examples/wasm-browser-demo).
 
-```bash
-cargo test -p lib-q-sig --features slh-dsa
-cargo test -p lib-q-sig --features slh-dsa-std
-```
+## no_std, embedded, and WebAssembly
 
-The second command includes end-to-end tests that rely on implicit RNG wiring (`lib-q-random`); the first is appropriate when you only need explicit-randomness coverage.
+- **no_std**: without default features, the code of `lib-q` itself is `no_std`, but some of its dependencies still enable `std`. For a `no_std` + `alloc` build, depend on the crates you need (`lib-q-core`, `lib-q-kem`, `lib-q-ml-dsa`, …) with `--no-default-features` and their `alloc` and algorithm features. CI checks `no_std` builds of selected crates.
+- **WebAssembly**: CI runs `cargo check --workspace --exclude lib-q-examples --exclude lib-q-sca-test --target wasm32-unknown-unknown`. Set `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS` to `--cfg getrandom_backend="wasm_js" -C panic=abort`. See [docs/wasm-compilation.md](https://github.com/Enkom-Tech/libQ/blob/main/docs/wasm-compilation.md), [scripts/build-wasm.ps1](https://github.com/Enkom-Tech/libQ/blob/main/scripts/build-wasm.ps1) and [scripts/security-check.ps1](https://github.com/Enkom-Tech/libQ/blob/main/scripts/security-check.ps1).
 
 ## Documentation
 
-- [ROADMAP](ROADMAP.md)
-- [Security policy](SECURITY.md)
-- [Security model (technical)](docs/security.md)
-- [ZKP Implementation and Library Layout](docs/zkp-implementation.md) (STARK stack)
-- [API Design](docs/api-design.md)
-- [HPKE Architecture](docs/hpke-architecture.md)
-- [Memory Architecture](docs/memory-architecture.md)
-- [Interoperability](docs/interoperability.md)
-- [Entropy Validation](docs/entropy-validation.md)
-- [Test Coverage](docs/test-coverage.md)
-- [AI-Generated Wiki](https://deepwiki.com/Enkom-Tech/libQ)
+- [Security policy](https://github.com/Enkom-Tech/libQ/blob/main/SECURITY.md)
+- [Security model (technical)](https://github.com/Enkom-Tech/libQ/blob/main/docs/security.md)
+- [Changelog](https://github.com/Enkom-Tech/libQ/blob/main/CHANGELOG.md)
+- [Roadmap](https://github.com/Enkom-Tech/libQ/blob/main/ROADMAP.md)
+- [API design](https://github.com/Enkom-Tech/libQ/blob/main/docs/api-design.md)
+- [HPKE architecture](https://github.com/Enkom-Tech/libQ/blob/main/docs/hpke-architecture.md)
+- [Memory architecture](https://github.com/Enkom-Tech/libQ/blob/main/docs/memory-architecture.md)
+- [Interoperability](https://github.com/Enkom-Tech/libQ/blob/main/docs/interoperability.md)
+- [Entropy validation](https://github.com/Enkom-Tech/libQ/blob/main/docs/entropy-validation.md)
+- [Test coverage](https://github.com/Enkom-Tech/libQ/blob/main/docs/test-coverage.md)
 
-## License
+## Contributing and license
 
-Apache 2.0 License - see [LICENSE](LICENSE) for details.
-
-## Contributing
-
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-## Security notice
-
-This project ships real cryptographic code but is **not positioned as production-ready**. Treat it as suitable for research, education, interoperability experiments, and internal prototypes until:
-
-- An independent security audit of the code you enable has been completed, and  
-- Your own integration testing, threat modeling, and operational controls are in place.
-
-Absence of a published vulnerability report does not constitute a warranty. Track [SECURITY.md](SECURITY.md) for supported branches, reporting, and update policy.
+See [CONTRIBUTING.md](https://github.com/Enkom-Tech/libQ/blob/main/CONTRIBUTING.md). Apache 2.0, see [LICENSE](https://github.com/Enkom-Tech/libQ/blob/main/LICENSE).

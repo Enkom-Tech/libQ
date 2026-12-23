@@ -12,6 +12,7 @@ use alloc::vec;
 #[cfg(feature = "random")]
 use lib_q_random::traits::EntropySource;
 use rand_core::{TryCryptoRng, TryRng};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// SHAKE-256 based PRNG that matches the reference HQC implementation
 ///
@@ -95,6 +96,14 @@ pub struct KatPrng {
     entropy_input: [u8; 48],
     bytes_consumed: usize,
 }
+
+impl Drop for KatPrng {
+    fn drop(&mut self) {
+        self.entropy_input.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for KatPrng {}
 
 impl KatPrng {
     /// Create a new KAT-compatible PRNG

@@ -31,8 +31,8 @@ bench = false
 
 [dependencies]
 lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", default-features = false }
-lib-q-kem = { path = "../lib-q-kem", version = "0.1.0-rc.1", default-features = false }
-lib-q-hash = { path = "../lib-q-hash", version = "0.1.0-rc.1", default-features = false }
+lib-q-kem = { path = "../lib-q-kem", version = "0.1.0-rc.1", default-features = false, features = ["zeroize"] }
+lib-q-hash = { path = "../lib-q-hash", version = "0.1.0-rc.1", default-features = false, features = ["zeroize"] }
 lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["hpke"] }
 lib-q-aead = { path = "../lib-q-aead", version = "0.1.0-rc.1", default-features = false, features = ["alloc", "saturnin", "shake256"] }
 lib-q-ml-kem = { path = "../lib-q-ml-kem", version = "0.1.0-rc.1", optional = true }

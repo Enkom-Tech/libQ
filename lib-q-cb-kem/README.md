@@ -119,10 +119,10 @@ The other option is that you exclude the heap-allocation API and use the provide
 * on some microcontroller platforms, a heap is not available.
 * stack (de-)allocation in general is faster than heap (de-)allocation
 
-Thus, in this section we want to show you how to use this API without the heap. For this, you need to disable feature `alloc` which is enabled per default (this line retains default feature `zeroize` but removes default feature `alloc`):
+Thus, in this section we want to show you how to use this API without the heap. For this, you need to disable feature `alloc` which is enabled per default (this line removes the default features `std` and `alloc`, keeps `zeroize` and selects a parameter set):
 
 ```toml
-classic-mceliece-rust = { version = "3.0", default-features = false, features = ["zeroize"] }
+lib-q-cb-kem = { version = "0.1.0-rc.1", default-features = false, features = ["zeroize", "cbkem348864"] }
 ```
 
 How does one use the API then (be aware that the example also depends on the rand crate)?
@@ -280,6 +280,8 @@ get it from the `as_array` method.
     }
 }
 ```
+
+With `default-features = false`, enable `zeroize` yourself: without it no key type is cleared on drop.
 
 ## How does one run it?
 

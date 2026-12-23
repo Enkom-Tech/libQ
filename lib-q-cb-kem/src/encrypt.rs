@@ -5,7 +5,7 @@ use rand_core::{CryptoRng, Rng};
 use crate::api::CRYPTO_CIPHERTEXTBYTES;
 use crate::macros::sub;
 use crate::params::{PK_NROWS, PK_ROW_BYTES, SYND_BYTES, SYS_N, SYS_T};
-use crate::util::load_gf;
+use crate::util::{Scratch, load_gf};
 
 /// Takes two 16-bit integers and determines whether they are equal (u8::MAX) or different (0)
 fn same_mask_u8(x: u16, y: u16) -> u8 {
@@ -34,8 +34,8 @@ fn same_mask_u8(x: u16, y: u16) -> u8 {
     not(any(feature = "cbkem8192128", feature = "cbkem8192128f"))
 ))]
 fn gen_e<R: CryptoRng + Rng>(e: &mut [u8; SYS_N / 8], rng: &mut R) {
-    let mut ind = [0u16; SYS_T];
-    let mut val = [0u8; SYS_T];
+    let mut ind = Scratch::new([0u16; SYS_T]);
+    let mut val = Scratch::new([0u8; SYS_T]);
 
     // Loop protection to prevent infinite loops
     let mut loop_count = 0;
@@ -50,10 +50,10 @@ fn gen_e<R: CryptoRng + Rng>(e: &mut [u8; SYS_N / 8], rng: &mut R) {
             );
         }
 
-        let mut bytes = [0u8; SYS_T * 4];
-        rng.fill_bytes(&mut bytes);
+        let mut bytes = Scratch::new([0u8; SYS_T * 4]);
+        rng.fill_bytes(&mut *bytes);
 
-        let mut nums = [0u16; SYS_T * 2];
+        let mut nums = Scratch::new([0u16; SYS_T * 2]);
         for (i, chunk) in bytes.chunks(2).enumerate() {
             nums[i] = load_gf(sub!(chunk, 0, 2));
         }
@@ -124,9 +124,9 @@ fn gen_e<R: CryptoRng + Rng>(e: &mut [u8; SYS_N / 8], rng: &mut R) {
     any(feature = "cbkem8192128", feature = "cbkem8192128f")
 ))]
 fn gen_e<R: CryptoRng + Rng>(e: &mut [u8], rng: &mut R) {
-    let mut ind = [0u16; SYS_T];
-    let mut bytes = [0u8; SYS_T * 2];
-    let mut val = [0u8; SYS_T];
+    let mut ind = Scratch::new([0u16; SYS_T]);
+    let mut bytes = Scratch::new([0u8; SYS_T * 2]);
+    let mut val = Scratch::new([0u8; SYS_T]);
 
     // Loop protection to prevent infinite loops
     let mut loop_count = 0;
@@ -141,7 +141,7 @@ fn gen_e<R: CryptoRng + Rng>(e: &mut [u8], rng: &mut R) {
             );
         }
 
-        rng.fill_bytes(&mut bytes);
+        rng.fill_bytes(&mut *bytes);
 
         for (i, chunk) in bytes.chunks(2).enumerate() {
             ind[i] = load_gf(sub!(chunk, 0, 2));

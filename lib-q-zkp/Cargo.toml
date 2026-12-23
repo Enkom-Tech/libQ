@@ -32,15 +32,15 @@ lib-q-stark-fri = { path = "../lib-q-stark-fri", version = "0.1.0-rc.1" }
 lib-q-stark-merkle = { path = "../lib-q-stark-merkle", version = "0.1.0-rc.1" }
 lib-q-stark-symmetric = { path = "../lib-q-stark-symmetric", version = "0.1.0-rc.1" }
 lib-q-stark-rayon = { path = "../lib-q-stark-rayon", version = "0.1.0-rc.1", optional = true }
-lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1" }
+lib-q-sha3 = { path = "../lib-q-sha3", version = "0.1.0-rc.1", features = ["zeroize"] }
 lib-q-poseidon = { path = "../lib-q-poseidon", version = "0.1.0-rc.1", default-features = false, features = ["alloc"] }
 digest = { workspace = true }
-lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-features = false }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-features = false, features = ["zeroize"] }
 postcard = { workspace = true, features = ["alloc"] }
 serde = { workspace = true, features = ["derive", "alloc"], default-features = false }
 lib-q-plonky = { path = "../lib-q-plonky", version = "0.1.0-rc.1", optional = true }
 subtle = { workspace = true, default-features = false, optional = true }
-zeroize = { workspace = true, default-features = false, features = ["alloc"], optional = true }
+zeroize = { workspace = true, default-features = false, features = ["alloc"] }
 lib-q-ml-dsa = { path = "../lib-q-ml-dsa", version = "0.1.0-rc.1", optional = true }
 
 [features]
@@ -54,7 +54,7 @@ parallel = ["lib-q-stark-rayon", "lib-q-stark/parallel"]
 unpriced-fri-sweeps = []
 zkp = []
 # Anonymous credentials, proof of personhood, rate-limited tokens (`libq.anon.v1`); hiding proofs need OS entropy.
-anon = ["zkp", "std", "lib-q-random/std", "dep:subtle", "dep:zeroize", "dep:lib-q-ml-dsa"]
+anon = ["zkp", "std", "lib-q-random/std", "dep:subtle", "dep:lib-q-ml-dsa"]
 stark = []
 plonky = ["dep:lib-q-plonky", "lib-q-plonky/full"]
 plonky-keccak-air = ["dep:lib-q-plonky", "lib-q-plonky/keccak-air"]

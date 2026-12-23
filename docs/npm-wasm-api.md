@@ -26,7 +26,7 @@ KEM façade over ML-KEM (and optional features in custom builds). See generated 
 
 ## `@lib-q/sig`
 
-ML-DSA / SLH-DSA WASM paths enabled in CD (`wasm`, `ml-dsa`). See `lib_q_sig.d.ts` under `pkg-sig/web` or `pkg-sig/nodejs`.
+ML-DSA WASM paths, as enabled in CD (`wasm`, `ml-dsa`). SLH-DSA is not in this package; use `@lib-q/slh-dsa`. See `lib_q_sig.d.ts` under `pkg-sig/web` or `pkg-sig/nodejs`.
 
 `MlDsa.ml_dsa_65()` constructs an ML-DSA-65 instance, followed by
 `verify_with_context_wasm(publicKey, message, context, signature)`. The factory
@@ -88,7 +88,7 @@ JSON/hex-oriented helpers for each algorithm family. See respective `lib_q_*.d.t
 
 | JS name | Description |
 |---------|-------------|
-| `starkPackageVersion` | Crate version string (`0.0.2`, …) |
+| `starkPackageVersion` | Crate version string (`0.1.0-rc.1`, …) |
 
 There are no prove/verify bindings for JavaScript. Use **Rust** `lib-q-stark` for `prove`, `verify`, AIR builders, and FRI APIs.
 
@@ -160,11 +160,9 @@ without a real RLWE rewrite; the crate was deleted in 0.0.10 rather than repaire
 
 There is no `@lib-q/fhe` package built from workspace `HEAD`; the former exports (`fheKeygen`,
 `fheEncrypt`, `fheEval`, `fheDecrypt`, `fheCiphertextToBytes`) are listed here only so old call
-sites can be identified and removed. The previously published `lib-q-fhe` crate versions
-(0.0.6–0.0.9) are yanked from crates.io at the 0.0.10 release, along with every other pre-0.0.10
-libQ version; the `@lib-q/fhe` npm package (latest 0.0.9) is deprecated separately. Until then they
-remain installable — do not rely on them for confidentiality, because anyone who can see a
-ciphertext can recover the plaintext.
+sites can be identified and removed. As of 2026-12-23, `lib-q-fhe` is no longer on crates.io. The
+`@lib-q/fhe` npm package (latest 0.0.9) is deprecated but still installable — do not rely on it for
+confidentiality, because anyone who can see a ciphertext can recover the plaintext.
 
 ## `@lib-q/threshold-kem` — REMOVED
 
@@ -179,9 +177,9 @@ There is no `@lib-q/threshold-kem` package built from workspace `HEAD`; the form
 (`thresholdKemSetup`, `thresholdKemKeygenShares`, `thresholdKemEncap`, `thresholdKemPartialDecap`,
 `thresholdKemCombineDecap`, `thresholdKemVerifyShare`, `thresholdKemEncodeWireV1` /
 `thresholdKemDecodeWireV1`) are listed here only so old call sites can be identified and removed;
-the corresponding `ThresholdKem*` TypeScript shapes are gone from `@lib-q/types`. Previously
-published `@lib-q/threshold-kem` / `lib-q-threshold-kem` artifacts (latest 0.0.9) remain
-installable pending an operator yank decision.
+the corresponding `ThresholdKem*` TypeScript shapes are gone from `@lib-q/types`. As of 2026-12-23,
+`lib-q-threshold-kem` is no longer on crates.io. The `@lib-q/threshold-kem` npm package (latest
+0.0.9) is deprecated but still installable.
 
 **Migrating:** the threshold-KEM capability is provided by `@lib-q/threshold-kem-lattice`
 (Rust: `lib-q-threshold-kem-lattice`), a dealerless dual-Regev KEM over a BDLOP-committed
@@ -194,13 +192,10 @@ were the private Shamir shares and its group key was the master secret recoverab
 data, so its verifier authenticated nothing. The defect was structural, so the crate was withdrawn
 in 0.0.10 (every entry point failing closed) and has since been deleted from the workspace.
 
-**The previously published artifacts are still installable.** As of 2026-08-03,
-`lib-q-threshold-sig` 0.0.6, 0.0.7, 0.0.8 and 0.0.9 are all live and **unyanked** on crates.io, and
-`@lib-q/threshold-sig` 0.0.7-0.0.9 are on npm with `latest` pointing at 0.0.9 and no deprecation
-marker. No version that ever existed was sound. If any of them appears in your lockfile, remove it —
-do not rely on resolution failing. (Yanking and deprecation are tracked separately; this
-paragraph is the pre-yank statement of fact and should be updated, not deleted, once they
-land.) The former exports
+**The npm package is still installable.** As of 2026-12-23, `lib-q-threshold-sig` is no longer on
+crates.io, and `@lib-q/threshold-sig` 0.0.7-0.0.9 are on npm, deprecated, with `latest` pointing at
+0.0.9. No version that ever existed was sound. If any of them appears in your lockfile, remove it —
+do not rely on resolution failing. The former exports
 (`thresholdSigSetup`, `thresholdSigKeygenShares`, `thresholdSigSignRound1/2`,
 `thresholdSigAggregate`, `thresholdSigVerify`, `thresholdSigIdentifyAbort`,
 `thresholdSigEncodeWireV1` / `thresholdSigDecodeWireV1`) are listed here only so old call sites can
@@ -228,7 +223,7 @@ npm install @lib-q/core@0.1.0-rc.1 @lib-q/hpke@0.1.0-rc.1
 
 ## Security
 
-- NIST-oriented post-quantum asymmetric crypto only in published builds.
+- No classical public-key algorithms. Not every package is a NIST algorithm: for example `dkg`, `threshold-raccoon`, `threshold-kem-lattice`, `mac`, `blind-pcs` and `prf` are provisional or research.
 - Clear secret `Uint8Array` values in JS when done (`fill(0)`).
 - Browser deployments: CSP compatible with WASM loading (see [wasm-security-model.md](wasm-security-model.md)).
 - Subresource integrity: `integrity-manifest.json` in each WASM package (SHA-384).

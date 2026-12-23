@@ -53,7 +53,7 @@ Integration test using the main `libq` crate (with `ml-dsa` / `slh-dsa` on the e
 
 ### Features
 
-- **ML-DSA-44**: Level 1 security (128-bit)
+- **ML-DSA-44**: Level 2 security (SHA-256 collision strength)
 - **ML-DSA-65**: Level 3 security (192-bit) 
 - **ML-DSA-87**: Level 5 security (256-bit)
 

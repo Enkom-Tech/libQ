@@ -144,7 +144,8 @@ if (-not [string]::IsNullOrWhiteSpace($PackageArg)) {
     } elseif ($PackageArg -eq "lib-q") {
         $cmd += " --features all-algorithms"
     } elseif ($PackageArg -eq "lib-q-cb-kem") {
-        $cmd += " --features std,rand,getrandom,alloc,zeroize,cbkem348864"
+        # Defaults (std, alloc, zeroize) stay implicit; see scripts/run-coverage.sh.
+        $cmd += " --features rand,getrandom,cbkem348864"
     } elseif ($PackageArg -eq "lib-q-kem") {
         $cmd += " --features std,alloc,ml-kem,hqc"
     } elseif ($PackageArg -eq "lib-q-ml-kem") {

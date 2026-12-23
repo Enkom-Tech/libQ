@@ -13,8 +13,15 @@ use super::PRNG;
 use zeroize::Zeroize;
 
 // Keccak state (25*8 = 200 bytes).
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
 struct KeccakState([u64; 25]);
+
+/// Never prints the secret.
+impl core::fmt::Debug for KeccakState {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeccakState").finish_non_exhaustive()
+    }
+}
 
 impl KeccakState {
     // Volatile overwrite of the 200-byte state (zeroize uses volatile
@@ -746,11 +753,18 @@ impl<const SZ: usize> SHAKE<SZ> {
 /// This is just a wrapper SHAKE256 itself, with an extra buffer to speed
 /// up common usage. 16-bit and 64-bit words are obtained from the
 /// corresponding number of bytes, interpreted in little-endian order.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
 pub struct SHAKE256_PRNG {
     sh: SHAKE256,
     buf: [u8; 136],
     ptr: usize,
+}
+
+/// Never prints the secret.
+impl core::fmt::Debug for SHAKE256_PRNG {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SHAKE256_PRNG").finish_non_exhaustive()
+    }
 }
 
 impl SHAKE256_PRNG {
@@ -824,7 +838,7 @@ impl PRNG for SHAKE256_PRNG {
 /// interleaved with a 64-bit granularity (i.e. first 8 bytes are from
 /// inner instance 0, then next 8 bytes are from inner instance 1, etc).
 #[cfg(feature = "shake256x4")]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
 pub struct SHAKE256x4 {
     state: [KeccakState; 4],
     buf: [u8; SHAKE256x4_BUF_LEN],
@@ -834,6 +848,14 @@ pub struct SHAKE256x4 {
         any(target_arch = "x86_64", target_arch = "x86")
     ))]
     use_avx2: bool,
+}
+
+/// Never prints the secret.
+#[cfg(feature = "shake256x4")]
+impl core::fmt::Debug for SHAKE256x4 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SHAKE256x4").finish_non_exhaustive()
+    }
 }
 
 // Internal buffer of SHAKE256x4 must have length exactly 4*136 = 544
@@ -2141,5 +2163,29 @@ mod tests {
         }
         assert!(p.buf.iter().all(|&b| b == 0));
         assert_eq!(p.ptr, 0);
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", KeccakState::new()),
+            "KeccakState { .. }"
+        );
+        assert_eq!(
+            std::format!("{:?}", SHAKE256_PRNG::new(&[0xA5; 32])),
+            "SHAKE256_PRNG { .. }"
+        );
+        #[cfg(feature = "shake256x4")]
+        assert_eq!(
+            std::format!("{:?}", SHAKE256x4::new(&[0xA5; 32])),
+            "SHAKE256x4 { .. }"
+        );
     }
 }

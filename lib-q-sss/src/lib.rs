@@ -68,6 +68,8 @@ extern crate alloc;
 #[cfg(all(feature = "alloc", not(feature = "std")))]
 use alloc::{vec, vec::Vec};
 
+#[cfg(feature = "alloc")]
+use zeroize::Zeroizing;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// Minimum reconstruction threshold. `k = 1` is not sharing (the lone "share" IS the secret in
@@ -204,12 +206,11 @@ pub fn split<R: rand_core::CryptoRng>(
         return Err(ShamirError::ThresholdExceedsShares { k, n });
     }
 
-    let mut coeffs: Vec<[u8; 32]> = Vec::with_capacity(k as usize);
-    coeffs.push(*secret);
-    for _ in 1..k {
-        let mut c = [0u8; 32];
-        rng.fill_bytes(&mut c);
-        coeffs.push(c);
+    // Filled in place so that no coefficient has a second copy; wiped when dropped.
+    let mut coeffs = Zeroizing::new(vec![[0u8; 32]; k as usize]);
+    coeffs[0] = *secret;
+    for c in &mut coeffs[1..] {
+        rng.fill_bytes(c);
     }
 
     let mut shares = Vec::with_capacity(n as usize);
@@ -221,9 +222,6 @@ pub fn split<R: rand_core::CryptoRng>(
         shares.push(Share { index: x, bytes });
     }
 
-    for c in &mut coeffs {
-        c.zeroize();
-    }
     Ok(shares)
 }
 

@@ -2,7 +2,7 @@
 
 /// Compute transposition of `input` and store it in `output`
 #[cfg(not(any(feature = "cbkem348864", feature = "cbkem348864f")))]
-pub(crate) fn transpose(output: &mut [u64; 64], input: [u64; 64]) {
+pub(crate) fn transpose(output: &mut [u64; 64], input: &[u64; 64]) {
     let masks: [[u64; 2]; 6] = [
         [0x5555555555555555, 0xAAAAAAAAAAAAAAAA],
         [0x3333333333333333, 0xCCCCCCCCCCCCCCCC],
@@ -12,7 +12,7 @@ pub(crate) fn transpose(output: &mut [u64; 64], input: [u64; 64]) {
         [0x00000000FFFFFFFF, 0xFFFFFFFF00000000],
     ];
 
-    *output = input;
+    *output = *input;
 
     for d in (0..=5).rev() {
         let s = 1 << d;
@@ -359,7 +359,7 @@ mod tests {
             #[cfg(not(any(feature = "cbkem348864", feature = "cbkem348864f")))]
             {
                 let mut test_output: [u64; 64] = [0; 64];
-                transpose(&mut test_output, testcase.input);
+                transpose(&mut test_output, &testcase.input);
                 assert_eq!(test_output, testcase.output);
             }
 

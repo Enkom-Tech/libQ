@@ -49,14 +49,15 @@ js-sys = { workspace = true, optional = true }
 web-sys = { workspace = true, optional = true, features = ["console"] }
 
 [features]
-default = ["std", "alloc"]
+default = ["std", "alloc", "zeroize"]
 std = ["alloc", "lib-q-core/std", "lib-q-random/std"]
 alloc = ["lib-q-core/alloc"]
 # Marker for CI/scripts that pass `--features std,rand`; RNG is provided via `lib-q-random` on the default dependency path.
 rand = []
 
 # Security features
-zeroize = ["dep:zeroize"]
+# Wipes the seeded generator: `lib-q-random` clears its KT128 state and `lib-q-k12`'s.
+zeroize = ["dep:zeroize", "lib-q-random/zeroize"]
 
 # Performance features
 no_avx2 = ["lib-q-fn-dsa-alg/no_avx2"]

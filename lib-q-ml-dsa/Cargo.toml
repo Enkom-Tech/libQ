@@ -106,7 +106,7 @@ path = "tests/siggen_debug.rs"
 required-features = ["random", "acvp"]
 
 [features]
-default = ["std", "mldsa44", "mldsa65", "mldsa87", "random"]
+default = ["std", "mldsa44", "mldsa65", "mldsa87", "random", "zeroize"]
 
 # Parameter sets (FIPS 204)
 mldsa44 = []  # ML-DSA-44: Security Category 2
@@ -133,7 +133,7 @@ subtle = ["dep:subtle"]
 getrandom = ["dep:getrandom"]
 # Atomic gate: RNG + zeroize + subtle + masked/constant-time signing paths. Do not enable piecemeal.
 hardened = ["random", "zeroize", "subtle", "getrandom"]
-zeroize = []                                        # Clear signing keys on drop and scrub key-generation intermediates
+zeroize = ["lib-q-sha3/zeroize", "lib-q-random?/zeroize"]                    # Clear signing keys on drop and scrub key-generation intermediates
 # WASM bindings for browser/Node: `mldsa65` generate_key_pair/sign/verify (js-sys `Uint8Array`
 # secrets from `zeroize::Zeroizing` buffers, real secure RNG — no fixed-seed demo).
 wasm = [

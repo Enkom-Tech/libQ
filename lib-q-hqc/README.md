@@ -32,7 +32,7 @@ truth for wire lengths):
 | HQC-192   | 192 bits | 4,522 B    | 4,618 B    | 8,978 B    | 32 B          |
 | HQC-256   | 256 bits | 7,245 B    | 7,341 B    | 14,421 B   | 32 B          |
 
-Secret key layout: `ek_pke` ‖ `dk_pke` (32) ‖ `sigma` (16) ‖ `seed_kem` (48).
+Secret key layout: `ek_pke` ‖ `dk_pke` (32) ‖ `sigma` (16/24/32 for HQC-128/192/256) ‖ `seed_kem` (48).
 
 ## Features
 
@@ -49,6 +49,17 @@ Secret key layout: `ek_pke` ‖ `dk_pke` (32) ‖ `sigma` (16) ‖ `seed_kem` (4
   is a multiple of 64 bits and is scalar otherwise, by design. No measured speedup figure is
   published for this crate; see `benches/performance_benchmarks.rs` for a reproducible
   `simd-avx2`-vs-default comparison.
+
+## Zeroization and default features
+
+Every build clears `HqcKemSecretKey`, `HqcPkeSecretKey` and `HqcKemSharedSecret` on drop, and the
+seeds, message, sampled vectors, multiplication and decoding buffers and SHAKE256 sponge of key
+generation, encapsulation and decapsulation after use. The `zeroize` feature also clears the SHA-3
+hasher states; the default features enable it (through `random`), as do `hqc`, `hqc128`, `hqc192`
+and `hqc256`, and without it those states are **not** cleared. Small stack temporaries deep in the
+arithmetic (the AVX2 Karatsuba leaves, the Hadamard butterfly, the Keccak permutation) are not
+cleared, and whatever the API hands you as a plain `Vec` or array (`as_bytes`, `to_nist_bytes`,
+`parse`, `decrypt`, provider outputs) is yours to clear.
 
 ## Architecture
 

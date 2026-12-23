@@ -6,7 +6,21 @@
 #[cfg(feature = "alloc")]
 use alloc::{format, vec, vec::Vec};
 
+use zeroize::Zeroize;
+
 use crate::error::HpkeError;
+
+/// Make room for `extra` more bytes without leaving the contents behind: a `Vec` that grows by
+/// itself frees the old allocation unwiped.
+pub(crate) fn reserve_wiped(buf: &mut Vec<u8>, extra: usize) {
+    let needed = buf.len() + extra;
+    if needed > buf.capacity() {
+        let mut grown = Vec::with_capacity(needed.max(2 * buf.capacity()));
+        grown.extend_from_slice(buf);
+        buf.zeroize();
+        *buf = grown;
+    }
+}
 
 /// Trait for secure zeroization of sensitive data
 pub trait SecureZeroize {
@@ -16,18 +30,7 @@ pub trait SecureZeroize {
 
 impl SecureZeroize for [u8] {
     fn secure_zeroize(&mut self) {
-        // Safe zeroization without unsafe code
-        // This uses a simple approach that should be sufficient for most cases
-        for byte in self.iter_mut() {
-            *byte = 0;
-        }
-
-        // Use a black_box-like operation to prevent optimization
-        // This is a simple approach without using unsafe code
-        let _dummy = self.as_ptr();
-
-        // Memory fence to ensure writes are not reordered
-        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        self.zeroize();
     }
 }
 
@@ -95,6 +98,7 @@ impl SecureBytes {
     /// Extend the secure bytes with additional data
     pub fn extend_from_slice(&mut self, other: &[u8]) {
         if !self.is_zeroized {
+            reserve_wiped(&mut self.data, other.len());
             self.data.extend_from_slice(other);
         }
     }

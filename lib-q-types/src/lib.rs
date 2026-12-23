@@ -102,10 +102,12 @@ impl Algorithm {
             Algorithm::MlKem512 => 1,
             Algorithm::CbKem348864 => 1,
             Algorithm::Hqc128 => 1,
-            Algorithm::MlDsa44 => 1,
             Algorithm::FnDsa => 1,
             Algorithm::FnDsa512 => 1,
             Algorithm::SlhDsaShake256128fRobust => 1,
+
+            // Level 2 (SHA-256 collision strength): the category FIPS 204 Table 1 claims.
+            Algorithm::MlDsa44 => 2,
 
             // Level 3 (192-bit security)
             Algorithm::MlKem768 => 3,
@@ -325,6 +327,7 @@ pub enum AlgorithmCategory {
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub enum SecurityLevel {
     Level1 = 1, // 128-bit security
+    Level2 = 2, // SHA-256 collision strength (ML-DSA-44)
     Level3 = 3, // 192-bit security
     Level4 = 4, // 256-bit security
     Level5 = 5, // 256-bit security (higher performance)
@@ -335,6 +338,7 @@ impl SecurityLevel {
     pub fn from_u32(level: u32) -> Option<Self> {
         match level {
             1 => Some(SecurityLevel::Level1),
+            2 => Some(SecurityLevel::Level2),
             3 => Some(SecurityLevel::Level3),
             4 => Some(SecurityLevel::Level4),
             5 => Some(SecurityLevel::Level5),

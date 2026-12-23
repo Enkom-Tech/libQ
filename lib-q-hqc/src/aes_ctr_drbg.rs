@@ -30,22 +30,19 @@
 //! ```
 
 #[cfg(feature = "aes-drbg")]
-use alloc::format;
-#[cfg(feature = "aes-drbg")]
-use alloc::string::String;
-
-#[cfg(feature = "aes-drbg")]
 use aes::Aes256;
 #[cfg(feature = "aes-drbg")]
 use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
 use rand_core::{TryCryptoRng, TryRng};
+#[cfg(feature = "aes-drbg")]
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// AES256-CTR-DRBG state structure
 ///
 /// Implements the CTR_DRBG algorithm as specified in NIST SP 800-90A
 /// using AES-256 in counter mode.
 #[cfg(feature = "aes-drbg")]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Aes256CtrDrbg {
     /// AES-256 key (32 bytes)
     key: [u8; 32],
@@ -53,6 +50,25 @@ pub struct Aes256CtrDrbg {
     v: [u8; 16],
     /// Reseed counter
     reseed_counter: u64,
+}
+
+#[cfg(feature = "aes-drbg")]
+impl Drop for Aes256CtrDrbg {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.v.zeroize();
+    }
+}
+
+#[cfg(feature = "aes-drbg")]
+impl ZeroizeOnDrop for Aes256CtrDrbg {}
+
+/// Never prints the secret.
+#[cfg(feature = "aes-drbg")]
+impl core::fmt::Debug for Aes256CtrDrbg {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Aes256CtrDrbg").finish_non_exhaustive()
+    }
 }
 
 #[cfg(feature = "aes-drbg")]
@@ -100,15 +116,15 @@ impl Aes256CtrDrbg {
     /// * `key` - AES-256 key to update
     /// * `v` - Counter value to update
     fn ctr_drbg_update(provided_data: Option<&[u8; 48]>, key: &mut [u8; 32], v: &mut [u8; 16]) {
-        let mut temp = [0u8; 48];
+        let mut temp = Zeroizing::new([0u8; 48]);
 
         // Generate 3 blocks using AES-256-ECB
         for i in 0..3 {
             // Increment V
             Self::increment_counter(v);
             // AES-256-ECB(Key, V) -> temp[i*16..(i+1)*16]
-            let block = Self::aes256_ecb(key, v);
-            temp[i * 16..(i + 1) * 16].copy_from_slice(&block);
+            let block = Zeroizing::new(Self::aes256_ecb(key, v));
+            temp[i * 16..(i + 1) * 16].copy_from_slice(&*block);
         }
 
         // XOR with provided_data if present
@@ -163,7 +179,7 @@ impl TryRng for Aes256CtrDrbg {
             Self::increment_counter(&mut self.v);
 
             // Generate block using AES-256-ECB
-            let block = Self::aes256_ecb(&self.key, &self.v);
+            let block = Zeroizing::new(Self::aes256_ecb(&self.key, &self.v));
 
             // Copy to output
             let to_copy = core::cmp::min(16, dest.len() - offset);
@@ -180,18 +196,6 @@ impl TryRng for Aes256CtrDrbg {
 
 #[cfg(feature = "aes-drbg")]
 impl TryCryptoRng for Aes256CtrDrbg {}
-
-#[cfg(feature = "aes-drbg")]
-impl Aes256CtrDrbg {
-    pub fn debug_state(&self) -> String {
-        format!(
-            "Key: {:02x?}\nV: {:02x?}\nReseed: {}",
-            &self.key[..],
-            &self.v[..],
-            self.reseed_counter
-        )
-    }
-}
 
 /// Create AES256-CTR-DRBG RNG for KAT compatibility
 #[cfg(feature = "aes-drbg")]
@@ -212,3 +216,18 @@ pub fn create_aes_ctr_drbg_rng(entropy: [u8; 48]) -> Aes256CtrDrbg {
 // rustc's own diagnostic confirming "the item is gated behind the `aes-drbg` feature" — i.e.
 // misuse without the feature was already a COMPILE error via the module gate, never a runtime
 // panic. The dead placeholder is simply removed rather than replaced.
+
+#[cfg(all(test, feature = "aes-drbg"))]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", Aes256CtrDrbg::instantiate(&[0xA5; 48])),
+            "Aes256CtrDrbg { .. }"
+        );
+    }
+}

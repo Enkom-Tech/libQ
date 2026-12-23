@@ -78,6 +78,16 @@ macro_rules! impl_k12_core {
                 if self.chain_length == 0 {
                     self.final_tshk.update(&self.buffer);
                 } else {
+                    if self.pending.capacity() < LEAF_BATCH {
+                        // Sized once: a growing `Vec` frees the old chunks unwiped.
+                        let mut sized = Vec::with_capacity(LEAF_BATCH);
+                        sized.extend_from_slice(&self.pending);
+                        #[cfg(feature = "zeroize")]
+                        for chunk in &mut self.pending {
+                            digest::zeroize::Zeroize::zeroize(chunk);
+                        }
+                        self.pending = sized;
+                    }
                     self.pending.push(self.buffer);
                     if self.pending.len() == LEAF_BATCH {
                         self.flush_full_batches();
@@ -122,6 +132,10 @@ macro_rules! impl_k12_core {
                     for cv in &cvs {
                         self.emit_chaining_value(cv);
                     }
+                    #[cfg(feature = "zeroize")]
+                    for chunk in &mut self.pending[..LEAF_BATCH] {
+                        digest::zeroize::Zeroize::zeroize(chunk);
+                    }
                     self.pending.drain(0..LEAF_BATCH);
                 }
             }
@@ -130,11 +144,18 @@ macro_rules! impl_k12_core {
             #[cfg(feature = "alloc")]
             fn flush_remaining_scalar(&mut self) {
                 let pending = core::mem::take(&mut self.pending);
-                for chunk in pending {
+                for chunk in &pending {
                     let mut result = [0u8; Self::CHAINING_VALUE_SIZE];
-                    self.chain_tshk.update(&chunk);
+                    self.chain_tshk.update(chunk);
                     self.chain_tshk.finalize_xof_reset_into(&mut result);
                     self.emit_chaining_value(&result);
+                }
+                #[cfg(feature = "zeroize")]
+                {
+                    let mut used = pending;
+                    for chunk in &mut used {
+                        digest::zeroize::Zeroize::zeroize(chunk);
+                    }
                 }
             }
 
@@ -333,6 +354,7 @@ macro_rules! impl_k12_core {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: the TurboSHAKE reader wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $reader_name {}
     };
 }

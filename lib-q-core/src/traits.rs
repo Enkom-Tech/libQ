@@ -159,7 +159,9 @@ pub trait Aead {
 ///
 /// The contained secret key zeroizes its buffer on drop (see [`KemSecretKey`]);
 /// the public key is not wiped.
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+///
+/// No `serde` implementations: serializing a secret key is the caller's explicit
+/// choice, through `secret_key.data`.
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct KemKeypair {
     #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
@@ -195,14 +197,13 @@ pub struct KemPublicKey {
 /// - `data` is a public field: moving the buffer out (for example with
 ///   `core::mem::take(&mut key.data)`) transfers ownership of the secret bytes
 ///   — and responsibility for wiping them — to the caller.
-/// - Copies made through accessors (`as_bytes`, serialization, the wasm
-///   `bytes()` method) are outside the scope of this wipe.
+/// - Copies made through accessors (`as_bytes`, the wasm `bytes()` method) are
+///   outside the scope of this wipe.
 /// - Without the `alloc` feature, `data` is a borrowed `&'static [u8]` and is
 ///   deliberately **not** zeroized: the borrow is not this type's to wipe.
 /// - On wasm32 (feature `wasm`), the value is dropped — and therefore wiped —
 ///   when JavaScript calls `.free()` on the handle or its `FinalizationRegistry`
 ///   entry runs; if neither happens, the wipe never runs.
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "alloc", derive(ZeroizeOnDrop))]
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct KemSecretKey {
@@ -227,7 +228,9 @@ impl Zeroize for KemSecretKey {
 ///
 /// The contained secret key zeroizes its buffer on drop (see [`SigSecretKey`]);
 /// the public key is not wiped.
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+///
+/// No `serde` implementations: serializing a secret key is the caller's explicit
+/// choice, through `secret_key.data`.
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct SigKeypair {
     #[cfg_attr(feature = "wasm", wasm_bindgen(skip))]
@@ -264,14 +267,13 @@ pub struct SigPublicKey {
 /// - `data` is a public field: moving the buffer out (for example with
 ///   `core::mem::take(&mut key.data)`) transfers ownership of the secret bytes
 ///   — and responsibility for wiping them — to the caller.
-/// - Copies made through accessors (`as_bytes`, serialization, the wasm
-///   `bytes()` method) are outside the scope of this wipe.
+/// - Copies made through accessors (`as_bytes`, the wasm `bytes()` method) are
+///   outside the scope of this wipe.
 /// - Without the `alloc` feature, `data` is a borrowed `&'static [u8]` and is
 ///   deliberately **not** zeroized: the borrow is not this type's to wipe.
 /// - On wasm32 (feature `wasm`), the value is dropped — and therefore wiped —
 ///   when JavaScript calls `.free()` on the handle or its `FinalizationRegistry`
 ///   entry runs; if neither happens, the wipe never runs.
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "alloc", derive(ZeroizeOnDrop))]
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
 pub struct SigSecretKey {

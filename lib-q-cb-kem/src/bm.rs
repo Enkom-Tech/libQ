@@ -3,6 +3,7 @@
 
 use crate::gf::{Gf, gf_frac, gf_mul};
 use crate::params::SYS_T;
+use crate::util::Scratch;
 
 fn min(a: usize, b: usize) -> usize {
     let c = (a < b) as isize;
@@ -19,9 +20,9 @@ pub(crate) fn bm(out: &mut [Gf; SYS_T + 1], s: &mut [Gf; 2 * SYS_T]) {
     let mut mle: u16;
     let mut mne: u16;
 
-    let mut t;
-    let mut c = [0u16; SYS_T + 1];
-    let mut b = [0u16; SYS_T + 1];
+    let mut t = Scratch::new([0u16; SYS_T + 1]);
+    let mut c = Scratch::new([0u16; SYS_T + 1]);
+    let mut b = Scratch::new([0u16; SYS_T + 1]);
 
     let mut base: Gf = 1;
 
@@ -44,7 +45,7 @@ pub(crate) fn bm(out: &mut [Gf; SYS_T + 1], s: &mut [Gf; 2 * SYS_T]) {
         mle = mle.wrapping_sub(1);
         mle &= mne;
 
-        t = c;
+        *t = *c;
 
         let f: Gf = gf_frac(base, d);
 

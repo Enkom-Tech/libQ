@@ -72,7 +72,7 @@ This document sequences engineering and assurance work for lib-Q: a Rust workspa
   - [ ] Performance optimization
 
 ### Digital signatures
-- [x] ML-DSA (FIPS 204, Level 1, 3, 5)
+- [x] ML-DSA (FIPS 204, Level 2, 3, 5)
   - [x] Core implementation
   - [x] Key generation
   - [x] Signing/Verification

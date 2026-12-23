@@ -173,11 +173,8 @@ fn non_member_secret_does_not_verify_against_tree_root() {
     // A non-member presents a real member's authentication path with their own secret. The
     // prover folds a DIFFERENT root, so verification against the canonical tree root fails.
     let (tree, secrets) = build(8);
-    let real = witness(&tree, &secrets, 4, 2);
-    let forged = MembershipWitness {
-        t: secret(123_456), // not in the tree
-        ..real
-    };
+    let mut forged = witness(&tree, &secrets, 4, 2);
+    forged.t = secret(123_456); // not in the tree
     let (nullifier, proof) = prove_unlinkable_membership_zk(&forged).expect("prove");
     assert!(!verifies(
         &proof,

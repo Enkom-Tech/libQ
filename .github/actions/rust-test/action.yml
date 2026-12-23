@@ -370,7 +370,17 @@ runs:
         fi
         
         # Build tarpaulin command with appropriate options
-        TARPAULIN_CMD="cargo tarpaulin --engine llvm --out Html --out Xml --output-dir coverage --timeout 180"
+        TARPAULIN_TIMEOUT=180
+        # lib-q-zkp: instrument the crate alone and give its prove/verify tests time, as
+        # scripts/run-coverage.sh does (reasons there). lib-q-cb-kem has a ~164 s test binary.
+        if [[ "$PACKAGE" == "lib-q-cb-kem" ]]; then
+          TARPAULIN_TIMEOUT=600
+        elif [[ "$PACKAGE" == "lib-q-zkp" && "$RUNNER_OS" != "Windows" ]]; then
+          TARPAULIN_TIMEOUT=1800
+          chmod +x "${{ github.workspace }}/scripts/coverage-rustc-wrapper.sh"
+          export RUSTC_WRAPPER="${{ github.workspace }}/scripts/coverage-rustc-wrapper.sh" COVERAGE_ONLY_PACKAGE="$PACKAGE"
+        fi
+        TARPAULIN_CMD="cargo tarpaulin --engine llvm --out Html --out Xml --output-dir coverage --timeout $TARPAULIN_TIMEOUT"
         
         # Add package filter if specified
         if [[ -n "$PACKAGE" && "$PACKAGE" != "" ]]; then
@@ -389,7 +399,8 @@ runs:
         elif [[ "$PACKAGE" == "lib-q-fn-dsa" ]]; then
           TARPAULIN_CMD="$TARPAULIN_CMD --features \"std,rand\""
         elif [[ "$PACKAGE" == "lib-q-cb-kem" ]]; then
-          TARPAULIN_CMD="$TARPAULIN_CMD --features \"std,rand,getrandom,alloc,zeroize,cbkem348864\""
+          # Defaults (std, alloc, zeroize) stay implicit; see scripts/run-coverage.sh.
+          TARPAULIN_CMD="$TARPAULIN_CMD --features \"rand,getrandom,cbkem348864\""
         elif [[ "$PACKAGE" == "lib-q-kem" ]]; then
           TARPAULIN_CMD="$TARPAULIN_CMD --features \"std,alloc,ml-kem,hqc\""
         elif [[ "$PACKAGE" == "lib-q-ml-kem" ]]; then

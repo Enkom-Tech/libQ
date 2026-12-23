@@ -19,7 +19,7 @@ ignored = [
 [dependencies]
 block-buffer = { workspace = true }
 lib-q-core = { path = "../lib-q-core", version = "0.1.0-rc.1", default-features = false }
-zeroize = { workspace = true }
+zeroize = { workspace = true, features = ["alloc"] }
 digest = { workspace = true }
 lib-q-keccak = { path = "../lib-q-keccak", version = "0.1.0-rc.1", default-features = false }
 lib-q-k12 = { path = "../lib-q-k12", version = "0.1.0-rc.1" }
@@ -35,12 +35,12 @@ base16ct = { workspace = true }
 
 [features]
 # std-by-default; bare-metal/no_std consumers build with `--no-default-features --features alloc`.
-default = ["std", "alloc", "oid"]
+default = ["std", "alloc", "oid", "zeroize"]
 alloc = ["digest/alloc", "lib-q-core/alloc"]
 # The lib-q-core edge is `default-features = false`, so std is forwarded explicitly here.
 std = ["alloc", "lib-q-core/std"]
 oid = ["digest/oid"]
-zeroize = ["digest/zeroize"]
+zeroize = ["digest/zeroize", "lib-q-sha3/zeroize", "lib-q-k12/zeroize"]
 asm = ["lib-q-keccak/asm"] # ARMv8 only
 simd = ["lib-q-keccak/simd"] # Enable SIMD optimizations
 nightly = ["lib-q-keccak/nightly"] # Enable nightly Rust features

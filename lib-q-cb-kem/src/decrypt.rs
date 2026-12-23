@@ -7,7 +7,7 @@ use crate::macros::sub;
 use crate::params::{COND_BYTES, IRR_BYTES, SYND_BYTES, SYS_N, SYS_T};
 use crate::root::root;
 use crate::synd::synd;
-use crate::util::load_gf;
+use crate::util::{Scratch, load_gf};
 
 /// Niederreiter decryption with the Berlekamp decoder.
 ///
@@ -21,15 +21,16 @@ pub(crate) fn decrypt(
     let mut t: u16;
     let mut w: i32 = 0;
 
-    let mut r = [0u8; SYS_N / 8];
+    // These decode the secret key and the error vector.
+    let mut r = Scratch::new([0u8; SYS_N / 8]);
 
-    let mut g = [0u16; SYS_T + 1];
-    let mut l = [0u16; SYS_N];
+    let mut g = Scratch::new([0u16; SYS_T + 1]);
+    let mut l = Scratch::new([0u16; SYS_N]);
 
-    let mut s = [0u16; SYS_T * 2];
-    let mut s_cmp = [0u16; SYS_T * 2];
-    let mut locator = [0u16; SYS_T + 1];
-    let mut images = [0u16; SYS_N];
+    let mut s = Scratch::new([0u16; SYS_T * 2]);
+    let mut s_cmp = Scratch::new([0u16; SYS_T * 2]);
+    let mut locator = Scratch::new([0u16; SYS_T + 1]);
+    let mut images = Scratch::new([0u16; SYS_N]);
 
     r[..SYND_BYTES].copy_from_slice(&c[..SYND_BYTES]);
 

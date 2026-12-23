@@ -10,6 +10,8 @@ use alloc::vec;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
 use crate::error::HqcError;
 
 /// SHAKE256 XOF implementation
@@ -18,6 +20,16 @@ pub struct Shake256Xof {
     rate: usize,
     pub position: usize,
 }
+
+/// The state absorbs key seeds, and Keccak-f can be run backwards, so it is wiped.
+impl Drop for Shake256Xof {
+    fn drop(&mut self) {
+        self.state.zeroize();
+        self.position.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Shake256Xof {}
 
 impl Shake256Xof {
     /// Create a new SHAKE256 XOF

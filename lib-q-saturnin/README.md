@@ -133,7 +133,7 @@ fn main() -> Result<()> {
 - `block-cipher` - Block cipher operations
 - `hash` - Hash function
 - `stream` - Stream cipher
-- `zeroize` - Secure memory zeroization
+- `zeroize` - Links the `zeroize` crate; `aead`, `aead-short`, `stream` and `qcb` already enable it
 
 ### Performance features
 

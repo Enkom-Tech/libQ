@@ -8,6 +8,8 @@ use alloc::vec::Vec;
 
 use zeroize::Zeroizing;
 
+use crate::security::memory_safety::reserve_wiped;
+
 use crate::error::{HpkeError, SecurityValidation};
 use crate::hpke_session::{HpkeReceiverContext, HpkeSenderContext};
 use crate::providers::traits::*;
@@ -598,6 +600,7 @@ pub fn setup_sender_with_mode<P: HpkeCryptoProvider + ?Sized>(
 
             // For Auth modes, we need to combine the shared secrets
             // The auth_encapsulated_key will be concatenated with the main encapsulated key
+            reserve_wiped(&mut main_shared_secret, auth_kem_secret.len());
             main_shared_secret.extend_from_slice(auth_kem_secret.as_slice());
             (main_shared_secret, Some(auth_encapsulated_key))
         } else {
@@ -751,6 +754,7 @@ pub fn setup_receiver_with_mode<P: HpkeCryptoProvider + ?Sized>(
         )?;
 
         // Combine shared secrets using AuthDecap
+        reserve_wiped(&mut main_shared_secret, auth_kem_secret.len());
         main_shared_secret.extend_from_slice(auth_kem_secret.as_slice());
         main_shared_secret
     } else {
@@ -928,6 +932,7 @@ pub fn seal_with_mode<P: HpkeCryptoProvider + ?Sized>(
                 rng,
             )?;
 
+            reserve_wiped(&mut main_shared_secret, auth_kem_secret.len());
             main_shared_secret.extend_from_slice(auth_kem_secret.as_slice());
             (main_shared_secret, Some(auth_encapsulated_key))
         } else {

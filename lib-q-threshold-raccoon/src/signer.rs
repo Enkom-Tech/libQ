@@ -32,6 +32,7 @@ use lib_q_dkg::lattice::ring::{
 use lib_q_dkg::lattice::rngbuf::BufRng;
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
 use rand_core::{CryptoRng, Rng};
+use zeroize::Zeroizing;
 
 /// Gaussian width for the randomness mask `y_r`.
 ///
@@ -171,20 +172,22 @@ pub fn sign<R: CryptoRng + Rng>(
     let mut br = BufRng::new(rng);
     let rng = &mut br;
     let s2 = S_SIGN * S_SIGN;
-    let r_slice: Vec<Rq> = r.to_vec();
     for _ in 0..MAX_ATTEMPTS {
-        let y_s = sample_uniform_poly(rng);
-        let y_r: [Rq; KAPPA] = sample_discrete_gaussian_block::<_, KAPPA>(rng, S_SIGN);
+        // The masks, c·s, c·r and a rejected response all give the key away, so each is wiped.
+        let y_s = Zeroizing::new(sample_uniform_poly(rng));
+        let y_r = Zeroizing::new(sample_discrete_gaussian_block::<_, KAPPA>(rng, S_SIGN));
         let w = bdlop::commit(key, &y_s, &y_r);
         let c = challenge(t, msg, &w);
 
-        let z_s = ring_add(&y_s, &ring_mul(&c, s));
-        let v: Vec<Rq> = r_slice.iter().map(|ri| ring_mul(&c, ri)).collect();
-        let z_r: Vec<Rq> = y_r
-            .iter()
-            .zip(v.iter())
-            .map(|(yi, vi)| ring_add(yi, vi))
-            .collect();
+        let cs = Zeroizing::new(ring_mul(&c, s));
+        let z_s = ring_add(&y_s, &cs);
+        let v: Zeroizing<Vec<Rq>> = Zeroizing::new(r.iter().map(|ri| ring_mul(&c, ri)).collect());
+        let mut z_r: Zeroizing<Vec<Rq>> = Zeroizing::new(
+            y_r.iter()
+                .zip(v.iter())
+                .map(|(yi, vi)| ring_add(yi, vi))
+                .collect(),
+        );
 
         let norm_v_sq = l2_sq(&v);
         let norm_v = norm_v_sq.sqrt();
@@ -200,7 +203,11 @@ pub fn sign<R: CryptoRng + Rng>(
         let prob_ok = uniform_unit(rng) < accept;
         let norm_ok = infinity_norm(&z_r) <= BETA_R;
         if prob_ok & norm_ok {
-            return Some(Signature { c, z_s, z_r });
+            return Some(Signature {
+                c,
+                z_s,
+                z_r: core::mem::take(&mut *z_r),
+            });
         }
     }
     None

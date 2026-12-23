@@ -80,7 +80,7 @@ nist-drbg = ["aes", "alloc"]  # NIST AES256-CTR-DRBG for KAT compliance
 rand = ["dep:rand"]
 
 # Security features
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "lib-q-k12/zeroize"]
 entropy-validation = []
 
 # Development features (native golden JSON tests in `tests/kt128_golden_vectors.rs`; alias for CI/docs)

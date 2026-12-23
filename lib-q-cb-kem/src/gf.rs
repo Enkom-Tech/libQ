@@ -1,6 +1,8 @@
 //! Module to implement Galois field operations
 
 use crate::params::{GFBITS, GFMASK, SYS_T};
+use crate::util::Scratch;
+
 pub(crate) type Gf = u16;
 
 /// Does Gf element `a` have value 0? Returns yes (8191 = `u16::MAX/8`) or no (0) as Gf element.
@@ -255,7 +257,7 @@ pub(crate) fn gf_inv(den: Gf) -> Gf {
 /// Multiply Gf elements `in0` and `in0` in GF((2^m)^t) and store result in `out`.
 /// Called `GF_mul` in the C implementation.
 pub(crate) fn gf_mul_inplace(out: &mut [Gf; SYS_T], in0: &[Gf; SYS_T], in1: &[Gf; SYS_T]) {
-    let mut prod: [Gf; SYS_T * 2 - 1] = [0; SYS_T * 2 - 1];
+    let mut prod = Scratch::new([0 as Gf; SYS_T * 2 - 1]);
 
     for i in 0..SYS_T {
         for j in 0..SYS_T {

@@ -145,6 +145,11 @@ jobs:
       - name: Guard secret-dependent compares and selects use subtle
         run: bash ./scripts/ci-guard-ct-subtle.sh
 
+      # HQC shipped a `ZeroizeOnDrop` marker with no `Drop`, and several wipes were plain stores
+      # the compiler may delete. See scripts/ci_guard_secret_wipes.py for the two shapes.
+      - name: Guard secrets are really wiped
+        run: bash ./scripts/ci-guard-secret-wipes.sh
+
       # The sibling gap to BOTH guards above: those check that publish order/tiers are
       # satisfiable at package time; this one checks that a lib-q-* crate is not shipped
       # depending on a version of another lib-q-* crate that crates.io has YANKED. Real incident:

@@ -112,6 +112,11 @@ Example:
 lib-q-kem = { version = "0.1.0-rc.1", features = ["ml-kem"] }
 ```
 
+## Zeroization and default features
+
+The `ml-kem`, `hqc` and `cb-kem` features enable secret wiping in the algorithm crates, with or without
+the default features of `lib-q-kem`.
+
 ## Testing
 
 ```bash

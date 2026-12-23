@@ -435,7 +435,7 @@ mod tests {
         assert_eq!(Algorithm::MlKem512.security_level(), 1);
         assert_eq!(Algorithm::MlKem768.security_level(), 3);
         assert_eq!(Algorithm::MlKem1024.security_level(), 5);
-        assert_eq!(Algorithm::MlDsa44.security_level(), 1);
+        assert_eq!(Algorithm::MlDsa44.security_level(), 2);
         assert_eq!(Algorithm::MlDsa65.security_level(), 3);
         assert_eq!(Algorithm::MlDsa87.security_level(), 5);
     }

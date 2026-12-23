@@ -25,7 +25,7 @@ use crate::params::{COND_BYTES, GFBITS, IRR_BYTES, SYND_BYTES, SYS_N, SYS_T};
 use crate::params::{PK_NCOLS, PK_NROWS, PK_ROW_BYTES};
 use crate::pk_gen::pk_gen;
 use crate::sk_gen::genpoly_gen;
-use crate::util::{load_gf, store_gf};
+use crate::util::{Scratch, load_gf, store_gf};
 
 /// This function determines (in a constant-time manner) whether the padding bits of `pk` are all zero.
 #[cfg(all(
@@ -92,9 +92,9 @@ pub(crate) fn crypto_kem_enc<R: CryptoRng + Rng>(
     pk: &[u8; CRYPTO_PUBLICKEYBYTES],
     rng: &mut R,
 ) {
-    let mut e = [0u8; SYS_N / 8];
+    let mut e = Scratch::new([0u8; SYS_N / 8]);
 
-    let mut one_ec = [0u8; 1 + SYS_N / 8 + SYND_BYTES];
+    let mut one_ec = Scratch::new([0u8; 1 + SYS_N / 8 + SYND_BYTES]);
     one_ec[0] = 1;
 
     encrypt(c, pk, sub!(mut e, 0, SYS_N / 8), rng);
@@ -102,7 +102,7 @@ pub(crate) fn crypto_kem_enc<R: CryptoRng + Rng>(
     one_ec[1..1 + SYS_N / 8].copy_from_slice(&e[..SYS_N / 8]);
     one_ec[1 + SYS_N / 8..1 + SYS_N / 8 + SYND_BYTES].copy_from_slice(&c[0..SYND_BYTES]);
 
-    shake256(&mut key[0..32], &one_ec);
+    shake256(&mut key[0..32], &*one_ec);
 }
 
 /// KEM Encapsulation.
@@ -127,9 +127,9 @@ pub(crate) fn crypto_kem_enc<R: CryptoRng + Rng>(
     pk: &[u8; CRYPTO_PUBLICKEYBYTES],
     rng: &mut R,
 ) -> u8 {
-    let mut e = [0u8; SYS_N / 8];
+    let mut e = Scratch::new([0u8; SYS_N / 8]);
 
-    let mut one_ec = [0u8; 1 + SYS_N / 8 + SYND_BYTES];
+    let mut one_ec = Scratch::new([0u8; 1 + SYS_N / 8 + SYND_BYTES]);
     one_ec[0] = 1;
 
     let padding_ok = check_pk_padding(pk);
@@ -139,7 +139,7 @@ pub(crate) fn crypto_kem_enc<R: CryptoRng + Rng>(
     one_ec[1..1 + (SYS_N / 8)].copy_from_slice(&e[..SYS_N / 8]);
     one_ec[1 + (SYS_N / 8)..1 + (SYS_N / 8) + SYND_BYTES].copy_from_slice(&c[0..SYND_BYTES]);
 
-    shake256(&mut key[0..32], &one_ec);
+    shake256(&mut key[0..32], &*one_ec);
 
     // clear outputs (set to all 0's) if padding bits are not all zero
 
@@ -176,9 +176,9 @@ pub(crate) fn crypto_kem_dec(
     c: &[u8; CRYPTO_CIPHERTEXTBYTES],
     sk: &[u8; CRYPTO_SECRETKEYBYTES],
 ) -> u8 {
-    let mut e = [0u8; SYS_N / 8];
+    let mut e = Scratch::new([0u8; SYS_N / 8]);
 
-    let mut preimage = [0u8; 1 + SYS_N / 8 + SYND_BYTES];
+    let mut preimage = Scratch::new([0u8; 1 + SYS_N / 8 + SYND_BYTES]);
 
     let ret_decrypt: u8 = decrypt(
         sub!(mut e, 0, SYS_N / 8),
@@ -200,7 +200,7 @@ pub(crate) fn crypto_kem_dec(
 
     (&mut preimage[1 + (SYS_N / 8)..])[0..SYND_BYTES].copy_from_slice(&c[0..SYND_BYTES]);
 
-    shake256(&mut key[0..32], &preimage);
+    shake256(&mut key[0..32], &*preimage);
 
     0
 }
@@ -225,9 +225,9 @@ pub(crate) fn crypto_kem_dec(
     c: &[u8; CRYPTO_CIPHERTEXTBYTES],
     sk: &[u8; CRYPTO_SECRETKEYBYTES],
 ) -> u8 {
-    let mut e = [0u8; SYS_N / 8];
+    let mut e = Scratch::new([0u8; SYS_N / 8]);
 
-    let mut preimage = [0u8; 1 + SYS_N / 8 + SYND_BYTES];
+    let mut preimage = Scratch::new([0u8; 1 + SYS_N / 8 + SYND_BYTES]);
 
     let padding_ok = check_c_padding(sub!(c, 0, SYND_BYTES));
 
@@ -251,7 +251,7 @@ pub(crate) fn crypto_kem_dec(
 
     (&mut preimage[1 + (SYS_N / 8)..])[0..SYND_BYTES].copy_from_slice(&c[0..SYND_BYTES]);
 
-    shake256(&mut key[0..32], &preimage);
+    shake256(&mut key[0..32], &*preimage);
 
     // clear outputs (set to all 1's) if padding bits are not all zero
 
@@ -278,7 +278,7 @@ pub(crate) fn crypto_kem_keypair<R: CryptoRng + Rng>(
     sk: &mut [u8; CRYPTO_SECRETKEYBYTES],
     rng: &mut R,
 ) {
-    let mut seed = [0u8; 33];
+    let mut seed = Scratch::new([0u8; 33]);
     seed[0] = 64;
 
     const S_BASE: usize = 32 + 8 + IRR_BYTES + COND_BYTES;
@@ -287,7 +287,7 @@ pub(crate) fn crypto_kem_keypair<R: CryptoRng + Rng>(
     const IRR_POLYS: usize = SYS_N / 8 + (1 << GFBITS) * 4;
     const PERM: usize = SYS_N / 8;
 
-    let mut r = [0u8; SEED + 32];
+    let mut r = Scratch::new([0u8; SEED + 32]);
 
     #[cfg(all(
         not(any(
@@ -316,11 +316,11 @@ pub(crate) fn crypto_kem_keypair<R: CryptoRng + Rng>(
     #[allow(unused_mut)] // mut needed for *f path, but only assigned once in non-*f path
     let mut pivots: u64;
 
-    let mut f = [0u16; SYS_T];
-    let mut irr = [0u16; SYS_T];
+    let mut f = Scratch::new([0u16; SYS_T]);
+    let mut irr = Scratch::new([0u16; SYS_T]);
 
-    let mut perm = [0u32; 1 << GFBITS];
-    let mut pi = [0i16; 1 << GFBITS];
+    let mut perm = Scratch::new([0u32; 1 << GFBITS]);
+    let mut pi = Scratch::new([0i16; 1 << GFBITS]);
 
     rng.fill_bytes(&mut seed[1..]);
 
@@ -405,7 +405,7 @@ pub(crate) fn crypto_kem_keypair<R: CryptoRng + Rng>(
 
         controlbitsfrompermutation(
             &mut sk[(40 + IRR_BYTES)..(40 + IRR_BYTES + COND_BYTES)],
-            &pi,
+            &*pi,
             GFBITS,
             1 << GFBITS,
         );

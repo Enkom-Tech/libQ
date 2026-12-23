@@ -23,7 +23,7 @@ lib-q-stark-symmetric = { path = "../lib-q-stark-symmetric", version = "0.1.0-rc
 lib-q-stark-util = { path = "../lib-q-stark-util", version = "0.1.0-rc.1" }
 
 itertools = { workspace = true }
-lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-features = false, features = ["std"] }
+lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", default-features = false, features = ["std", "zeroize"] }
 rand = { workspace = true, default-features = false }
 serde = { workspace = true, features = ["alloc"], default-features = false }
 thiserror = { workspace = true }

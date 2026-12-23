@@ -99,7 +99,7 @@ impl HqcCore<Hqc1Params> for Hqc1 {
 
     fn derive_public_key(secret_key: &Self::SecretKey) -> Result<Self::PublicKey, HqcError> {
         // Extract the public key from the secret key
-        let (ek_pke, _dk_pke, _sigma, _seed_kem) = secret_key.kem_secret_key.parse();
+        let ek_pke = secret_key.kem_secret_key.ek_pke().clone();
         Ok(Hqc1PublicKey::new(HqcKemPublicKey::new(ek_pke)))
     }
 }
@@ -154,7 +154,7 @@ impl HqcCore<Hqc3Params> for Hqc3 {
     }
 
     fn derive_public_key(secret_key: &Self::SecretKey) -> Result<Self::PublicKey, HqcError> {
-        let (ek_pke, _dk_pke, _sigma, _seed_kem) = secret_key.kem_secret_key.parse();
+        let ek_pke = secret_key.kem_secret_key.ek_pke().clone();
         Ok(Hqc3PublicKey::new(HqcKemPublicKey::new(ek_pke)))
     }
 }
@@ -209,7 +209,7 @@ impl HqcCore<Hqc5Params> for Hqc5 {
     }
 
     fn derive_public_key(secret_key: &Self::SecretKey) -> Result<Self::PublicKey, HqcError> {
-        let (ek_pke, _dk_pke, _sigma, _seed_kem) = secret_key.kem_secret_key.parse();
+        let ek_pke = secret_key.kem_secret_key.ek_pke().clone();
         Ok(Hqc5PublicKey::new(HqcKemPublicKey::new(ek_pke)))
     }
 }

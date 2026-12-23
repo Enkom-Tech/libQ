@@ -146,7 +146,7 @@ fn validate_context(context: &[u8]) -> Result<()> {
 /// ML-DSA variants with their parameter sets
 #[derive(Debug, Clone, Copy)]
 pub enum MlDsaVariant {
-    /// ML-DSA-44: Level 1 security (128-bit)
+    /// ML-DSA-44: Level 2 security (SHA-256 collision strength)
     MlDsa44,
     /// ML-DSA-65: Level 3 security (192-bit)
     MlDsa65,
@@ -170,7 +170,7 @@ impl MlDsa {
         Self { variant }
     }
 
-    /// Create ML-DSA-44 instance (Level 1 security)
+    /// Create ML-DSA-44 instance (Level 2 security)
     pub fn ml_dsa_44() -> Self {
         Self::new(MlDsaVariant::MlDsa44)
     }

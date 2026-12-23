@@ -16,13 +16,31 @@ pub const DOMAIN_HPKE_RNG: &[u8] = b"HPKE-RNG";
 pub const DOMAIN_LIBQ_DET_SATURNIN: &[u8] = b"libQ-DET-SATURNIN-v1";
 
 /// Expand a 256-bit seed (and optional domain) into an arbitrary-length byte stream via KT128.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Kt128Expander {
     domain: &'static [u8],
     buffer: [u8; 32],
     position: usize,
     counter: u64,
 }
+
+/// Never prints the secret.
+impl core::fmt::Debug for Kt128Expander {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Kt128Expander").finish_non_exhaustive()
+    }
+}
+
+/// `buffer` is the seed-derived state every later output is expanded from.
+#[cfg(feature = "zeroize")]
+impl Drop for Kt128Expander {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.buffer);
+    }
+}
+
+#[cfg(feature = "zeroize")]
+impl zeroize::ZeroizeOnDrop for Kt128Expander {}
 
 impl Kt128Expander {
     /// Create an expander from a 32-byte seed and domain label.
@@ -222,5 +240,20 @@ mod tests {
         {
             let _ = (&zu, &uu);
         }
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", Kt128Expander::from_det_u64(1)),
+            "Kt128Expander { .. }"
+        );
     }
 }

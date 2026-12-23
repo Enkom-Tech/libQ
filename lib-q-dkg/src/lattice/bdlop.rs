@@ -48,7 +48,7 @@ use alloc::vec::Vec;
 
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
 use rand_core::{CryptoRng, Rng};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::fmath;
 use super::ring::{
@@ -384,7 +384,8 @@ fn phi(key: &CommitKey, blocks: &[[Rq; KAPPA]], powers: &[i64]) -> Vec<Rq> {
     // `ntt` call chain. Keeping the BDLOP working set on the heap is what lets the DKG ceremony run on
     // a normal thread stack (retires the 64 MiB dedicated-thread band-aid). `b1_apply` takes `&[Rq]`,
     // so the `Vec` derefs without any signature change; arithmetic and RNG draw order are unchanged.
-    let mut combined: Vec<Rq> = (0..KAPPA).map(|_| Rq::zero()).collect();
+    // Wiped: the blocks are the prover's secret masks.
+    let mut combined: Zeroizing<Vec<Rq>> = Zeroizing::new((0..KAPPA).map(|_| Rq::zero()).collect());
     for (i, block) in blocks.iter().enumerate() {
         for (slot, bc) in block.iter().enumerate() {
             combined[slot] = ring_add(&combined[slot], &scalar_mul(bc, powers[i]));
@@ -529,25 +530,31 @@ pub fn prove_share<R: CryptoRng + Rng>(
     let powers: Vec<i64> = (0..t).map(|i| pow_mod_q(recipient, i)).collect();
 
     // v_i = c·ρ_i depends on the challenge; the witness ρ flattened for inner products.
-    let rho_flat: Vec<Rq> = rho_coeffs.iter().flatten().cloned().collect();
+    let rho_flat = rho_coeffs.as_flattened();
     let s2 = s_y * s_y;
 
     for _ in 0..MAX_ATTEMPTS {
-        // Mask y: t blocks of KAPPA Gaussian ring elements.
-        let y_blocks: Vec<[Rq; KAPPA]> = (0..t)
-            .map(|_| sample_discrete_gaussian_block::<R, KAPPA>(rng, s_y))
-            .collect();
+        // Mask y: t blocks of KAPPA Gaussian ring elements. y, c·ρ and a rejected z all give
+        // the witness away, so each is wiped.
+        let y_blocks: Zeroizing<Vec<[Rq; KAPPA]>> = Zeroizing::new(
+            (0..t)
+                .map(|_| sample_discrete_gaussian_block::<R, KAPPA>(rng, s_y))
+                .collect(),
+        );
         let w = phi(key, &y_blocks, &powers);
         let c = challenge(dealer, recipient, threshold, commitments, s_j, &w);
 
         // z = y + c·ρ.
-        let y_flat: Vec<Rq> = y_blocks.iter().flatten().cloned().collect();
-        let v: Vec<Rq> = rho_flat.iter().map(|ri| ring_mul(&c, ri)).collect();
-        let z: Vec<Rq> = y_flat
-            .iter()
-            .zip(v.iter())
-            .map(|(yi, vi)| ring_add(yi, vi))
-            .collect();
+        let v: Zeroizing<Vec<Rq>> =
+            Zeroizing::new(rho_flat.iter().map(|ri| ring_mul(&c, ri)).collect());
+        let mut z: Zeroizing<Vec<Rq>> = Zeroizing::new(
+            y_blocks
+                .as_flattened()
+                .iter()
+                .zip(v.iter())
+                .map(|(yi, vi)| ring_add(yi, vi))
+                .collect(),
+        );
 
         // Lyubashevsky rejection: accepted z ~ D_{s_y} independent of ρ.
         let norm_v_sq = l2_sq(&v);
@@ -562,7 +569,10 @@ pub fn prove_share<R: CryptoRng + Rng>(
         let prob_ok = uniform_unit(rng) < accept;
         let norm_ok = infinity_norm(&z) <= beta;
         if prob_ok & norm_ok {
-            return Some(ShareProof { c, z });
+            return Some(ShareProof {
+                c,
+                z: core::mem::take(&mut *z),
+            });
         }
     }
     None

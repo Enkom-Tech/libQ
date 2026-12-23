@@ -79,15 +79,27 @@ fi
 
 mkdir -p "$OUTPUT_DIR"
 
-# tarpaulin's per-binary test timeout (seconds). 180 is right for almost every crate. lib-q-zkp is
-# the exception: its 445-test lib binary runs in ~32 s uninstrumented but ~867 s under LLVM
-# instrumentation (2 vCPU, tarpaulin 0.37.6, toolchain 1.99.1: 441 passed, 88.12% measured), so
-# 180 s killed it with "Timed out waiting for test response" and exit 1, before any percentage
-# existed. 1800 s is ~2x the measurement. This is a time budget, not a coverage change: the floor
-# is untouched and every test still runs. TARPAULIN_TIMEOUT overrides it.
+# lib-q-zkp: instrument the crate itself and nothing else (see coverage-rustc-wrapper.sh). With the
+# STARK stack instrumented as well, one test binary alone took ~25 min and the lib tests did not
+# finish within 1800 s; tarpaulin runs LLVM-engine tests on one thread, and more threads made it
+# slower (contended atomic counters). Linux/macOS only: cargo cannot execute a .sh on Windows.
+if [[ "$CRATE" == "lib-q-zkp" ]]; then
+  case "$(uname -s)" in
+    Linux | Darwin)
+      chmod +x "${SCRIPT_DIR}/coverage-rustc-wrapper.sh"
+      export RUSTC_WRAPPER="${SCRIPT_DIR}/coverage-rustc-wrapper.sh" COVERAGE_ONLY_PACKAGE="$CRATE"
+      ;;
+  esac
+fi
+
+# tarpaulin's per-binary test timeout (seconds). 180 is right for almost every crate; lib-q-zkp's
+# STARK prove/verify tests need more even with the dependencies uninstrumented, and one Classic
+# McEliece binary of lib-q-cb-kem takes ~164 s. This is a time budget, not a coverage change:
+# every test still runs. TARPAULIN_TIMEOUT overrides it.
 if [[ -z "${TARPAULIN_TIMEOUT:-}" ]]; then
   case "$CRATE" in
     lib-q-zkp) TARPAULIN_TIMEOUT=1800 ;;
+    lib-q-cb-kem) TARPAULIN_TIMEOUT=600 ;;
     *) TARPAULIN_TIMEOUT=180 ;;
   esac
 fi
@@ -113,7 +125,10 @@ if [[ -n "$CRATE" ]]; then
   elif [[ "$CRATE" == "lib-q" ]]; then
     CMD="$CMD --features all-algorithms"
   elif [[ "$CRATE" == "lib-q-cb-kem" ]]; then
-    CMD="$CMD --features std,rand,getrandom,alloc,zeroize,cbkem348864"
+    # `std`, `alloc` and `zeroize` are crate defaults and are not repeated here: tarpaulin
+    # passes `--features` to a workspace-wide `cargo metadata`, which applies each name to every
+    # member that knows it.
+    CMD="$CMD --features rand,getrandom,cbkem348864"
   elif [[ "$CRATE" == "lib-q-kem" ]]; then
     # Default features are empty; tests and implementations are behind ml-kem/hqc/alloc.
     CMD="$CMD --features std,alloc,ml-kem,hqc"

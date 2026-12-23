@@ -3,6 +3,38 @@
 use crate::gf::Gf;
 use crate::params::GFMASK;
 
+/// Key material on the stack: wiped on drop, on every way out of a function, with the `zeroize`
+/// feature.
+#[cfg(feature = "zeroize")]
+pub(crate) use zeroize::Zeroizing as Scratch;
+
+/// Without the `zeroize` feature nothing is wiped.
+#[cfg(not(feature = "zeroize"))]
+pub(crate) struct Scratch<T>(T);
+
+#[cfg(not(feature = "zeroize"))]
+impl<T> Scratch<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(value)
+    }
+}
+
+#[cfg(not(feature = "zeroize"))]
+impl<T> core::ops::Deref for Scratch<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+#[cfg(not(feature = "zeroize"))]
+impl<T> core::ops::DerefMut for Scratch<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
 /// Store Gf element `a` in array `dest`
 #[inline(always)]
 pub(crate) fn store_gf(dest: &mut [u8; 2], gf: Gf) {

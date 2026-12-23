@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use crate::dkg::{CoeffCommitments, Complaint, ShareEvaluation};
 use crate::error::DkgError;
 use crate::lattice::bdlop::{Commitment, KAPPA, MU, ShareProof};
-use crate::lattice::ring::{RQ_BYTES, Rq, rq_from_le_bytes, rq_to_le_bytes};
+use crate::lattice::ring::{RQ_BYTES, Rq, rq_from_le_bytes, rq_write_le_bytes};
 use crate::profile::{PROFILE_ID_V1, PROFILE_MAX_PARTIES_V1};
 
 /// Wire version byte.
@@ -117,7 +117,9 @@ pub fn decode_round1_commitments(wire: &[u8]) -> Result<CoeffCommitments, DkgErr
 
 /// Encode a share evaluation (the share value, randomness, and proof).
 pub fn encode_share_evaluation(s: &ShareEvaluation) -> Result<Vec<u8>, DkgError> {
-    let mut out = alloc::vec![WIRE_VERSION_V1, PROFILE_ID_V1];
+    let header = [WIRE_VERSION_V1, PROFILE_ID_V1];
+    let mut out = Vec::with_capacity(header.len() + share_body_len(s));
+    out.extend_from_slice(&header);
     write_share_body(&mut out, s)?;
     if out.len() > WIRE_BUDGET_DKG_SHARE_BYTES {
         return Err(DkgError::BudgetExceeded {
@@ -147,7 +149,9 @@ pub fn decode_share_evaluation(wire: &[u8]) -> Result<ShareEvaluation, DkgError>
 
 /// Encode a complaint (discloses the disputed share value, randomness, and proof).
 pub fn encode_complaint(c: &Complaint) -> Result<Vec<u8>, DkgError> {
-    let mut out = alloc::vec![WIRE_VERSION_V1, PROFILE_ID_V1, c.dealer, c.recipient];
+    let header = [WIRE_VERSION_V1, PROFILE_ID_V1, c.dealer, c.recipient];
+    let mut out = Vec::with_capacity(header.len() + share_body_len(&c.share));
+    out.extend_from_slice(&header);
     write_share_body(&mut out, &c.share)?;
     if out.len() > WIRE_BUDGET_DKG_COMPLAINT_BYTES {
         return Err(DkgError::BudgetExceeded {
@@ -182,6 +186,13 @@ pub fn decode_complaint(wire: &[u8]) -> Result<Complaint, DkgError> {
 }
 
 // ---------------------------------------------------------------------------
+
+/// Encoded size of a share body. The buffer is allocated once: growing it would leave copies of
+/// the share behind.
+fn share_body_len(s: &ShareEvaluation) -> usize {
+    // Three header bytes, two length prefixes, `value`, `c`, `rand` and `z`.
+    3 + 2 * 4 + (2 + s.rand.len() + s.proof.z.len()) * RQ_BYTES
+}
 
 /// Write a `ShareEvaluation` body (no version/profile header).
 fn write_share_body(out: &mut Vec<u8>, s: &ShareEvaluation) -> Result<(), DkgError> {
@@ -237,7 +248,7 @@ fn read_commitment(wire: &[u8], cur: &mut usize) -> Result<Commitment, DkgError>
 }
 
 fn write_rq(out: &mut Vec<u8>, p: &Rq) {
-    out.extend_from_slice(&rq_to_le_bytes(p));
+    rq_write_le_bytes(p, out);
 }
 
 fn read_rq(wire: &[u8], cur: &mut usize) -> Result<Rq, DkgError> {

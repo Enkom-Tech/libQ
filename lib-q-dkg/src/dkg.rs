@@ -23,13 +23,13 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 use rand_core::{CryptoRng, Rng};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::DkgError;
 use crate::lattice::bdlop::{self, Commitment, KAPPA, ShareProof};
 use crate::lattice::ring::{
-    Q, Rq, ring_add, rq_from_le_bytes, rq_to_le_bytes, sample_secret_poly, sample_uniform_poly,
-    scalar_mul,
+    Q, Rq, ring_add, rq_from_le_bytes, rq_to_le_bytes, rq_write_le_bytes, sample_secret_poly,
+    sample_uniform_poly, scalar_mul,
 };
 use crate::lattice::rngbuf::BufRng;
 use crate::profile::{DkgProfileV1, PROFILE_ID_V1, PROFILE_MAX_PARTIES_V1};
@@ -70,16 +70,12 @@ impl SecretPolynomial {
 
 impl Drop for SecretPolynomial {
     fn drop(&mut self) {
-        for c in &mut self.coeffs {
-            c.coeffs.fill(0);
-        }
-        for block in &mut self.rho {
-            for r in block {
-                r.coeffs.fill(0);
-            }
-        }
+        self.coeffs.zeroize();
+        self.rho.zeroize();
     }
 }
+
+impl ZeroizeOnDrop for SecretPolynomial {}
 
 /// Public coefficient commitments broadcast by a dealer in round 1.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -93,7 +89,7 @@ pub struct CoeffCommitments {
 }
 
 /// A polynomial evaluation `f(j)` sent privately to recipient `j`, with its binding proof.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct ShareEvaluation {
     /// Dealer that produced this share.
     pub dealer: u8,
@@ -108,6 +104,23 @@ pub struct ShareEvaluation {
     /// Fiat–Shamir proof that `value = f(j)` (binds the share value).
     pub proof: ShareProof,
 }
+
+/// Never prints the secret.
+impl core::fmt::Debug for ShareEvaluation {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ShareEvaluation").finish_non_exhaustive()
+    }
+}
+
+/// `value` and `rand` are the recipient's secret; `proof` is public.
+impl Drop for ShareEvaluation {
+    fn drop(&mut self) {
+        self.value.zeroize();
+        self.rand.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for ShareEvaluation {}
 
 /// A publicly verifiable accusation that `dealer` sent `recipient` an inconsistent share.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -285,11 +298,11 @@ pub fn dkg_eval_share<R: CryptoRng + Rng>(
     let key = bdlop::key();
     let t = usize::from(poly.threshold);
     // value = Σ_i jⁱ·a_i ; rand = Σ_i jⁱ·ρ_i (column-wise).
-    let mut value = Rq::zero();
-    let mut rand: Vec<Rq> = (0..KAPPA).map(|_| Rq::zero()).collect();
+    let mut value = Zeroizing::new(Rq::zero());
+    let mut rand: Zeroizing<Vec<Rq>> = Zeroizing::new((0..KAPPA).map(|_| Rq::zero()).collect());
     for i in 0..t {
         let p = bdlop::pow_mod_q(j, i);
-        value = ring_add(&value, &scalar_mul(&poly.coeffs[i], p));
+        *value = ring_add(&value, &scalar_mul(&poly.coeffs[i], p));
         for (acc, rho_slot) in rand.iter_mut().zip(poly.rho[i].iter()) {
             *acc = ring_add(acc, &scalar_mul(rho_slot, p));
         }
@@ -314,8 +327,8 @@ pub fn dkg_eval_share<R: CryptoRng + Rng>(
         dealer: poly.party,
         recipient: j,
         threshold: poly.threshold,
-        value,
-        rand,
+        value: core::mem::replace(&mut *value, Rq::zero()),
+        rand: core::mem::take(&mut *rand),
         proof,
     })
 }
@@ -345,11 +358,10 @@ pub fn dkg_verify_share(
     }
     let key = bdlop::key();
     // Homomorphic opening: commit(value; rand) == Σ_i jⁱ·C_i.
-    let rand: [Rq; KAPPA] = match clone_into_array(&share.rand) {
-        Some(a) => a,
-        None => return false,
+    let Ok(rand) = <&[Rq; KAPPA]>::try_from(share.rand.as_slice()) else {
+        return false;
     };
-    let lhs = bdlop::commit(key, &share.value, &rand);
+    let lhs = bdlop::commit(key, &share.value, rand);
     let rhs = bdlop::eval_commitments(&commitments.commitments, recipient);
     // Constant-time: `lhs` is computed from `share.value` and `share.rand`, i.e. from the
     // recipient's secret share. `Commitment`'s derived `PartialEq` short-circuits at the first
@@ -417,10 +429,10 @@ pub fn dkg_finalize_share(qualified: &[ShareEvaluation]) -> Result<SigningShare,
     {
         return Err(DkgError::Mismatch);
     }
-    let mut value = Rq::zero();
-    let mut rand: Vec<Rq> = (0..KAPPA).map(|_| Rq::zero()).collect();
+    let mut value = Zeroizing::new(Rq::zero());
+    let mut rand: Zeroizing<Vec<Rq>> = Zeroizing::new((0..KAPPA).map(|_| Rq::zero()).collect());
     for s in qualified {
-        value = ring_add(&value, &s.value);
+        *value = ring_add(&value, &s.value);
         for (acc, sr) in rand.iter_mut().zip(s.rand.iter()) {
             *acc = ring_add(acc, sr);
         }
@@ -451,12 +463,14 @@ pub fn dkg_apply_refresh(
     if old_rand.len() != KAPPA || delta_rand.len() != KAPPA {
         return Err(DkgError::Encoding);
     }
-    let value = ring_add(&old_value, &delta_value);
-    let rand: Vec<Rq> = old_rand
-        .iter()
-        .zip(delta_rand.iter())
-        .map(|(a, b)| ring_add(a, b))
-        .collect();
+    let value = Zeroizing::new(ring_add(&old_value, &delta_value));
+    let rand: Zeroizing<Vec<Rq>> = Zeroizing::new(
+        old_rand
+            .iter()
+            .zip(delta_rand.iter())
+            .map(|(a, b)| ring_add(a, b))
+            .collect(),
+    );
     Ok(SigningShare {
         index: old.index,
         threshold: old.threshold,
@@ -734,8 +748,8 @@ pub fn dkg_run_honest_refresh<R: CryptoRng + Rng>(
 pub fn signing_share_commitment(share: &SigningShare) -> Result<Vec<u8>, DkgError> {
     let (value, rand) = decode_value_rand(&share.share_bytes)?;
     let key = bdlop::key();
-    let rand_arr: [Rq; KAPPA] = clone_into_array(&rand).ok_or(DkgError::Encoding)?;
-    Ok(encode_commitment(&bdlop::commit(key, &value, &rand_arr)))
+    let rand = <&[Rq; KAPPA]>::try_from(rand.as_slice()).map_err(|_| DkgError::Encoding)?;
+    Ok(encode_commitment(&bdlop::commit(key, &value, rand)))
 }
 
 /// Lagrange coefficient `λ_i = Π_{j≠i} x_j / (x_j − x_i)` evaluated at zero, in `Z_q`, for the
@@ -783,13 +797,6 @@ fn validate_n_t(n: u8, t: u8) -> Result<(), DkgError> {
         return Err(DkgError::InvalidThreshold);
     }
     Ok(())
-}
-
-fn clone_into_array(v: &[Rq]) -> Option<[Rq; KAPPA]> {
-    if v.len() != KAPPA {
-        return None;
-    }
-    Some(core::array::from_fn(|i| v[i].clone()))
 }
 
 fn mod_inv(a: u128, q: u128) -> Option<u128> {
@@ -841,20 +848,26 @@ fn decode_commitment(bytes: &[u8]) -> Result<Commitment, DkgError> {
 
 /// Encode `value ‖ rand` (`1 + KAPPA` ring elements) for a finalized share.
 fn encode_value_rand(value: &Rq, rand: &[Rq]) -> Vec<u8> {
-    let mut out = rq_to_le_bytes(value);
+    use crate::lattice::ring::RQ_BYTES;
+    // Sized up front: growing the buffer would leave a copy of the share behind.
+    let mut out = Vec::with_capacity((1 + rand.len()) * RQ_BYTES);
+    rq_write_le_bytes(value, &mut out);
     for r in rand {
-        out.extend_from_slice(&rq_to_le_bytes(r));
+        rq_write_le_bytes(r, &mut out);
     }
     out
 }
 
-fn decode_value_rand(bytes: &[u8]) -> Result<(Rq, Vec<Rq>), DkgError> {
+/// The decoded `(value, rand)` of a share, wiped when dropped.
+type ShareParts = (Zeroizing<Rq>, Zeroizing<Vec<Rq>>);
+
+fn decode_value_rand(bytes: &[u8]) -> Result<ShareParts, DkgError> {
     use crate::lattice::ring::RQ_BYTES;
     if bytes.len() != RQ_BYTES * (1 + KAPPA) {
         return Err(DkgError::Encoding);
     }
-    let value = rq_from_le_bytes(&bytes[..RQ_BYTES]).ok_or(DkgError::Encoding)?;
-    let mut rand = Vec::with_capacity(KAPPA);
+    let value = Zeroizing::new(rq_from_le_bytes(&bytes[..RQ_BYTES]).ok_or(DkgError::Encoding)?);
+    let mut rand = Zeroizing::new(Vec::with_capacity(KAPPA));
     for k in 0..KAPPA {
         let start = RQ_BYTES * (1 + k);
         rand.push(rq_from_le_bytes(&bytes[start..start + RQ_BYTES]).ok_or(DkgError::Encoding)?);
@@ -947,5 +960,33 @@ mod tests {
         let (_poly, refresh_comms) =
             dkg_round1_commit_refresh(&profile, 5, 3, 1, &mut rng).expect("refresh round1");
         assert!(dkg_check_zero_dealer(&refresh_comms));
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!(
+                "{:?}",
+                ShareEvaluation {
+                    dealer: 1,
+                    recipient: 2,
+                    threshold: 2,
+                    value: Rq::zero(),
+                    rand: std::vec![Rq::zero()],
+                    proof: ShareProof {
+                        c: Rq::zero(),
+                        z: std::vec![Rq::zero()],
+                    },
+                }
+            ),
+            "ShareEvaluation { .. }"
+        );
     }
 }

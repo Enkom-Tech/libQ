@@ -215,6 +215,7 @@ impl ClassicalMcElieceRng {
                 "lib_q_random::ClassicalMcElieceRng: getrandom::fill failed; \
                  refusing non-OS RNG output (enable `custom-entropy` or fix the environment)"
             );
+            self.reseed_counter = self.reseed_counter.wrapping_add(1);
         }
 
         #[cfg(not(feature = "getrandom"))]
@@ -228,8 +229,6 @@ impl ClassicalMcElieceRng {
                  enable `getrandom`/`secure`/`classical-mceliece`, or use `new_deterministic` for tests"
             );
         }
-
-        self.reseed_counter = self.reseed_counter.wrapping_add(1);
     }
 }
 

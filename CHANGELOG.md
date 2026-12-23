@@ -17,9 +17,48 @@ All notable changes to this workspace are documented here. Versions follow the s
 - **First publication** of the crates `lib-q-pwhash` and `lib-q-aegis` and the npm package
   `@lib-q/ml-dsa`.
 
+### Security — secret keys are wiped with default features
+
+Wiping is best effort: small stack temporaries inside the arithmetic and values returned by value are not cleared. This holds for every wipe listed in this release.
+
+- `lib-q-ml-dsa`: `zeroize` is now a default feature (before, a direct dependency wiped nothing). A signing key therefore implements `Drop`.
+- `lib-q-mayo`: `zeroize` is now a default feature. Keys and signing buffers were already wiped (by a volatile-write fallback); the default now uses the `zeroize` crate for them and also wipes the SHA-3 states that absorb secret seeds (before, those states were not wiped).
+- `lib-q-hqc`: secret keys, shared secrets, seeds, sampled vectors, multiplication and decoding buffers and HQC's own SHAKE256 sponge are cleared in every build, with or without `zeroize` (before, `HqcKemSecretKey`, `HqcPkeSecretKey` and `HqcKemSharedSecret` were never cleared). The opt-in AES DRBGs clear their key and counter.
+- `lib-q-kem`: the `cb-kem` feature now enables `lib-q-cb-kem/zeroize` (before, Classic McEliece keys reached through `lib-q-kem` were not wiped).
+- `lib-q-mac`: the SHA-3 states that absorb MAC keys are cleared on drop (before, they were not; `QcwMacKey` itself already was).
+- `lib-q-blind-token`: the issuer trapdoor and the sampler state derived from it are cleared on drop (before, never).
+
+### Security — secrets are not printed, and derivation states are wiped
+
+- `Debug` no longer prints secrets: HQC secret keys, shared secrets and AES DRBG; ML-KEM decapsulation and decryption keys; SLH-DSA `SkSeed`/`SkPrf` (and so `SigningKey`); the Classic McEliece and `lib-q-random` DRBG states and KT128 expander; FN-DSA SHAKE states and PRNGs; `lib-q-ring` polynomials; DKG `ShareEvaluation`; `BlindOpening`; `lib-q-zkp` `CredentialWitness`.
+- The `zeroize` feature of `lib-q-ml-dsa`, `lib-q-hqc` and `lib-q-mayo` now also wipes their SHA-3 states.
+- `lib-q-kem`, `lib-q-dkg` and `lib-q-slh-dsa` gain a default `zeroize` feature that wipes their SHA-3 states; the threshold crates enable it for `lib-q-dkg`.
+- `lib-q-sha3`: with `zeroize`, the four-way SHAKE and TurboSHAKE functions wipe their states and block buffer, and `lib-q-slh-dsa` wipes the input blocks it builds for them (before, SLH-DSA SHAKE signing left copies of the secret seed behind).
+- `lib-q-fn-dsa`: `zeroize` is now a default feature and wipes the state of the seeded generator; `lib-q-random`'s `zeroize` clears the KT128 expander and `lib-q-k12` states.
+- `lib-q-blind-token`: the secret temporaries of preimage sampling are cleared after each signature.
+- `Debug` no longer prints secrets either for `lib-q-random`'s `UserEntropySource`, `lib-q-aead`'s `StackBuffer` (and so `KeyBuffer`), the ring elements of `lib-q-dkg` and `lib-q-blind-token` (`Rq`, `RqNtt`), `lib-q-zkp`'s `Issuer` and `lib-q-poseidon`'s sponge state.
+
+### Security — wipes that did not happen
+
+- Several `zeroize` features did not pass the request on to every crate that holds secrets (some of those crates were wiping anyway, only because another crate in the build enabled the feature). The `zeroize` features (or the dependency declarations) of `lib-q`, `lib-q-aead`, `lib-q-blind-pcs`, `lib-q-blind-token`, `lib-q-cb-kem`, `lib-q-dkg`, `lib-q-hash`, `lib-q-hpke`, `lib-q-hqc`, `lib-q-kem`, `lib-q-mac`, `lib-q-ml-dsa`, `lib-q-prf`, `lib-q-sig`, `lib-q-slh-dsa`, `lib-q-stark-fri`, `lib-q-stark-merkle`, `lib-q-threshold-kem-lattice`, `lib-q-threshold-raccoon` and `lib-q-zkp` now pass it on to the crates that hold the secrets. `lib-q-hash` now enables `zeroize` by default.
+- `lib-q-ml-dsa`, `lib-q-dkg`, `lib-q-threshold-raccoon` and `lib-q-stark`: secret polynomials and field elements were overwritten with plain assignments, which the compiler may remove. The stores are now kept, and DKG and Raccoon also wipe their intermediate share, mask and opening buffers.
+- `lib-q-ml-kem`: the temporaries of K-PKE encryption and decryption, and the unreduced product in key generation, are wiped.
+- `lib-q-cb-kem`: with `zeroize`, the intermediate buffers of key generation, encapsulation and decapsulation are wiped, and so is the AES DRBG state on drop.
+- `lib-q-hpke`, `lib-q-aead`: the wipe helpers use the `zeroize` crate. HPKE's `KmacRng` is wiped on drop, and HPKE's secret buffers that grow wipe their old allocation first.
+- `lib-q-hash`, `lib-q-k12`: the input buffered by ParallelHash and KangarooTwelve is wiped (with `zeroize`).
+- `lib-q-blind-token`, `lib-q-zkp`, `lib-q-dkg`, `lib-q-blind-pcs`: the witnesses, openings, credentials, issuance state and sampler buffers are cleared on drop.
+- `lib-q-sss`: `split` no longer leaves a copy of each random coefficient on the stack.
+- `lib-q-prf`, `lib-q-random`, `lib-q-kem`: expansion buffers, DRBG states and the wasm encapsulation result are wiped.
+- `scripts/ci-guard-secret-wipes.sh` fails CI on a `ZeroizeOnDrop` marker without `Drop` and on a wipe written as a plain store.
+
+### Fixed — ML-DSA-44 category and the `hpke` feature
+
+- ML-DSA-44 is reported as NIST security category 2, the one FIPS 204 Table 1 claims (before, 1). `algorithms_by_security_level` lists it under 2, no longer under 1, and `SecurityLevel` gains `Level2`, which breaks exhaustive matches.
+- The `hpke` feature of `lib-q` now re-exports `lib-q-hpke` as `libq::hpke` (before, it added the dependency and nothing was reachable).
+
 ### Security advisory — `lib-q-mve` removed
 
-`lib-q-mve` is removed: its rekey proof did not bind the key commitment, epoch, recipients or KEM ciphertexts, and 0.0.10, 0.0.11 and 0.0.12 also let anyone holding an envelope for 64 or fewer recipients solve for the group key `K` (treat every such `K` as disclosed); those three versions will be yanked on crates.io.
+`lib-q-mve` is removed: its rekey proof did not bind the key commitment, epoch, recipients or KEM ciphertexts, and 0.0.10, 0.0.11 and 0.0.12 also let anyone holding an envelope for 64 or fewer recipients solve for the group key `K` (treat every such `K` as disclosed); those three versions were yanked on crates.io on 2026-12-22, and no published version of the crate is left unyanked.
 
 ### Security advisory — `lib-q-zk-encryption-proof` 0.0.11 and 0.0.12 disclose the message
 
@@ -28,8 +67,8 @@ also under a hiding config: the secret message `μ` sits in a table too short to
 every message and every shared secret behind such a proof as disclosed**, and treat proofs from the
 yanked 0.0.9 and 0.0.10 the same way. The `lib-q-threshold-kem-lattice` documentation up to 0.0.12
 told deployments that need closure A to call this crate's gate. There is no usable closure A: rely
-on an authenticated encapsulator and a decapsulation budget (closures B and C). Versions 0.0.11 and 0.0.12 will be
-yanked on crates.io. The crate is no longer published, and `lib-q-plonky-batch-stark` now refuses the assembled proof under a hiding PCS.
+on an authenticated encapsulator and a decapsulation budget (closures B and C). Versions 0.0.11 and 0.0.12 were
+yanked on crates.io on 2026-12-22; no published version of the crate is left unyanked. The crate is no longer published, and `lib-q-plonky-batch-stark` now refuses the assembled proof under a hiding PCS.
 
 ### Fixed — hiding floor and seeded configs
 
@@ -278,6 +317,11 @@ stable specification to conform to. No fix will be published.
   Launch AEADs are Saturnin and AEGIS-256.
 
 ### Changed — BREAKING (API)
+
+- **`lib-q-hqc`: the `debug_state()` methods and the features `debug-drbg-state` and `debug-drbg-state-defmt` are removed**; they printed DRBG keys. The `defmt` dependency and its feature go with them. `HqcKemSharedSecret`, `Shake256Xof`, `KatPrng` and the AES DRBGs now implement `Drop`.
+- **`lib-q-core`: `KemKeypair`, `KemSecretKey`, `SigKeypair` and `SigSecretKey` no longer implement `serde::Serialize` / `Deserialize`.** To store a secret key, serialize `secret_key.data` yourself.
+- **`lib-q-blind-token`: `Trapdoor::r` is private.**
+- **Types that now wipe themselves implement `Drop`, so their fields can no longer be moved out:** `lib-q-blind-token`'s `IssueState` and `Credential`, `lib-q-dkg`'s `ShareEvaluation`, `lib-q-blind-pcs`'s `BlindOpening`, and `lib-q-zkp`'s `CredentialWitness`, `MembershipWitness` and anonymous `Credential`.
 
 - **`lib-q-sig`: `MlDsa::generate_keypair_with_randomness([u8; 32])` is removed; use
   `MlDsa::generate_keypair_with_seed(&Zeroizing<[u8; 32]>)` instead.** The 0.0.12 entry below

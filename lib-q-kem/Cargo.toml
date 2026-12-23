@@ -58,7 +58,9 @@ lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", features = ["
 # (CD run 31550791318) while every CI job stayed green -- CI never builds this crate with bare
 # default features on the host. `no_std` consumers are unaffected: depend with
 # `default-features = false` and pick the algorithm features you need.
-default = ["std"]
+default = ["std", "zeroize"]
+# Wipes the SHA-3 states that derive keys.
+zeroize = ["dep:zeroize", "lib-q-sha3?/zeroize", "lib-q-random?/zeroize"]
 # Host / `cargo test` / coverage: enable alongside algorithm features so optional deps get `std`
 # without forcing it when only `ml-kem` / `hqc` / `wasm` is used (`no_std`, wasm no-std builds).
 std = [
@@ -92,7 +94,7 @@ wasm = [
     "lib-q-core/wasm",
 ]
 
-cb-kem = ["dep:lib-q-cb-kem", "lib-q-cb-kem/alloc"]
+cb-kem = ["dep:lib-q-cb-kem", "lib-q-cb-kem/alloc", "lib-q-cb-kem/zeroize"]
 hqc = ["dep:lib-q-hqc", "lib-q-hqc/hqc", "lib-q-hqc/alloc", "alloc"]
 # ML-KEM-1024 + HQC-256 dual-family combiner, `lib_q_kem::combiner`. Its entry points draw their
 # randomness from the OS-seeded libQ CSPRNG. Does NOT turn on `lib-q-ml-kem/deterministic`.
@@ -100,7 +102,7 @@ combiner = [
     "ml-kem",
     "hqc",
     "lib-q-random/alloc",
-    "dep:zeroize",
+    "zeroize",
 ]
 # TEST / KAT ONLY. Adds the combiner's explicit-seed and explicit-coins entry points
 # (`generate_keypair_from_seed`, `encapsulate_with_coins`) and turns on

@@ -12,9 +12,16 @@ use rand_core::{SeedableRng, TryRng};
 /// Satisfies `rand_core::RngCore + SeedableRng + Clone` with no alloc.
 /// Used in STARK/ZKP as the `R` type parameter for `MerkleTreeHidingMmcs`
 /// and `HidingFriPcs`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct DeterministicRng {
     state: u64,
+}
+
+/// Never prints the secret.
+impl core::fmt::Debug for DeterministicRng {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DeterministicRng").finish_non_exhaustive()
+    }
 }
 
 impl DeterministicRng {
@@ -71,5 +78,20 @@ impl SeedableRng for DeterministicRng {
 
     fn from_seed(seed: Self::Seed) -> Self {
         Self::seed_from_u64(u64::from_le_bytes(seed))
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", DeterministicRng::seed_from_u64(0xA5)),
+            "DeterministicRng { .. }"
+        );
     }
 }

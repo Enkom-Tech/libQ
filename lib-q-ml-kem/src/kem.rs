@@ -18,7 +18,7 @@ pub(crate) type SharedKey = B32;
 
 /// A `DecapsulationKey` provides the ability to generate a new key pair, and decapsulate an
 /// encapsulated shared key.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DecapsulationKey<P>
 where
     P: KemParams,
@@ -26,6 +26,16 @@ where
     dk_pke: DecryptionKey<P>,
     ek: EncapsulationKey<P>,
     z: B32,
+}
+
+/// Never prints the secret.
+impl<P> core::fmt::Debug for DecapsulationKey<P>
+where
+    P: KemParams,
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DecapsulationKey").finish_non_exhaustive()
+    }
 }
 
 // Hand-written (rather than `#[derive(PartialEq)]`) so the comparison of the secret material
@@ -571,5 +581,29 @@ mod test {
         seed_round_trip_test::<MlKem512Params>();
         seed_round_trip_test::<MlKem768Params>();
         seed_round_trip_test::<MlKem1024Params>();
+    }
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+    use crate::MlKem512Params;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        let (d, z) = (B32::default(), B32::default());
+        assert_eq!(
+            std::format!(
+                "{:?}",
+                DecapsulationKey::<MlKem512Params>::generate_deterministic(&d, &z)
+            ),
+            "DecapsulationKey { .. }"
+        );
+        assert_eq!(
+            std::format!("{:?}", DecryptionKey::<MlKem512Params>::default()),
+            "DecryptionKey { .. }"
+        );
     }
 }

@@ -97,6 +97,7 @@ macro_rules! impl_turbo_shake {
         }
 
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl<const DS: u8> digest::zeroize::ZeroizeOnDrop for $name<DS> {}
 
         #[doc = $alg_name]
@@ -119,6 +120,7 @@ macro_rules! impl_turbo_shake {
 
         // Both fields wipe themselves on drop under this feature (`SpongeReaderCore`, `ReadBuffer`).
         #[cfg(feature = "zeroize")]
+        // wiped-by-fields: every field wipes itself on drop.
         impl digest::zeroize::ZeroizeOnDrop for $reader_name {}
 
         impl fmt::Debug for $reader_name {

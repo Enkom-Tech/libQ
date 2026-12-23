@@ -2,6 +2,7 @@
 
 use crypto_bigint::{CtEq, CtLt, U256, U512};
 use lib_q_sha3::{ExtendableOutput, Update, XofReader};
+use zeroize::Zeroizing;
 
 use crate::error::PrfError;
 
@@ -22,17 +23,17 @@ pub fn shake256_to_field_u256(seed: &[u8], label: &[u8], p: &U256) -> Result<U25
         h.update(&(ctr as u64).to_le_bytes());
         h.update(seed);
         // Read exactly 32 bytes — one field-element's worth of entropy.
-        let mut buf = [0u8; 32];
+        let mut buf = Zeroizing::new([0u8; 32]);
         let mut r = h.finalize_xof();
-        XofReader::read(&mut r, &mut buf);
-        let candidate = U256::from_le_slice(&buf);
+        XofReader::read(&mut r, buf.as_mut_slice());
+        let candidate = Zeroizing::new(U256::from_le_slice(buf.as_slice()));
         // Accept only when candidate is strictly in [1, p).
         // Rejection probability is at most 1/2 for any p <= 2^255, so the expected
         // number of iterations is < 2.  This loop terminates with overwhelming probability.
         let in_range = candidate.ct_lt(p);
         let nonzero = !candidate.ct_eq(&U256::ZERO);
         if bool::from(in_range & nonzero) {
-            return Ok(candidate);
+            return Ok(*candidate);
         }
         ctr = ctr.wrapping_add(1);
         if ctr > 1024 {
@@ -55,14 +56,14 @@ pub fn shake256_to_field_u512(seed: &[u8], label: &[u8], p: &U512) -> Result<U51
         h.update(&(ctr as u64).to_le_bytes());
         h.update(seed);
         // Read exactly 64 bytes — one field-element's worth of entropy.
-        let mut buf = [0u8; 64];
+        let mut buf = Zeroizing::new([0u8; 64]);
         let mut r = h.finalize_xof();
-        XofReader::read(&mut r, &mut buf);
-        let candidate = U512::from_le_slice(&buf);
+        XofReader::read(&mut r, buf.as_mut_slice());
+        let candidate = Zeroizing::new(U512::from_le_slice(buf.as_slice()));
         let in_range = candidate.ct_lt(p);
         let nonzero = !candidate.ct_eq(&U512::ZERO);
         if bool::from(in_range & nonzero) {
-            return Ok(candidate);
+            return Ok(*candidate);
         }
         ctr = ctr.wrapping_add(1);
         if ctr > 1024 {

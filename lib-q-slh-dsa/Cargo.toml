@@ -81,7 +81,9 @@ name = "lib_q_benchmarks"
 harness = false
 
 [features]
-default = ["alloc", "pkcs8/alloc", "std"]
+default = ["alloc", "pkcs8/alloc", "std", "zeroize"]
+# Wipes the SHA-3 states that derive keys.
+zeroize = ["lib-q-sha3/zeroize", "lib-q-random?/zeroize"]
 alloc = []
 std = [
     "alloc",

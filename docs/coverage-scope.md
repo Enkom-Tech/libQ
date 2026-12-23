@@ -169,6 +169,13 @@ The 8 remaining split three ways, and they are not the same kind of thing:
 | Genuinely untested | `lib-q-hqc-traits` | 0.00%, 0/11 lines, `running 0 tests`. The honest fix is tests, not a threshold |
 | Deferred | `lib-q-zk-encryption-proof` | RED, awaiting cryptographer sign-off; instrumented build exceeds 10 min locally so it has no measured floor yet |
 
+### `lib-q-zkp` is instrumented alone
+
+[scripts/coverage-rustc-wrapper.sh](../scripts/coverage-rustc-wrapper.sh) removes `-C instrument-coverage`
+from every crate except `lib-q-zkp` in that crate's run. Its tests spend their time in the STARK
+stack, whose counters `--include-files` throws away; with them, the run does not finish. The set of
+measured files is unchanged. Linux and macOS only.
+
 ## Security-critical paths (line targets)
 
 These are the first scoped paths used for the dedicated workflow; extend the list in that workflow when new stable entry points warrant it.

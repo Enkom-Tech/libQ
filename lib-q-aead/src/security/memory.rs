@@ -8,18 +8,15 @@
 
 use core::ptr;
 
+use zeroize::Zeroize;
+
 /// Secure memory zeroization
 ///
 /// Securely zeros a memory region to prevent sensitive data from remaining
-/// in memory after use. This function uses compiler barriers to prevent
-/// optimization that might skip the zeroing.
+/// in memory after use, with the volatile writes of the `zeroize` crate.
 ///
 /// # Arguments
 /// * `data` - Memory region to zero
-///
-/// # Security
-/// This function uses compiler barriers to ensure the zeroing operation
-/// is not optimized away by the compiler.
 ///
 /// # Safety
 /// Overwriting `*data` with all-zero bytes must produce a valid value of
@@ -50,34 +47,19 @@ use core::ptr;
 /// lib_q_aead::security::memory::secure_zero(&mut r);
 /// ```
 pub unsafe fn secure_zero<T>(data: &mut T) {
-    let size = size_of_val(data);
-    let ptr = data as *mut T as *mut u8;
-
-    unsafe {
-        ptr::write_bytes(ptr, 0, size);
-    }
-    // Compiler barrier to prevent optimization
-    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+    // SAFETY: the caller guarantees that all-zero bytes are a valid `T`.
+    unsafe { zeroize::zeroize_flat_type(data as *mut T) };
 }
 
 /// Secure zeroization of a slice
 ///
 /// Securely zeros a slice of memory to prevent sensitive data from remaining
-/// in memory after use.
+/// in memory after use, with the volatile writes of the `zeroize` crate.
 ///
 /// # Arguments
 /// * `data` - Slice to zero
-///
-/// # Security
-/// This function uses compiler barriers to ensure the zeroing operation
-/// is not optimized away by the compiler.
 pub fn secure_zero_slice(data: &mut [u8]) {
-    for byte in data.iter_mut() {
-        *byte = 0;
-    }
-
-    // Compiler barrier to prevent optimization
-    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+    data.zeroize();
 }
 
 /// Secure memory copy

@@ -155,9 +155,9 @@ impl AlgorithmRegistry {
         self.register(AlgorithmMetadata {
             algorithm: Algorithm::MlDsa44,
             category: AlgorithmCategory::Signature,
-            security_level: 1,
+            security_level: 2,
             name: "ML-DSA-44",
-            description: "CRYSTALS-ML-DSA Level 1 (128-bit security)",
+            description: "CRYSTALS-ML-DSA Level 2 (SHA-256 collision strength)",
             enabled: true,
         });
 
@@ -822,7 +822,6 @@ const SECURITY_LEVEL_1_ALGORITHMS: &[Algorithm] = &[
     Algorithm::MlKem512,
     Algorithm::CbKem348864,
     Algorithm::Hqc128,
-    Algorithm::MlDsa44,
     Algorithm::FnDsa,
     Algorithm::FnDsa512,
     Algorithm::SlhDsaShake256128fRobust,
@@ -831,6 +830,9 @@ const SECURITY_LEVEL_1_ALGORITHMS: &[Algorithm] = &[
     Algorithm::RomulusN,
     Algorithm::RomulusM,
 ];
+
+#[cfg(any(not(feature = "alloc"), test))]
+const SECURITY_LEVEL_2_ALGORITHMS: &[Algorithm] = &[Algorithm::MlDsa44];
 
 #[cfg(any(not(feature = "alloc"), test))]
 const SECURITY_LEVEL_3_ALGORITHMS: &[Algorithm] = &[
@@ -866,6 +868,7 @@ const SECURITY_LEVEL_5_ALGORITHMS: &[Algorithm] = &[
 fn security_level_algorithms(level: u32) -> &'static [Algorithm] {
     match level {
         1 => SECURITY_LEVEL_1_ALGORITHMS,
+        2 => SECURITY_LEVEL_2_ALGORITHMS,
         3 => SECURITY_LEVEL_3_ALGORITHMS,
         4 => SECURITY_LEVEL_4_ALGORITHMS,
         5 => SECURITY_LEVEL_5_ALGORITHMS,
@@ -919,11 +922,7 @@ mod tests {
     /// sourced from the algorithm's own specification:
     ///
     /// - ML-KEM-512/768/1024: FIPS 203 (Categories 1/3/5)
-    /// - ML-DSA-65/87: FIPS 204 (Categories 3/5) — ML-DSA-44 is intentionally
-    ///   excluded: FIPS 204 claims Category 2 for it but permits a documented
-    ///   fallback to Category 1 with a weaker RBG, so the correct registered
-    ///   value is genuinely ambiguous without knowing which RBG posture this
-    ///   crate assumes (see the registry security-level fix follow-up notes).
+    /// - ML-DSA-44/65/87: FIPS 204 Table 1 (Categories 2/3/5)
     /// - FN-DSA-512/1024 (Falcon): Categories 1/5
     /// - SLH-DSA SHAKE -128f/-192f/-256f: FIPS 205 Table 2 (Categories 1/3/5)
     /// - CB-KEM 348864/460896/6688128/6960119/8192128: Classic McEliece spec
@@ -951,6 +950,7 @@ mod tests {
             (Algorithm::Hqc128, 1),
             (Algorithm::Hqc192, 3),
             (Algorithm::Hqc256, 5),
+            (Algorithm::MlDsa44, 2),
             (Algorithm::MlDsa65, 3),
             (Algorithm::MlDsa87, 5),
             (Algorithm::FnDsa, 1),
@@ -997,7 +997,7 @@ mod tests {
         let registry = AlgorithmRegistry::new();
 
         let mut levels_checked = 0usize;
-        for level in [1u32, 3, 4, 5] {
+        for level in [1u32, 2, 3, 4, 5] {
             let mut expected: Vec<Algorithm> = registry
                 .algorithms
                 .values()
@@ -1021,13 +1021,13 @@ mod tests {
         }
 
         assert_eq!(
-            levels_checked, 4,
-            "expected to compare all four populated levels"
+            levels_checked, 5,
+            "expected to compare all five populated levels"
         );
 
         // A level the table does not populate must yield nothing rather than falling through to
         // some other level's list.
-        assert!(security_level_algorithms(2).is_empty());
+        assert!(security_level_algorithms(6).is_empty());
         assert!(security_level_algorithms(99).is_empty());
     }
 

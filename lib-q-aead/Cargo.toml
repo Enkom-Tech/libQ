@@ -28,7 +28,7 @@ lib-q-random = { path = "../lib-q-random", version = "0.1.0-rc.1", optional = tr
 lib-q-tweak-aead = { path = "../lib-q-tweak-aead", version = "0.1.0-rc.1", optional = true }
 lib-q-romulus = { path = "../lib-q-romulus", version = "0.1.0-rc.1", optional = true, default-features = false }
 subtle = { workspace = true, default-features = false }
-zeroize = { workspace = true, default-features = false, optional = true }
+zeroize = { workspace = true, default-features = false }
 once_cell = { version = "1.21.4", default-features = false }
 spin = { workspace = true }
 # 64-bit atomic counters (nonce/timing) — `core::sync::atomic::AtomicU64` is absent on targets
@@ -46,8 +46,8 @@ serde-wasm-bindgen = { workspace = true, optional = true }
 default = ["alloc", "std", "shake256"]
 std = ["lib-q-core/std", "once_cell/std"]
 alloc = ["lib-q-core/alloc"]
-# Enables optional `zeroize` without `shake256`; also satisfies workspace `cargo metadata --features zeroize`.
-zeroize = ["dep:zeroize"]
+# Buffers are wiped in every build; this also wipes the SHA-3 states when that hash is in use.
+zeroize = ["lib-q-sha3?/zeroize", "lib-q-random?/zeroize"]
 saturnin = ["dep:lib-q-saturnin", "lib-q-saturnin/aead", "lib-q-saturnin/alloc"]
 # Saturnin-SIV: deterministic, nonce-misuse-resistant AEAD (256-bit key + tag).
 # Needs Saturnin's CTR stream mode for encryption and KMAC256 (lib-q-hash) for both the KDF and
@@ -59,14 +59,13 @@ saturnin-siv = [
     "lib-q-saturnin/alloc",
     "dep:lib-q-hash",
     "lib-q-hash/alloc",
-    "dep:zeroize",
 ]
 shake256 = [
     "dep:lib-q-sha3",
     "lib-q-sha3/alloc",
+    "lib-q-sha3/zeroize",
     "dep:lib-q-random",
     "lib-q-random/std",
-    "dep:zeroize",
 ]
 tweak-aead = [
     "dep:lib-q-tweak-aead",

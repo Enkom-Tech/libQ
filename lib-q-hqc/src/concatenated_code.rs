@@ -5,6 +5,8 @@
 
 use core::fmt;
 
+use zeroize::Zeroizing;
+
 use crate::params::HqcParams;
 use crate::reed_muller::{ReedMuller, ReedMullerError};
 use crate::reed_solomon::{ReedSolomon, ReedSolomonError};
@@ -46,7 +48,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Step 1: Reed-Solomon encoding
-        let mut rs_codeword = [0u8; 128]; // Max N1 for HQC variants (HQC-5: N1=90)
+        let mut rs_codeword = Zeroizing::new([0u8; 128]); // Max N1 for HQC variants (HQC-5: N1=90)
         self.reed_solomon
             .encode(&message[..k], &mut rs_codeword[..n1])
             .map_err(ConcatenatedCodeError::ReedSolomonError)?;
@@ -80,7 +82,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert message from u64 array to bytes
-        let mut message_bytes = alloc::vec![0u8; k];
+        let mut message_bytes = Zeroizing::new(alloc::vec![0u8; k]);
         for (i, &word) in message.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= message_bytes.len() {
@@ -94,7 +96,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert codeword from u64 array to bytes
-        let mut codeword_bytes = alloc::vec![0u8; n1n2 / 8];
+        let mut codeword_bytes = Zeroizing::new(alloc::vec![0u8; n1n2 / 8]);
         for (i, &word) in codeword.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= codeword_bytes.len() {
@@ -144,7 +146,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Step 1: Reed-Muller decoding
-        let mut rm_result = [0u8; 128]; // Max N1 for HQC variants (HQC-5: N1=90)
+        let mut rm_result = Zeroizing::new([0u8; 128]); // Max N1 for HQC variants (HQC-5: N1=90)
         self.reed_muller
             .decode(codeword, &mut rm_result[..n1])
             .map_err(ConcatenatedCodeError::ReedMullerError)?;
@@ -188,7 +190,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert codeword from u64 array to bytes
-        let mut codeword_bytes = alloc::vec![0u8; n1n2 / 8];
+        let mut codeword_bytes = Zeroizing::new(alloc::vec![0u8; n1n2 / 8]);
         for (i, &word) in codeword.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= codeword_bytes.len() {
@@ -202,7 +204,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert message from u64 array to bytes
-        let mut message_bytes = alloc::vec![0u8; k];
+        let mut message_bytes = Zeroizing::new(alloc::vec![0u8; k]);
         for (i, &word) in message.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= message_bytes.len() {
@@ -249,7 +251,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert message from u64 array to bytes
-        let mut message_bytes = alloc::vec![0u8; k];
+        let mut message_bytes = Zeroizing::new(alloc::vec![0u8; k]);
         for (i, &word) in m.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= message_bytes.len() {
@@ -263,11 +265,11 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Encode using Reed-Solomon first
-        let mut rs_codeword = alloc::vec![0u8; n1];
+        let mut rs_codeword = Zeroizing::new(alloc::vec![0u8; n1]);
         self.reed_solomon.encode(&message_bytes, &mut rs_codeword)?;
 
         // Then encode using Reed-Muller
-        let mut rm_codeword = alloc::vec![0u8; n1n2 / 8];
+        let mut rm_codeword = Zeroizing::new(alloc::vec![0u8; n1n2 / 8]);
         self.reed_muller.encode(&rs_codeword, &mut rm_codeword)?;
 
         // Convert result to u64 array
@@ -301,7 +303,7 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Convert codeword from u64 array to bytes
-        let mut codeword_bytes = alloc::vec![0u8; n1n2 / 8];
+        let mut codeword_bytes = Zeroizing::new(alloc::vec![0u8; n1n2 / 8]);
         for (i, &word) in em.iter().enumerate() {
             let start = i * 8;
             if start + 8 <= codeword_bytes.len() {
@@ -315,11 +317,11 @@ impl<P: HqcParams> ConcatenatedCode<P> {
         }
 
         // Decode using Reed-Muller first
-        let mut rm_result = alloc::vec![0u8; n1];
+        let mut rm_result = Zeroizing::new(alloc::vec![0u8; n1]);
         self.reed_muller.decode(&codeword_bytes, &mut rm_result)?;
 
         // Then decode using Reed-Solomon
-        let mut message_bytes = alloc::vec![0u8; k];
+        let mut message_bytes = Zeroizing::new(alloc::vec![0u8; k]);
         self.reed_solomon.decode(&rm_result, &mut message_bytes)?;
 
         // Convert result to u64 array

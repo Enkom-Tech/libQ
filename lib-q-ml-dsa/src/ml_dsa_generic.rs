@@ -4,7 +4,7 @@ use crate::pre_hash::DomainSeparationContext;
 use crate::types::*;
 pub(crate) mod instantiations;
 
-/// Overwrite secret ring elements (s1, s2, t0 and their NTT forms) with zero.
+/// Overwrite secret ring elements (s1, s2, t0, the mask and everything derived from them) with zero.
 ///
 /// Kept out of line and followed by `black_box` so the stores are not removed as dead writes to
 /// locals that are about to go out of scope.
@@ -221,7 +221,16 @@ pub(crate) mod ml_dsa_44 {
                 seed_for_signing,
                 &randomness,
             )
-            .map_err(|()| SigningError::MaskEntropyUnavailable)?;
+            .map_err(|()| {
+                // The decoded key must not outlive a failed split.
+                clear_ring_elements(&mut s1_as_ntt);
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt);
+                clear_ring_elements(&mut t0_as_ntt_b);
+                SigningError::MaskEntropyUnavailable
+            })?;
         }
 
         // Sample matrix A.
@@ -296,6 +305,12 @@ pub(crate) mod ml_dsa_44 {
                     &mut w0,
                     &mut commitment,
                 );
+                // A·y determines the mask y, which gives s1 away next to z.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut mask_ntt);
+                    clear_ring_elements(&mut a_x_mask);
+                }
             }
 
             let mut commitment_hash_candidate = [0; COMMITMENT_HASH_SIZE];
@@ -377,6 +392,14 @@ pub(crate) mod ml_dsa_44 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    clear_ring_elements(&mut challenge_times_t0);
+                }
+                // c is public, so c·s1 and c·s2 give the key away.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1);
+                    clear_ring_elements(&mut challenge_times_s2);
                 }
             }
 
@@ -465,7 +488,26 @@ pub(crate) mod ml_dsa_44 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    {
+                        clear_ring_elements(&mut challenge_times_t0_a);
+                        clear_ring_elements(&mut challenge_times_t0_b);
+                    }
                 }
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1_a);
+                    clear_ring_elements(&mut challenge_times_s1_b);
+                    clear_ring_elements(&mut challenge_times_s2_a);
+                    clear_ring_elements(&mut challenge_times_s2_b);
+                }
+            }
+
+            // Also after a rejected attempt: its mask and w0 say something about the key.
+            #[cfg(feature = "zeroize")]
+            {
+                clear_ring_elements(&mut mask);
+                clear_ring_elements(&mut w0);
             }
         }
 
@@ -475,29 +517,14 @@ pub(crate) mod ml_dsa_44 {
             randomness.zeroize();
             mask_seed.zeroize();
             message_representative.zeroize();
-            for elem in matrix.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s1_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s2_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in t0_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut s1_as_ntt);
+            clear_ring_elements(&mut s2_as_ntt);
+            clear_ring_elements(&mut t0_as_ntt);
             #[cfg(feature = "hardened")]
             {
-                for elem in s1_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in s2_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in t0_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt_b);
             }
         }
 
@@ -536,9 +563,7 @@ pub(crate) mod ml_dsa_44 {
         {
             use zeroize::Zeroize;
             commitment_hash.zeroize();
-            for elem in signer_response.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut signer_response);
             for row in hint.iter_mut() {
                 row.zeroize();
             }
@@ -1063,7 +1088,16 @@ pub(crate) mod ml_dsa_65 {
                 seed_for_signing,
                 &randomness,
             )
-            .map_err(|()| SigningError::MaskEntropyUnavailable)?;
+            .map_err(|()| {
+                // The decoded key must not outlive a failed split.
+                clear_ring_elements(&mut s1_as_ntt);
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt);
+                clear_ring_elements(&mut t0_as_ntt_b);
+                SigningError::MaskEntropyUnavailable
+            })?;
         }
 
         // Sample matrix A.
@@ -1138,6 +1172,12 @@ pub(crate) mod ml_dsa_65 {
                     &mut w0,
                     &mut commitment,
                 );
+                // A·y determines the mask y, which gives s1 away next to z.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut mask_ntt);
+                    clear_ring_elements(&mut a_x_mask);
+                }
             }
 
             let mut commitment_hash_candidate = [0; COMMITMENT_HASH_SIZE];
@@ -1219,6 +1259,14 @@ pub(crate) mod ml_dsa_65 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    clear_ring_elements(&mut challenge_times_t0);
+                }
+                // c is public, so c·s1 and c·s2 give the key away.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1);
+                    clear_ring_elements(&mut challenge_times_s2);
                 }
             }
 
@@ -1307,7 +1355,26 @@ pub(crate) mod ml_dsa_65 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    {
+                        clear_ring_elements(&mut challenge_times_t0_a);
+                        clear_ring_elements(&mut challenge_times_t0_b);
+                    }
                 }
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1_a);
+                    clear_ring_elements(&mut challenge_times_s1_b);
+                    clear_ring_elements(&mut challenge_times_s2_a);
+                    clear_ring_elements(&mut challenge_times_s2_b);
+                }
+            }
+
+            // Also after a rejected attempt: its mask and w0 say something about the key.
+            #[cfg(feature = "zeroize")]
+            {
+                clear_ring_elements(&mut mask);
+                clear_ring_elements(&mut w0);
             }
         }
 
@@ -1317,29 +1384,14 @@ pub(crate) mod ml_dsa_65 {
             randomness.zeroize();
             mask_seed.zeroize();
             message_representative.zeroize();
-            for elem in matrix.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s1_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s2_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in t0_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut s1_as_ntt);
+            clear_ring_elements(&mut s2_as_ntt);
+            clear_ring_elements(&mut t0_as_ntt);
             #[cfg(feature = "hardened")]
             {
-                for elem in s1_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in s2_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in t0_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt_b);
             }
         }
 
@@ -1378,9 +1430,7 @@ pub(crate) mod ml_dsa_65 {
         {
             use zeroize::Zeroize;
             commitment_hash.zeroize();
-            for elem in signer_response.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut signer_response);
             for row in hint.iter_mut() {
                 row.zeroize();
             }
@@ -1950,7 +2000,16 @@ pub(crate) mod ml_dsa_87 {
                 seed_for_signing,
                 &randomness,
             )
-            .map_err(|()| SigningError::MaskEntropyUnavailable)?;
+            .map_err(|()| {
+                // The decoded key must not outlive a failed split.
+                clear_ring_elements(&mut s1_as_ntt);
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt);
+                clear_ring_elements(&mut t0_as_ntt_b);
+                SigningError::MaskEntropyUnavailable
+            })?;
         }
 
         // Sample matrix A.
@@ -2025,6 +2084,12 @@ pub(crate) mod ml_dsa_87 {
                     &mut w0,
                     &mut commitment,
                 );
+                // A·y determines the mask y, which gives s1 away next to z.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut mask_ntt);
+                    clear_ring_elements(&mut a_x_mask);
+                }
             }
 
             let mut commitment_hash_candidate = [0; COMMITMENT_HASH_SIZE];
@@ -2106,6 +2171,14 @@ pub(crate) mod ml_dsa_87 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    clear_ring_elements(&mut challenge_times_t0);
+                }
+                // c is public, so c·s1 and c·s2 give the key away.
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1);
+                    clear_ring_elements(&mut challenge_times_s2);
                 }
             }
 
@@ -2194,7 +2267,26 @@ pub(crate) mod ml_dsa_87 {
                             hint = Some(hint_candidate);
                         }
                     }
+                    #[cfg(feature = "zeroize")]
+                    {
+                        clear_ring_elements(&mut challenge_times_t0_a);
+                        clear_ring_elements(&mut challenge_times_t0_b);
+                    }
                 }
+                #[cfg(feature = "zeroize")]
+                {
+                    clear_ring_elements(&mut challenge_times_s1_a);
+                    clear_ring_elements(&mut challenge_times_s1_b);
+                    clear_ring_elements(&mut challenge_times_s2_a);
+                    clear_ring_elements(&mut challenge_times_s2_b);
+                }
+            }
+
+            // Also after a rejected attempt: its mask and w0 say something about the key.
+            #[cfg(feature = "zeroize")]
+            {
+                clear_ring_elements(&mut mask);
+                clear_ring_elements(&mut w0);
             }
         }
 
@@ -2204,29 +2296,14 @@ pub(crate) mod ml_dsa_87 {
             randomness.zeroize();
             mask_seed.zeroize();
             message_representative.zeroize();
-            for elem in matrix.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s1_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in s2_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
-            for elem in t0_as_ntt.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut s1_as_ntt);
+            clear_ring_elements(&mut s2_as_ntt);
+            clear_ring_elements(&mut t0_as_ntt);
             #[cfg(feature = "hardened")]
             {
-                for elem in s1_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in s2_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
-                for elem in t0_as_ntt_b.iter_mut() {
-                    *elem = PolynomialRingElement::<SIMDUnit>::zero();
-                }
+                clear_ring_elements(&mut s1_as_ntt_b);
+                clear_ring_elements(&mut s2_as_ntt_b);
+                clear_ring_elements(&mut t0_as_ntt_b);
             }
         }
 
@@ -2265,9 +2342,7 @@ pub(crate) mod ml_dsa_87 {
         {
             use zeroize::Zeroize;
             commitment_hash.zeroize();
-            for elem in signer_response.iter_mut() {
-                *elem = PolynomialRingElement::<SIMDUnit>::zero();
-            }
+            clear_ring_elements(&mut signer_response);
             for row in hint.iter_mut() {
                 row.zeroize();
             }

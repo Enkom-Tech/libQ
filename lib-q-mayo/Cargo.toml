@@ -36,7 +36,7 @@ path = "tests/hardened_dudect_smoke.rs"
 required-features = ["hardened", "mayo2", "dudect-smoke-tests"]
 
 [features]
-default = ["std", "mayo2"]
+default = ["std", "mayo2", "zeroize"]
 
 # Parameter sets (NIST additional signatures, round 2)
 mayo2 = []  # MAYO_2: security level 1, vk 4912 B / sig 186 B
@@ -46,7 +46,7 @@ std = []
 
 # Security hardening. Constant-time masks + optimizer barriers are always on
 # (not feature-gated); `hardened` adds zeroize-backed wiping.
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "lib-q-sha3/zeroize"]
 hardened = ["zeroize"]
 
 # Testing and validation

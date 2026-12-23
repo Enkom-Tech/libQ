@@ -406,7 +406,7 @@ impl EntropySource for DeterministicEntropySource {
 /// useful for specialized applications or when integrating with external
 /// entropy sources.
 #[cfg(feature = "alloc")]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct UserEntropySource {
     /// User-provided entropy data
     entropy_data: Vec<u8>,
@@ -417,6 +417,24 @@ pub struct UserEntropySource {
     /// Configured maximum entropy per call
     max_per_call: Option<usize>,
 }
+
+/// Never prints the secret.
+#[cfg(feature = "alloc")]
+impl core::fmt::Debug for UserEntropySource {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("UserEntropySource").finish_non_exhaustive()
+    }
+}
+
+#[cfg(all(feature = "alloc", feature = "zeroize"))]
+impl Drop for UserEntropySource {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.entropy_data);
+    }
+}
+
+#[cfg(all(feature = "alloc", feature = "zeroize"))]
+impl zeroize::ZeroizeOnDrop for UserEntropySource {}
 
 #[cfg(feature = "alloc")]
 impl UserEntropySource {
@@ -522,7 +540,7 @@ impl EntropySource for UserEntropySource {
 /// reseed, uninstantiate, health test, reseed interval, error state), use the canonical
 /// implementation in **lib-q-cb-kem** behind the `nist-aes-rng` feature (`AesState`).
 #[cfg(feature = "nist-drbg")]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct NistAes256CtrDrbg {
     /// 256-bit AES key
     key: [u8; 32],
@@ -532,6 +550,25 @@ pub struct NistAes256CtrDrbg {
     reseed_counter: i32,
     /// Quality estimate (high for NIST DRBG)
     quality: f64,
+}
+
+#[cfg(all(feature = "nist-drbg", feature = "zeroize"))]
+impl Drop for NistAes256CtrDrbg {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.key);
+        zeroize::Zeroize::zeroize(&mut self.v);
+    }
+}
+
+#[cfg(all(feature = "nist-drbg", feature = "zeroize"))]
+impl zeroize::ZeroizeOnDrop for NistAes256CtrDrbg {}
+
+/// Never prints the secret.
+#[cfg(feature = "nist-drbg")]
+impl core::fmt::Debug for NistAes256CtrDrbg {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("NistAes256CtrDrbg").finish_non_exhaustive()
+    }
 }
 
 #[cfg(feature = "nist-drbg")]
@@ -1047,5 +1084,20 @@ mod tests {
         // Test that platform is still accessible and used in name
         assert_ne!(platform, "");
         assert!(os_source.name().contains(platform));
+    }
+}
+
+#[cfg(all(test, feature = "nist-drbg"))]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!("{:?}", NistAes256CtrDrbg::new()),
+            "NistAes256CtrDrbg { .. }"
+        );
     }
 }

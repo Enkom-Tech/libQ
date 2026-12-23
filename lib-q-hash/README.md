@@ -78,7 +78,7 @@ kmac2.update(b"more data");
 
 ## Features
 
-- `default` - Enables alloc and OID support
+- `default` - Enables `std`, `alloc`, OID support and `zeroize`
 - `alloc` - Heap allocation for dynamic output sizes
 - `oid` - Object Identifier support for ASN.1
 - `zeroize` - Secure memory wiping

@@ -44,7 +44,7 @@ impl Drop for MembershipWitnessV1 {
         for s in &mut self.siblings {
             crate::air::anon_v1_trace::scrub_cells(s);
         }
-        self.path_bits.fill(false);
+        zeroize::Zeroize::zeroize(&mut self.path_bits);
     }
 }
 

@@ -1,10 +1,27 @@
 use lib_q_sha3::{Digest, Sha3_256};
 use subtle::ConstantTimeEq;
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BlindOpening {
     pub message: Vec<u8>,
     pub blind: Vec<u8>,
+}
+
+impl Drop for BlindOpening {
+    fn drop(&mut self) {
+        self.message.zeroize();
+        self.blind.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for BlindOpening {}
+
+/// Never prints the secret.
+impl core::fmt::Debug for BlindOpening {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("BlindOpening").finish_non_exhaustive()
+    }
 }
 
 /// Domain separator, and the crate's **format version**. It moves whenever the commitment bytes
@@ -55,4 +72,25 @@ pub fn blind_open(message: &[u8], blind: &[u8]) -> BlindOpening {
 pub fn verify(commitment: &[u8; 32], opening: &BlindOpening) -> bool {
     let expected = hash_commitment(&opening.message, &opening.blind);
     commitment.ct_eq(&expected).into()
+}
+
+#[cfg(test)]
+mod debug_redaction {
+    extern crate std;
+
+    use super::*;
+
+    #[test]
+    fn debug_prints_no_secret() {
+        assert_eq!(
+            std::format!(
+                "{:?}",
+                BlindOpening {
+                    message: std::vec![0xA5; 4],
+                    blind: std::vec![0xA5; 4],
+                }
+            ),
+            "BlindOpening { .. }"
+        );
+    }
 }

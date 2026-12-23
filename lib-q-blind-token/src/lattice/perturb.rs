@@ -37,6 +37,7 @@
 use alloc::vec::Vec;
 
 use rand_core::{CryptoRng, Rng};
+use zeroize::{DefaultIsZeroes, Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use super::gadget::GADGET_LEN;
 use super::ring::{N, Rq, centered_coeffs, poly_from_i64};
@@ -46,7 +47,7 @@ pub const ROUND_WIDTH: f64 = 3.0;
 
 const DIM: usize = super::trapdoor::MBAR + GADGET_LEN;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Cpx {
     re: f64,
     im: f64,
@@ -141,7 +142,8 @@ fn embed(c: &[f64; N], roots: &[Cpx]) -> Vec<Cpx> {
 
 /// Inverse embedding: `out[t] = Re( (1/N)·conj(ψ[t])·Σ_j slots[j]·exp(-i2π j t/N) )`.
 fn inverse_embed(slots: &[Cpx], roots: &[Cpx]) -> [f64; N] {
-    let mut tmp = slots.to_vec();
+    // Together the calls cover the whole unrounded perturbation.
+    let mut tmp = Zeroizing::new(slots.to_vec());
     fft(&mut tmp, -1.0);
     let inv_n = 1.0 / (N as f64);
     let mut out = [0.0f64; N];
@@ -186,6 +188,17 @@ pub struct PerturbSampler {
     l: Vec<[[Cpx; DIM]; DIM]>,
 }
 
+impl DefaultIsZeroes for Cpx {}
+
+/// The factors are derived from the trapdoor `R`.
+impl Drop for PerturbSampler {
+    fn drop(&mut self) {
+        self.l.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for PerturbSampler {}
+
 impl PerturbSampler {
     /// Build the sampler for output width `s` and gadget width `s_g` given the trapdoor `R`. The
     /// covariance `Σ = s²I − s_g²[R;I][R;I]^*` depends only on `R`, not on `Ā`.
@@ -202,15 +215,18 @@ impl PerturbSampler {
         // identity (a constant-1 entry embeds to 1 in every slot), so only the `R̂` block carries
         // real structure. Embed just the `R` rows, transposed to per-slot contiguous storage
         // (`rslot[slot][a·gl + l] = R̂[a][l][slot]`) for cache-friendly covariance assembly.
-        let mut rhat: Vec<Vec<Cpx>> = Vec::with_capacity(mbar * gl);
+        // Every one of these copies holds all of `R`, so each is wiped.
+        let mut rhat: Zeroizing<Vec<Vec<Cpx>>> = Zeroizing::new(Vec::with_capacity(mbar * gl));
         for a in 0..mbar {
             for l in 0..gl {
-                let c = centered_coeffs(&r[a][l]);
-                let coeffs: [f64; N] = core::array::from_fn(|t| c[t] as f64);
+                let c = Zeroizing::new(centered_coeffs(&r[a][l]));
+                let coeffs: Zeroizing<[f64; N]> =
+                    Zeroizing::new(core::array::from_fn(|t| c[t] as f64));
                 rhat.push(embed(&coeffs, &roots));
             }
         }
-        let mut rslot: Vec<Vec<Cpx>> = (0..N).map(|_| alloc::vec![Cpx::ZERO; mbar * gl]).collect();
+        let mut rslot: Zeroizing<Vec<Vec<Cpx>>> =
+            Zeroizing::new((0..N).map(|_| alloc::vec![Cpx::ZERO; mbar * gl]).collect());
         for idx in 0..mbar * gl {
             let v = &rhat[idx];
             for slot in 0..N {
@@ -227,7 +243,7 @@ impl PerturbSampler {
             let rs = &rslot[slot];
             // Ĉ = diag·I − s_g²·[R;I][R;I]^* with the block structure
             //   [ [R̂R̂^*, R̂], [R̂^*, I] ].
-            let mut mat = [[Cpx::ZERO; DIM]; DIM];
+            let mut mat = Zeroizing::new([[Cpx::ZERO; DIM]; DIM]);
             // top-left (R̂R̂^*): mbar × mbar.
             for a in 0..mbar {
                 for b in 0..mbar {
@@ -268,9 +284,10 @@ impl PerturbSampler {
     pub fn sample<R: CryptoRng + Rng>(&self, rng: &mut R) -> Vec<Rq> {
         // Continuous standard `g`: DIM ring elements, each coefficient ~ N(0, 1/2π).
         let std = 1.0 / (2.0 * core::f64::consts::PI).sqrt();
-        let mut g_hat: Vec<Vec<Cpx>> = Vec::with_capacity(DIM);
+        let mut g_hat: Zeroizing<Vec<Vec<Cpx>>> = Zeroizing::new(Vec::with_capacity(DIM));
         for _ in 0..DIM {
-            let coeffs: [f64; N] = core::array::from_fn(|_| std_normal(rng) * std);
+            let coeffs: Zeroizing<[f64; N]> =
+                Zeroizing::new(core::array::from_fn(|_| std_normal(rng) * std));
             g_hat.push(embed(&coeffs, &self.roots));
         }
 
@@ -280,7 +297,7 @@ impl PerturbSampler {
         let round_sampler = super::gaussian_ct::SamplerZ::new(ROUND_WIDTH);
         let mut out = Vec::with_capacity(DIM);
         for a_idx in 0..DIM {
-            let mut z_slots = alloc::vec![Cpx::ZERO; N];
+            let mut z_slots = Zeroizing::new(alloc::vec![Cpx::ZERO; N]);
             for (slot, zs) in z_slots.iter_mut().enumerate() {
                 let mut acc = Cpx::ZERO;
                 for b_idx in 0..=a_idx {
@@ -288,12 +305,14 @@ impl PerturbSampler {
                 }
                 *zs = acc;
             }
-            let z_real = inverse_embed(&z_slots, &self.roots);
+            let z_real = Zeroizing::new(inverse_embed(&z_slots, &self.roots));
             // Constant-time-argument invariant: the secret-derived rounding centers are exactly
             // ±0.0 or normal f64 (never subnormal), so the isochronous sampler sees no denormal
             // assist. Checked in debug/CI; compiled out of the release hot path.
             debug_assert!(z_real.iter().all(|v| !v.is_subnormal()));
-            let rounded: [i64; N] = core::array::from_fn(|t| round_sampler.sample(rng, z_real[t]));
+            let rounded: Zeroizing<[i64; N]> = Zeroizing::new(core::array::from_fn(|t| {
+                round_sampler.sample(rng, z_real[t])
+            }));
             out.push(poly_from_i64(&rounded));
         }
         out
