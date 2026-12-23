@@ -65,8 +65,8 @@ extended statement, not just soundness (INFERRED; part of the open review items)
 * `Issuer` keeps a Merkle tree (`anon::tree`, depth 1..=32, `2^depth` slots, node hash role 6,
   unused/revoked leaf = all-zero digest) and publishes the root.
 * `IssuerKey` signs `(issuer_id, purpose, epoch, root)` with **ML-DSA-65** (FIPS 204), outside the
-  circuit. To-be-signed bytes: `"libq.anon.v0.root" ‖ issuer_id ‖ purpose ‖ epoch(u64 LE) ‖ depth ‖
-  root`, ML-DSA context string `libq.anon.v0.signed-root`. `issuer_id` is `cSHAKE256(pk)`, so a wrong
+  circuit. To-be-signed bytes: `"libq.anon.v1.root" ‖ issuer_id ‖ purpose ‖ epoch(u64 LE) ‖ depth ‖
+  root`, ML-DSA context string `libq.anon.v1.signed-root`. `issuer_id` is `cSHAKE256(pk)`, so a wrong
   key fails on the id. The **purpose** (`Credential`, `BlindCredential`, `Token`, `Registry`) says what
   the tree contains and every verifier requires its own: a registry root cannot be replayed as a
   credential or token root even if one key signs both (a registrant could otherwise enrol a forged
@@ -130,7 +130,7 @@ FRI `log_blowup = 4`, `num_queries = 96`, `proof_of_work_bits = 20`, `log_final_
 challenge field `BabyBear^8` (247.3 bits); commitments and transcript: SHAKE256 (256-bit);
 hiding PCS (salted Merkle leaves, 4 random FRI codewords); Poseidon2 width 16, `R_F = 8`, `R_P = 13`,
 S-box `x^7`, sponge rate 7 / capacity 9 (`POSEIDON2` constant). The Fiat-Shamir transcript starts with
-`"libq.anon.v0.fs" ‖ statement ‖ depth ‖ log_blowup ‖ queries ‖ pow ‖ ext_degree`, so a proof is
+`"libq.anon.v1.fs" ‖ statement ‖ depth ‖ log_blowup ‖ queries ‖ pow ‖ ext_degree`, so a proof is
 bound to its statement kind, tree depth and parameter set (the tag seeds the challenger of the
 config both sides build themselves, so it needs no AIR constant and nothing is read from the wire;
 test `proofs_are_bound_to_statement_depth_and_parameter_tag`: a proof fails under a verifier pinned to
@@ -167,10 +167,10 @@ independently verified for this use** (open obligations O1/O4), and 128 is its d
 which caps every hash-derived claim; Poseidon2 is **not on the ECCG agreed cryptographic mechanisms list
 (EUDI ZKP_08)**.
 
-## 7. Wire format v0 and vectors
+## 7. Wire format v1 and vectors
 
 ```
-"libq.anon.v0" (12) ‖ kind (1) ‖ digest (36) ‖ proof_len (u32 LE) ‖ postcard(proof)
+"libq.anon.v1" (12) ‖ kind (1) ‖ digest (36) ‖ proof_len (u32 LE) ‖ postcard(proof)
 ```
 `kind`: 1 presentation, 2 uniqueness, 3 spend, 4 issuance request; the digest is the nullifier (or
 the leaf for kind 4). Decoding checks: tag, kind, exact length (no truncation, no trailing bytes), every
@@ -181,7 +181,7 @@ deserializer accepts any `u32` and the re-encode check cannot see it, so a serde
 `issuer_id(32) ‖ purpose(1) ‖ epoch(8) ‖ depth(1) ‖ root(36) ‖ signature(3309)` = 3387 bytes, exact length. The root
 publication, context, predicates, signal and budget are never read from the wire.
 
-KATs (`tests/vectors/anon-v0/`, registered in `kats-manifest.toml`, self-generated): a fixed-seed
+KATs (`tests/vectors/anon-v1/`, registered in `kats-manifest.toml`, self-generated): a fixed-seed
 presentation (nullifier, root, signed-root hash, wire length and SHA3-256) and a fixed-seed uniqueness
 proof and token spend. Tests `known_answer_vector*` recompute them; `proofs_are_deterministic_for_fixed_seeds`
 checks bit-for-bit determinism. Seed-taking provers exist only under `cfg(test)`.

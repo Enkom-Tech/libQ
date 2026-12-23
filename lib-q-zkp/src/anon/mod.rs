@@ -1,5 +1,5 @@
 //! Post-quantum anonymous credentials, proof of personhood and rate-limited tokens
-//! (`libq.anon.v0`), hash-only: Poseidon2-BabyBear Merkle trees, SHAKE256-committed hiding FRI.
+//! (`libq.anon.v1`), hash-only: Poseidon2-BabyBear Merkle trees, SHAKE256-committed hiding FRI.
 //!
 //! RED until independently reviewed. See `lib-q-zkp/docs/anon-cred-v1.md` for the statements,
 //! the issuance model, the privacy properties and their preconditions, the computed security
@@ -34,6 +34,7 @@ pub mod credential;
 pub mod issuance;
 pub mod params;
 pub mod personhood;
+pub mod quota;
 pub mod signed_root;
 pub mod tokens;
 pub mod tree;
@@ -47,6 +48,10 @@ pub use issuance::{IssuanceRequest, issue_blind, request_issuance, verify_issuan
 pub use personhood::{
     InMemoryNullifierStore, NullifierStore, PersonRegistry, UniquenessProof, accept_unique,
     prove_unique, verify_unique, verify_unique_at_root,
+};
+pub use quota::{
+    MAX_QUOTA_LIMIT, QUOTA_TOKEN_BYTES, QUOTA_WIRE_TAG, QuotaToken, QuotaVerifier,
+    accept_spend_for_quota,
 };
 pub use signed_root::{Freshness, IssuerKey, IssuerPublicKey, Purpose, SignedRoot};
 pub use tokens::{

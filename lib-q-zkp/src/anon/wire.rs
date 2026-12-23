@@ -1,7 +1,7 @@
-//! Wire format v0 of the anonymous-credential proofs.
+//! Wire format v1 of the anonymous-credential proofs.
 //!
 //! ```text
-//! tag "libq.anon.v0" (12) ‖ kind (1) ‖ public digest (36) ‖ proof_len (u32 LE) ‖ proof
+//! tag "libq.anon.v1" (12) ‖ kind (1) ‖ public digest (36) ‖ proof_len (u32 LE) ‖ proof
 //! ```
 //!
 //! `kind` is the statement (`0x01` presentation, `0x02` uniqueness, `0x03` spend, `0x04`
@@ -23,8 +23,8 @@ use super::{
 };
 use crate::stark_baby_bear::ZkBbConfig;
 
-/// Domain-separated version tag.
-pub const WIRE_TAG: &[u8; 12] = b"libq.anon.v0";
+/// Domain-separated version tag (`libq.anon.v0` is refused per GIP anonymous proof carriage v1 §2).
+pub const WIRE_TAG: &[u8; 12] = b"libq.anon.v1";
 /// Kind byte: credential presentation.
 pub const KIND_PRESENTATION: u8 = 0x01;
 /// Kind byte: proof of personhood.
