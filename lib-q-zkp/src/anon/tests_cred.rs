@@ -510,7 +510,7 @@ fn proofs_are_deterministic_for_fixed_seeds() {
 #[test]
 fn known_answer_vector() {
     let f = fixture();
-    let kat = include_str!("../../tests/vectors/anon-v0/presentation_kat.txt");
+    let kat = include_str!("../../tests/vectors/anon-v1/presentation_kat.txt");
     let get = |k: &str| {
         kat.lines()
             .find_map(|l| l.strip_prefix(&format!("{k} = ")))
@@ -558,4 +558,19 @@ fn kat_regenerate() {
     println!("ctx = {}", hex(&f.ctx.to_bytes()));
     println!("signal = {}", hex(&f.signal.to_bytes()));
     println!("issuer_id = {}", hex(&f.pk.id()));
+}
+
+#[test]
+fn v0_wire_tag_is_refused() {
+    let f = fixture();
+    let mut legacy = f.wire.clone();
+    legacy[..12].copy_from_slice(b"libq.anon.v0");
+    assert_eq!(
+        Presentation::from_bytes(&legacy).err(),
+        Some(AnonError::Wire("bad version tag"))
+    );
+    assert!(
+        f.wire.len() <= 1_048_576,
+        "depth-3 presentation proof must stay within GIP AnonProofV1 1 MiB cap"
+    );
 }

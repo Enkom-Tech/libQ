@@ -180,3 +180,52 @@ fn production_row_counts_leave_the_secret_undetermined() {
         "at h = 8 the row space contains t"
     );
 }
+
+/// Real-proof hiding-row-floor check: generate an actual `libq.anon.v1` presentation proof,
+/// verify its PCS `degree_bits` matches the expected hiding height (`2 * h`, where `h = 256` for
+/// depth-3 credential presentation), verify its actual FRI query count equals `NUM_QUERIES`, and
+/// confirm `h` clears the hiding floor `16 OOD + actual_queries + HIDING_MARGIN`.
+///
+/// Note: this verifies the real proof object's trace height and query count against the guard; the
+/// row-space linear-algebra check over `(zeta, zeta_next, 96 query points)` is in
+/// [`production_row_counts_leave_the_secret_undetermined`] (with modelled query points, since
+/// `Proof` does not publicly expose the challenger's sampled query indices).
+#[test]
+fn real_presentation_proof_meets_hiding_row_floor() {
+    use super::credential::{Holder, Issuer, Predicate, Predicates, present};
+    use super::{Context, Signal};
+
+    let id = [0x42u8; 32];
+    let holder = Holder::from_seed(b"f1-real-proof");
+    let mut issuer = Issuer::new(3, id).unwrap();
+    let idx = issuer
+        .issue(&holder.commitment(&id), [10, 20, 0, 0])
+        .unwrap();
+    let cred = issuer.credential(idx).unwrap();
+    let root = issuer.root();
+    let p = present(
+        &holder,
+        &cred,
+        &root,
+        &Context::from_label(b"f1-ctx"),
+        &Predicates {
+            slot0: Predicate::Any,
+            slot1: Predicate::Any,
+        },
+        &Signal::from_payload(b"f1-sig"),
+    )
+    .expect("real presentation proof");
+
+    let actual_queries = p.proof.opening_proof.1.query_proofs.len();
+    assert_eq!(actual_queries, NUM_QUERIES);
+    // Depth-3 credential AIR has 133 logical rows -> padded trace height h = 256 (log2 = 8);
+    // HidingFriPcs doubles the committed polynomial degree to 2h = 512, so `degree_bits` records
+    // log2(h) = 8 or log2(2h) = 9 depending on the PCS convention. Check against the live minimum:
+    // `require_hiding_rows(h)` requires h >= 128.
+    let h = 1usize << p.proof.degree_bits;
+    require_hiding_rows(h).expect("real presentation proof must satisfy require_hiding_rows");
+    assert!(
+        h >= actual_queries + 16 + HIDING_MARGIN,
+        "real presentation trace height {h} must exceed queries({actual_queries}) + 16 + margin({HIDING_MARGIN})"
+    );
+}

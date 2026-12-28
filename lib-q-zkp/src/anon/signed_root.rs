@@ -2,11 +2,11 @@
 //! verified outside the circuit.
 //!
 //! The to-be-signed bytes are
-//! `"libq.anon.v0.root" ‖ issuer_id(32) ‖ purpose(1) ‖ epoch(u64 LE) ‖ depth ‖ root`
+//! `"libq.anon.v1.root" ‖ issuer_id(32) ‖ purpose(1) ‖ epoch(u64 LE) ‖ depth ‖ root`
 //! (the [`Purpose`] says what kind of tree the root commits to; every verifier requires its own,
 //! so a registry root cannot be replayed as a credential or token root even under one key.
 //! One key per purpose is still recommended)
-//! and the ML-DSA context string is `libq.anon.v0.signed-root`, so a root signature cannot be
+//! and the ML-DSA context string is `libq.anon.v1.signed-root`, so a root signature cannot be
 //! replayed as any other signed object. `issuer_id` is derived from the public key
 //! ([`IssuerPublicKey::id`]), so a verifier holding the wrong key fails on the id before the
 //! signature is even checked.
@@ -57,8 +57,8 @@ impl Purpose {
     }
 }
 
-const TBS_TAG: &[u8] = b"libq.anon.v0.root";
-const SIG_CONTEXT: &[u8] = b"libq.anon.v0.signed-root";
+const TBS_TAG: &[u8] = b"libq.anon.v1.root";
+const SIG_CONTEXT: &[u8] = b"libq.anon.v1.signed-root";
 
 /// The issuer's ML-DSA-65 signing key pair. Keep it offline-ish: it only signs roots.
 pub struct IssuerKey {
@@ -139,9 +139,9 @@ impl IssuerKey {
 }
 
 impl IssuerPublicKey {
-    /// `id = cSHAKE256(pk, "libq.anon.v0.issuer-id")[..32]`.
+    /// `id = cSHAKE256(pk, "libq.anon.v1.issuer-id")[..32]`.
     pub fn id(&self) -> [u8; ID_BYTES] {
-        let mut h = CShake256::new_with_function_name(&[], b"libq.anon.v0.issuer-id");
+        let mut h = CShake256::new_with_function_name(&[], b"libq.anon.v1.issuer-id");
         h.update(self.0.as_ref());
         let mut out = [0u8; ID_BYTES];
         h.finalize_xof().read(&mut out);

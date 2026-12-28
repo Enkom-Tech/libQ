@@ -1,4 +1,4 @@
-//! Proof-system parameters of `libq.anon.v0` and the security level computed from them.
+//! Proof-system parameters of `libq.anon.v1` and the security level computed from them.
 //!
 //! Every anonymous-credential proof uses the hiding BabyBear config: FRI `log_blowup = 4`,
 //! 96 queries, 20 grinding bits, a degree-8 extension challenge field, SHAKE256 Merkle commitments
@@ -37,11 +37,11 @@ pub enum Statement {
     Issuance = 4,
 }
 
-/// Fiat–Shamir domain tag: `"libq.anon.v0.fs" ‖ statement ‖ depth ‖ log_blowup ‖ queries(u16) ‖
+/// Fiat–Shamir domain tag: `"libq.anon.v1.fs" ‖ statement ‖ depth ‖ log_blowup ‖ queries(u16) ‖
 /// pow ‖ ext_degree`. Every transcript starts with it, so a proof cannot be replayed under another
 /// statement, tree depth or parameter set.
 fn transcript_tag(stmt: Statement, depth: u8) -> Vec<u8> {
-    let mut tag = b"libq.anon.v0.fs".to_vec();
+    let mut tag = b"libq.anon.v1.fs".to_vec();
     tag.push(stmt as u8);
     tag.push(depth);
     tag.push(LOG_BLOWUP as u8);
@@ -157,10 +157,24 @@ pub struct SecurityBits {
     pub hash_collision: f64,
     /// Poseidon2 sponge capacity collision bits (`CAPACITY` cells).
     pub sponge_collision: f64,
-    /// `min(deep_ali, eps_fri_proven_pq, hash_collision, sponge_collision)`.
+    /// `min(deep_ali, eps_fri_proven_pq, hash_collision, sponge_collision)` (standard IOP Fiat–Shamir
+    /// model, NIST Category 2 hash collision).
     pub overall_proven_pq: f64,
-    /// `min(deep_ali, query_conjectured_pq, hash_collision, sponge_collision)`.
+    /// `min(deep_ali, query_conjectured_pq, hash_collision, sponge_collision)` (standard IOP model).
     pub overall_conjectured_pq: f64,
+    /// Conservative BHT quantum collision bound on SHAKE256-256 (`MERKLE_HASH_BITS / 3`).
+    pub bht_hash_collision: f64,
+    /// Conservative BHT quantum collision bound on the Poseidon2 sponge capacity
+    /// (`CAPACITY * log2(p) / 3`).
+    pub bht_sponge_collision: f64,
+    /// Conservative square-root QROM heuristic on the proven IOP soundness
+    /// (`min(deep_ali/2, eps_fri_proven_pq/2, bht_hash_collision, bht_sponge_collision)`).
+    /// Note: halving exponents captures quadratic Fiat–Shamir loss only; it is not a full CMS19
+    /// reduction accounting for per-round RO query factors.
+    pub qrom_sqrt_proven_pq: f64,
+    /// Conservative square-root QROM heuristic on the conjectured IOP soundness, still strictly
+    /// capped by generic quantum collision bounds (`bht_hash_collision`, `bht_sponge_collision`).
+    pub qrom_sqrt_conjectured_pq: f64,
 }
 
 fn log2(x: f64) -> f64 {
@@ -192,6 +206,13 @@ pub fn security_bits(degree_bits: usize, batched: usize) -> SecurityBits {
     let hash_collision = MERKLE_HASH_BITS as f64 / 2.0;
     let sponge_collision = (CAPACITY as f64) * log2(BABY_BEAR_P as f64) / 2.0;
     let floor = hash_collision.min(sponge_collision);
+    let bht_hash_collision = MERKLE_HASH_BITS as f64 / 3.0;
+    let bht_sponge_collision = (CAPACITY as f64) * log2(BABY_BEAR_P as f64) / 3.0;
+    let bht_floor = bht_hash_collision.min(bht_sponge_collision);
+    let qrom_sqrt_proven_pq = (deep_ali / 2.0).min(eps_fri_proven_pq / 2.0).min(bht_floor);
+    let qrom_sqrt_conjectured_pq = (deep_ali / 2.0)
+        .min(query_conjectured_pq / 2.0)
+        .min(bht_floor);
     SecurityBits {
         challenge_field: field_bits,
         deep_ali,
@@ -204,6 +225,10 @@ pub fn security_bits(degree_bits: usize, batched: usize) -> SecurityBits {
         sponge_collision,
         overall_proven_pq: deep_ali.min(eps_fri_proven_pq).min(floor),
         overall_conjectured_pq: deep_ali.min(query_conjectured_pq).min(floor),
+        bht_hash_collision,
+        bht_sponge_collision,
+        qrom_sqrt_proven_pq,
+        qrom_sqrt_conjectured_pq,
     }
 }
 
@@ -273,6 +298,12 @@ mod tests {
         );
         assert_eq!(s.overall_proven_pq, 128.0);
         assert_eq!(s.overall_conjectured_pq, 128.0);
+        assert!((s.bht_hash_collision - 256.0 / 3.0).abs() < 1e-9);
+        assert!((s.bht_sponge_collision - 92.72).abs() < 0.1);
+        assert!((s.qrom_sqrt_proven_pq - s.eps_fri_proven_pq / 2.0).abs() < 1e-9);
+        assert!(s.qrom_sqrt_proven_pq <= s.bht_hash_collision);
+        assert_eq!(s.qrom_sqrt_conjectured_pq, s.bht_hash_collision);
+        assert!(s.qrom_sqrt_conjectured_pq <= s.bht_sponge_collision);
     }
 
     #[test]

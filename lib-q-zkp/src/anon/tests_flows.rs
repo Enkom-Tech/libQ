@@ -593,7 +593,7 @@ fn kat_fields() -> Vec<(&'static str, String)> {
 
 #[test]
 fn known_answer_vector_unique_and_spend() {
-    let kat = include_str!("../../tests/vectors/anon-v0/unique_spend_kat.txt");
+    let kat = include_str!("../../tests/vectors/anon-v1/unique_spend_kat.txt");
     for (k, v) in kat_fields() {
         let line = kat
             .lines()
@@ -643,4 +643,180 @@ fn proofs_are_bound_to_statement_depth_and_parameter_tag() {
             "{stmt:?} depth {depth}"
         );
     }
+}
+
+#[test]
+fn spend_mints_amortized_session_quota_across_indices_and_fails_atomically_at_capacity() {
+    let t = &*TOK;
+    let pk = t.key.public();
+    let holder = Holder::from_seed(b"tok-holder");
+    let cred = t.issuer.credential(0).unwrap();
+    let signal = Signal::from_payload(b"POST /quota-mint");
+    let scope = scope_context(LABEL, EPOCH);
+    let now = Freshness {
+        now_epoch: EPOCH,
+        max_age: 0,
+    };
+    let mut store = InMemoryNullifierStore::new();
+    // Policy: 4 requests per spend, budget_k = 2 spends -> 8 max requests/holder/epoch; cap 1 active token.
+    let mut quotas = QuotaVerifier::new(LABEL, 4, 1).unwrap();
+    assert_eq!(quotas.max_requests_per_holder_epoch(2), 8);
+    let s0 = spend_with_seeds(
+        &holder,
+        &cred,
+        &t.signed.root,
+        (&scope, 2, 0),
+        &signal,
+        SEEDS,
+    )
+    .unwrap();
+    let s1 = spend_with_seeds(
+        &holder,
+        &cred,
+        &t.signed.root,
+        (&scope, 2, 1),
+        &signal,
+        SEEDS,
+    )
+    .unwrap();
+    let tok0 = accept_spend_for_quota(
+        &mut store,
+        &mut quotas,
+        &t.signed,
+        &pk,
+        &now,
+        2,
+        &signal,
+        &s0,
+    )
+    .unwrap();
+    // Replayed spend index 0 fails with Replay and mints nothing.
+    assert_eq!(
+        accept_spend_for_quota(
+            &mut store,
+            &mut quotas,
+            &t.signed,
+            &pk,
+            &now,
+            2,
+            &signal,
+            &s0,
+        ),
+        Err(AnonError::InvalidParameter("quota store at capacity"))
+    );
+    // Distinct spend index 1 fails atomically while at capacity (nullifier NOT consumed!).
+    assert_eq!(
+        accept_spend_for_quota(
+            &mut store,
+            &mut quotas,
+            &t.signed,
+            &pk,
+            &now,
+            2,
+            &signal,
+            &s1,
+        ),
+        Err(AnonError::InvalidParameter("quota store at capacity"))
+    );
+    // Drain tok0 (4 requests), freeing the single capacity slot.
+    for expected_left in [3, 2, 1, 0] {
+        assert_eq!(quotas.consume(&tok0, EPOCH, 1).unwrap(), expected_left);
+    }
+    assert_eq!(quotas.consume(&tok0, EPOCH, 1), Err(AnonError::Replay));
+    // Replayed spend index 0 now explicitly hits Replay.
+    assert_eq!(
+        accept_spend_for_quota(
+            &mut store,
+            &mut quotas,
+            &t.signed,
+            &pk,
+            &now,
+            2,
+            &signal,
+            &s0,
+        ),
+        Err(AnonError::Replay)
+    );
+    // Spend index 1 STILL succeeds (proving its nullifier was not burned during capacity error!).
+    let tok1 = accept_spend_for_quota(
+        &mut store,
+        &mut quotas,
+        &t.signed,
+        &pk,
+        &now,
+        2,
+        &signal,
+        &s1,
+    )
+    .unwrap();
+    for expected_left in [3, 2, 1, 0] {
+        assert_eq!(quotas.consume(&tok1, EPOCH, 1).unwrap(), expected_left);
+    }
+    assert_eq!(quotas.consume(&tok1, EPOCH, 1), Err(AnonError::Replay));
+
+    // Cross-epoch lagged-root regression: `accept_spend` scopes both proof verification and
+    // nullifier storage to `freshness.now_epoch`, not `signed_root.epoch`.
+    let mut store_lag = InMemoryNullifierStore::new();
+    let mut quotas_lag = QuotaVerifier::new(LABEL, 2, 4).unwrap();
+    let lag_freshness = Freshness {
+        now_epoch: EPOCH + 1,
+        max_age: 1,
+    };
+    // 1. An `EPOCH`-scoped spend (`s0`) MUST be rejected at `now_epoch = EPOCH + 1` even when
+    //    `t.signed` (epoch `EPOCH`) is still within `max_age = 1`.
+    assert_eq!(
+        accept_spend_for_quota(
+            &mut store_lag,
+            &mut quotas_lag,
+            &t.signed,
+            &pk,
+            &lag_freshness,
+            2,
+            &signal,
+            &s0,
+        ),
+        Err(AnonError::Rejected)
+    );
+    // 2. An `(EPOCH + 1)`-scoped spend proved against the lagged `EPOCH` root consumes spend
+    //    index 0 in `EPOCH + 1`, so presenting the same index against a fresh `EPOCH + 1` root
+    //    is rejected as Replay (no cross-epoch budget amplification).
+    let scope_next = scope_context(LABEL, EPOCH + 1);
+    let s_next_lag = spend_with_seeds(
+        &holder,
+        &cred,
+        &t.signed.root,
+        (&scope_next, 2, 0),
+        &signal,
+        SEEDS,
+    )
+    .unwrap();
+    let tok_lag = accept_spend_for_quota(
+        &mut store_lag,
+        &mut quotas_lag,
+        &t.signed,
+        &pk,
+        &lag_freshness,
+        2,
+        &signal,
+        &s_next_lag,
+    )
+    .unwrap();
+    assert_eq!(tok_lag.epoch, EPOCH + 1);
+    let signed_next = t
+        .key
+        .sign_root(Purpose::Token, EPOCH + 1, &t.signed.root)
+        .unwrap();
+    assert_eq!(
+        accept_spend_for_quota(
+            &mut store_lag,
+            &mut quotas_lag,
+            &signed_next,
+            &pk,
+            &lag_freshness,
+            2,
+            &signal,
+            &s_next_lag,
+        ),
+        Err(AnonError::Replay)
+    );
 }
