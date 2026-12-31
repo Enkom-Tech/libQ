@@ -2,6 +2,15 @@
 
 All notable changes to this workspace are documented here. Versions follow the shared `[workspace.package]` version in the root `Cargo.toml`.
 
+## Unreleased
+
+### Fixed
+
+- PR summary no longer says PASSED when the WASM or documentation job failed.
+- PR comment no longer says "ready for review" when the WASM or documentation job failed.
+- A failed public documentation build now fails the documentation check and shows the error.
+- The documentation check no longer claims that all public APIs are documented.
+
 ## 0.1.0-rc.1
 
 > **Upgrade priority: high.** Read the security advisories below: they cover `lib-q-mve`,

@@ -175,6 +175,10 @@ jobs:
         if: success() || failure()
         run: python3 scripts/selftest_kat_provenance_guard.py
 
+      - name: Self-test the PR workflow's verdicts
+        if: success() || failure()
+        run: node --test scripts/test-pr-workflow.mjs
+
       - name: Guard against internal references and infrastructure names
         if: success() || failure()
         run: bash ./scripts/ci-guard-internal-refs.sh

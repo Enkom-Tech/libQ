@@ -245,6 +245,9 @@ jobs:
       - name: Self-test the KAT provenance guard
         run: python scripts/selftest_kat_provenance_guard.py
 
+      - name: Self-test the PR workflow's verdicts
+        run: node --test scripts/test-pr-workflow.mjs
+
       # This repository is published, and tracker identifiers, internal task numbers, workstation
       # paths, private addresses and the names of private products, hosts and tools mean nothing to
       # its readers. This keeps them out. The internal-name check reads the committed keyed list

@@ -253,11 +253,12 @@ jobs:
           cargo doc --all-features --no-deps --document-private-items
           
           # Check for missing documentation
-          MISSING_DOCS=$(cargo doc --all-features --no-deps 2>&1 | grep -c "missing documentation" || true)
+          DOC_OUTPUT=$(cargo doc --all-features --no-deps 2>&1) || { echo "$DOC_OUTPUT"; exit 1; }
+          MISSING_DOCS=$(grep -c "missing documentation" <<< "$DOC_OUTPUT" || true)
           if [ $MISSING_DOCS -gt 0 ]; then
             echo "⚠️  WARNING: $MISSING_DOCS items missing documentation"
           else
-            echo "✅ All public APIs are documented"
+            echo "No missing documentation warnings reported"
           fi
       
       - name: Check README examples
@@ -297,6 +298,8 @@ jobs:
           # "skipped", which must not read as a failure here.
           if [[ "${{ needs.core-validation.result }}" == "success" ]] && \
              [[ "${{ needs.security-validation.result }}" == "success" ]] && \
+             [[ "${{ needs.wasm-check.result }}" == "success" ]] && \
+             [[ "${{ needs.docs-validation.result }}" == "success" ]] && \
              [[ "${{ needs.test-coverage.result }}" == "success" || "${{ needs.test-coverage.result }}" == "skipped" ]]; then
             echo "## ✅ Overall Status: PASSED" >> pr-summary.md
           else
@@ -342,10 +345,12 @@ jobs:
               const criticalJobs = [
                 'core-validation',
                 'security-validation',
+                'wasm-check',
+                'docs-validation',
                 'test-coverage'
               ];
               // test-coverage is GitHub-only; on other hosts it reports "skipped", not a failure.
-              const okResults = { 'core-validation': ['success'], 'security-validation': ['success'], 'test-coverage': ['success', 'skipped'] };
+              const okResults = { 'core-validation': ['success'], 'security-validation': ['success'], 'wasm-check': ['success'], 'docs-validation': ['success'], 'test-coverage': ['success', 'skipped'] };
 
               let shouldApprove = true;
               for (const job of criticalJobs) {
